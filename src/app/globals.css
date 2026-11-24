@@ -1,0 +1,57 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: var(--font-cairo), 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    --primary-plum: #2D0C4E;
+    --primary-purple-dark: #21083B;
+    --accent-gold: #F5C443;
+    --accent-gold-hover: #E5B430;
+    --bg-tint: #FAF7FC;
+  }
+
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    background-color: #FAF7FC;
+    color: #2D0C4E;
+    font-family: var(--font-sans);
+    overflow-x: hidden;
+  }
+}
+
+/* Custom modern scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F3ECF8;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #C4B0D8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8F6DA8;
+}
+
+/* Card hover and interactive transitions */
+.transition-smooth {
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Badge glow effects */
+.glow-purple {
+  box-shadow: 0 10px 30px -5px rgba(45, 12, 78, 0.2);
+}
+
+.glow-gold {
+  box-shadow: 0 8px 24px -4px rgba(245, 196, 67, 0.35);
+}
