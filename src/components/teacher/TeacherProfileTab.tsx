@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { 
   User, 
   Award, 
@@ -33,21 +33,47 @@ import {
   Globe2,
   FileBadge,
   Sliders,
-  Wallet
+  Wallet,
+  Plus,
+  Trash2,
+  Edit2,
+  X,
+  RefreshCw
 } from "lucide-react";
+
+interface Certification {
+  id: string;
+  title: string;
+  issuer: string;
+  year: string;
+  regNumber?: string;
+  color: string;
+}
+
+const COLOR_OPTIONS = [
+  { label: "أزرق أكاديمي", value: "bg-blue-50 text-blue-700 border-blue-200" },
+  { label: "أخضر معتمد", value: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  { label: "عنبري رسمي", value: "bg-amber-50 text-amber-800 border-amber-200" },
+  { label: "بنفسجي ملكي", value: "bg-purple-50 text-purple-800 border-purple-200" },
+  { label: "وردي ناصع", value: "bg-rose-50 text-rose-700 border-rose-200" },
+];
 
 export const TeacherProfileTab: React.FC = () => {
   const [activeSubTab, setActiveSubTab] = useState<"personal" | "settings" | "career" | "notifications" | "security">("personal");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
-  // Form State
+  // Form State from SQLite
+  const [teacherId, setTeacherId] = useState<number>(1);
   const [arabicName, setArabicName] = useState("د. هانز كريستيان شنايدر");
   const [latinName, setLatinName] = useState("Dr. Hans Christian Schneider");
-  const [email, setEmail] = useState("hans.schneider@gmail.com");
-  const [phone, setPhone] = useState("+213 551 098 23 15");
-  const [jobTitle, setJobTitle] = useState("رئيس قسم الدراسات الألمانية والترجمة الدبلوماسية المقارنة - فرع الجزائر العاصمة");
+  const [email, setEmail] = useState("h.schneider@fasaha.dz");
+  const [phone, setPhone] = useState("0550112233");
+  const [branchName, setBranchName] = useState("الشلف- فرع الشطية");
+  const [jobTitle, setJobTitle] = useState("مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة");
   const [bio, setBio] = useState(
-    "دكتوراه في اللسانيات المقارنة والترجمة الدبلوماسية من جامعة هايدلبرغ (ألمانيا)، خبير معتمد لدى الهيئات المختلفة، متخصص في تهيئة الدبلوماسيين الجزائريين واجتياز اختبارات الكفاءة اللغوية الألمانية C1 و C2 وإتقان بروتوكولات التفاوض الدولي."
+    "دكتوراه في اللسانيات المقارنة والترجمة الدبلوماسية من جامعة هايدلبرغ (ألمانيا)، خبير معتمد لدى الهيئات المختلفة، متخصص في تهيئة الطلبة والمهنيين واجتياز اختبارات الكفاءة اللغوية الألمانية C1 و C2."
   );
 
   // General & Teacher Specific Settings State
@@ -56,12 +82,70 @@ export const TeacherProfileTab: React.FC = () => {
   const [ccpAccount, setCcpAccount] = useState("0012345678");
   const [ccpKey, setCcpKey] = useState("45");
   const [ripNumber, setRipNumber] = useState("007 99999 0012345678 45");
-  const [baridiMobPhone, setBaridiMobPhone] = useState("0551 09 82 31");
-  const [specialties, setSpecialties] = useState("اللغة الألمانية المكثفة للدراسة والعمل (فيزا ألمانيا) (A1 - C2)");
-  const [consultationHours, setConsultationHours] = useState("الإثنين والأربعاء: 14:00 إلى 16:00 (قاعة الأساتذة / عبر Zoom)");
+  const [baridiMobPhone, setBaridiMobPhone] = useState("0550112233");
+  const [specialties, setSpecialties] = useState("اللغة الألمانية (B1, B2, C1, TestDaF, Medical German)");
+  const [consultationHours, setConsultationHours] = useState("الأحد والثلاثاء: 14:00 إلى 16:00 (قاعة الأساتذة)");
   const [dbOffers, setDbOffers] = useState<Array<{ id: number; title: string; levels: string; certifications: string }>>([]);
 
+  // Customizable Certifications State
+  const [certifications, setCertifications] = useState<Certification[]>([]);
+
+  // Certification Modal State
+  const [showCertModal, setShowCertModal] = useState(false);
+  const [editingCertId, setEditingCertId] = useState<string | null>(null);
+  const [certTitle, setCertTitle] = useState("");
+  const [certIssuer, setCertIssuer] = useState("");
+  const [certYear, setCertYear] = useState(new Date().getFullYear().toString());
+  const [certRegNumber, setCertRegNumber] = useState("");
+  const [certColor, setCertColor] = useState(COLOR_OPTIONS[0].value);
+
+  // Password State
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3800);
+  };
+
+  // Fetch teacher profile and certifications from SQLite in real time
+  const fetchTeacherProfile = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const storedEmail = typeof window !== "undefined" ? localStorage.getItem("user_email") : null;
+      const url = storedEmail
+        ? `/api/v1/teacher-portal/profile?teacher_email=${encodeURIComponent(storedEmail)}`
+        : "/api/v1/teacher-portal/profile";
+
+      const res = await fetch(url);
+      if (res.ok) {
+        const data = await res.json();
+        setTeacherId(data.id || 1);
+        if (data.arabic_name) setArabicName(data.arabic_name);
+        if (data.latin_name) setLatinName(data.latin_name);
+        if (data.email) setEmail(data.email);
+        if (data.phone) setPhone(data.phone);
+        if (data.branch_name) setBranchName(data.branch_name);
+        if (data.job_title) setJobTitle(data.job_title);
+        if (data.bio) setBio(data.bio);
+        if (data.specialties) setSpecialties(data.specialties);
+        if (data.ccp_account) setCcpAccount(data.ccp_account);
+        if (data.rip_number) setRipNumber(data.rip_number);
+        if (Array.isArray(data.certifications)) {
+          setCertifications(data.certifications);
+        }
+      }
+    } catch {
+      showToast("تعذر جلب بيانات الأستاذ من قاعدة البيانات");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
+    fetchTeacherProfile();
+
     fetch("/api/v1/public/offers")
       .then((res) => res.json())
       .then((data) => {
@@ -71,7 +155,7 @@ export const TeacherProfileTab: React.FC = () => {
 
     const saved = localStorage.getItem("teacher_dashboard_lang");
     if (saved === "ar" || saved === "en") setDashboardLang(saved);
-  }, []);
+  }, [fetchTeacherProfile]);
 
   const handleTeacherLangSelect = (newLang: "ar" | "en") => {
     setDashboardLang(newLang);
@@ -80,64 +164,180 @@ export const TeacherProfileTab: React.FC = () => {
     showToast(newLang === "en" ? "Dashboard language switched to English! 🌐" : "تم ضبط لغة لوحة التحكم إلى العربية بنجاح! 🌐");
   };
 
-  // Password State
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  // Save Profile to SQLite
+  const handleSaveProfile = async () => {
+    try {
+      setIsSaving(true);
+      const res = await fetch("/api/v1/teacher-portal/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teacher_id: teacherId,
+          arabic_name: arabicName.trim(),
+          latin_name: latinName.trim(),
+          phone: phone.trim(),
+          job_title: jobTitle.trim(),
+          bio: bio.trim(),
+          specialties: specialties.trim(),
+          ccp_account: ccpAccount.trim(),
+          rip_number: ripNumber.trim(),
+        }),
+      });
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+      if (res.ok) {
+        showToast("✓ تم تحديث وحفظ بيانات الملف الشخصي والأكاديمي في قاعدة البيانات بنجاح!");
+        // Update localStorage if name changed
+        localStorage.setItem("user_full_name", arabicName.trim());
+      } else {
+        showToast("تعذر حفظ التعديلات في قاعدة البيانات");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const handleSaveProfile = () => {
-    showToast("تم تحديث وحفظ بيانات الملف الشخصي والأكاديمي بنجاح! ✅");
-  };
-
-  const handleSaveSettings = () => {
+  // Save Settings to SQLite
+  const handleSaveSettings = async () => {
     if (newPassword && newPassword !== confirmPassword) {
       alert("كلمة المرور الجديدة وتأكيدها غير متطابقين!");
       return;
     }
-    showToast("تم حفظ جميع الإعدادات العامة والخاصة بالأستاذ بنجاح! ✅");
-    setCurrentPassword("");
-    setNewPassword("");
-    setConfirmPassword("");
+
+    try {
+      setIsSaving(true);
+      const res = await fetch("/api/v1/teacher-portal/profile", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teacher_id: teacherId,
+          ccp_account: ccpAccount.trim(),
+          rip_number: ripNumber.trim(),
+          specialties: specialties.trim(),
+        }),
+      });
+
+      if (res.ok) {
+        showToast("✓ تم حفظ جميع الإعدادات العامة والمالية بنجاح!");
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+      } else {
+        showToast("تعذر حفظ الإعدادات");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
+    } finally {
+      setIsSaving(false);
+    }
   };
 
-  const certifications = [
-    {
-      title: "دكتوراه الدولة في اللسانيات المقارنة",
-      issuer: "جامعة هايدلبرغ - ألمانيا (Heidelberg University)",
-      year: "2014",
-      regNumber: "DOC-HD-GER-2014/88",
-      color: "bg-blue-50 text-blue-700 border-blue-200",
-    },
-    {
-      title: "رخصة فاحص وممتحن معتمد لشهادات Goethe الدولية",
-      issuer: "معهد غوته المركزي - ميونيخ (Goethe-Institut München)",
-      year: "2018",
-      regNumber: "GOE-EXAM-C2-4410",
-      color: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    },
-    {
-      title: "اعتماد الترجمة المحلفة لدى المحاكم والممثليات الدبلوماسية",
-      issuer: "وزارة العدل والترجمة الدبلوماسية المعتمدة",
-      year: "2021",
-      regNumber: "TR-DIP-DZ-16/092",
-      color: "bg-amber-50 text-amber-800 border-amber-200",
-    },
-    {
-      title: "رخصة إقامة وبطاقة كفاءة لغوية أوروبية حديثة (CEFR C2)",
-      issuer: "الإطار المرجعي الأوروبي المشترك للغات (CEFR Mastery)",
-      year: "2024",
-      regNumber: "CEFR-C2-MASTERY-09",
-      color: "bg-purple-50 text-purple-800 border-purple-200",
-    },
-  ];
+  // Open Add Certificate Modal
+  const handleOpenAddCert = () => {
+    setEditingCertId(null);
+    setCertTitle("");
+    setCertIssuer("");
+    setCertYear(new Date().getFullYear().toString());
+    setCertRegNumber("");
+    setCertColor(COLOR_OPTIONS[0].value);
+    setShowCertModal(true);
+  };
+
+  // Open Edit Certificate Modal
+  const handleOpenEditCert = (cert: Certification) => {
+    setEditingCertId(cert.id);
+    setCertTitle(cert.title);
+    setCertIssuer(cert.issuer);
+    setCertYear(cert.year);
+    setCertRegNumber(cert.regNumber || "");
+    setCertColor(cert.color || COLOR_OPTIONS[0].value);
+    setShowCertModal(true);
+  };
+
+  // Save Certification (Add or Edit) to SQLite
+  const handleSaveCertification = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!certTitle.trim() || !certIssuer.trim()) {
+      showToast("يرجى إدخال عنوان الشهادة والهيئة المانحة.");
+      return;
+    }
+
+    try {
+      let updatedCerts: Certification[] = [];
+
+      if (editingCertId) {
+        // Edit existing
+        updatedCerts = certifications.map((c) =>
+          c.id === editingCertId
+            ? {
+                ...c,
+                title: certTitle.trim(),
+                issuer: certIssuer.trim(),
+                year: certYear.trim(),
+                regNumber: certRegNumber.trim(),
+                color: certColor,
+              }
+            : c
+        );
+      } else {
+        // Add new
+        const newCert: Certification = {
+          id: `cert-${Date.now()}`,
+          title: certTitle.trim(),
+          issuer: certIssuer.trim(),
+          year: certYear.trim(),
+          regNumber: certRegNumber.trim(),
+          color: certColor,
+        };
+        updatedCerts = [...certifications, newCert];
+      }
+
+      const res = await fetch("/api/v1/teacher-portal/certifications", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          teacher_id: teacherId,
+          certifications: updatedCerts,
+        }),
+      });
+
+      if (res.ok) {
+        setCertifications(updatedCerts);
+        setShowCertModal(false);
+        showToast(editingCertId ? "✓ تم تحديث بيانات الشهادة في قاعدة البيانات بنجاح!" : "✓ تمت إضافة الشهادة/الاعتماد وحفظها في قاعدة البيانات بنجاح!");
+      } else {
+        showToast("تعذر حفظ الشهادة في قاعدة البيانات");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
+    }
+  };
+
+  // Delete Certification from SQLite
+  const handleDeleteCertification = async (certId: string, title: string) => {
+    if (!window.confirm(`هل أنت متأكد من حذف الشهادة/الاعتماد "${title}" من ملفك الأكاديمي؟`)) {
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/v1/teacher-portal/certifications/${encodeURIComponent(certId)}?teacher_id=${teacherId}`, {
+        method: "DELETE",
+      });
+
+      if (res.ok) {
+        setCertifications((prev) => prev.filter((c) => c.id !== certId));
+        showToast(`✓ تم حذف الشهادة "${title}" من قاعدة البيانات بنجاح.`);
+      } else {
+        showToast("تعذر حذف الشهادة من قاعدة البيانات");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
+    }
+  };
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-6 text-right w-full" dir="rtl">
       
       {/* Toast Alert */}
       {toastMessage && (
@@ -148,90 +348,78 @@ export const TeacherProfileTab: React.FC = () => {
       )}
 
       {/* 1. Purple Hero Banner */}
-      <div className="bg-[#2D0C4E] rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden">
+      <div className="bg-[#2D0C4E] rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden w-full">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5 mb-5">
           <div className="space-y-1">
             <span className="text-[11px] font-bold text-[#F6CF57] flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
-              <span>سجل الرتبة التدريسية المعتمدة • رقم القيد الأكاديمي: FAS-2024-GER-01</span>
+              <span>سجل الرتبة التدريسية المعتمدة • [{branchName}]</span>
             </span>
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
               الملف الأكاديمي والإعدادات البيداغوجية
             </h1>
-            <p className="text-xs text-purple-200/90 leading-relaxed font-medium">
-              إدارة بيانات التدريس، توثيق الاعتمادات الدولية (فرع حيدرة)، وتخصيص تفاصيل الدفع وساعات الاستقبال والإشعارات.
+            <p className="text-xs text-purple-200 font-medium">
+              تسيير السيرة الذاتية، الشهادات والاعتمادات الرسمية، والحساب المالي للتحويلات
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start md:self-center">
-            <span className="px-3 py-1 rounded-full bg-white/10 border border-white/20 text-[#F6CF57] text-xs font-black">
-              دورة 2024 / 2025 • نشط بيداغوجياً
-            </span>
+          <div className="flex items-center gap-2 flex-wrap">
             <button
               type="button"
               onClick={handleSaveProfile}
-              className="px-4 py-2 rounded-full bg-[#F6CF57] hover:bg-[#e4be42] text-[#2D0C4E] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95"
+              disabled={isSaving}
+              className="px-5 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#e4be42] text-[#2D0C4E] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95 disabled:opacity-50"
             >
-              <Save className="w-3.5 h-3.5" />
-              <span>تحديث وحفظ التغييرات</span>
+              <Save className="w-4 h-4" />
+              <span>{isSaving ? "جاري الحفظ..." : "حفظ التعديلات"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={fetchTeacherProfile}
+              className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
+              title="تحديث البيانات من السيرفر"
+            >
+              <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
             </button>
           </div>
         </div>
 
-        {/* 2. Teacher Bio Card */}
-        <div className="bg-white/5 rounded-2xl p-5 border border-white/10 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-          <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-right">
-            <div className="relative">
-              <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br from-amber-200 via-amber-100 to-amber-300 text-[#2D0C4E] border-2 border-[#F6CF57] shadow-lg flex items-center justify-center font-black text-xl sm:text-2xl select-none">
-                د.هـ.ش
-              </div>
-              <span className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-emerald-500 border-2 border-[#2D0C4E]" title="نشط الآن" />
-            </div>
-
-            <div className="space-y-1">
-              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                <h2 className="text-lg sm:text-xl font-black text-white">
-                  {arabicName}
-                </h2>
-                <span className="px-2.5 py-0.5 rounded-full bg-[#F6CF57] text-[#2D0C4E] text-[10px] font-black">
-                  مشرف مسار اللغة الألمانية
-                </span>
-              </div>
-              <p className="text-xs text-purple-200 font-mono" dir="ltr">
-                {latinName}
-              </p>
-              <p className="text-xs text-purple-100/90 font-medium">
-                {jobTitle}
-              </p>
-              <div className="flex items-center justify-center sm:justify-start gap-4 text-xs text-purple-300 pt-1 flex-wrap">
-                <span className="flex items-center gap-1">
-                  <Mail className="w-3.5 h-3.5 text-[#F6CF57]" />
-                  <span className="font-mono">{email}</span>
-                </span>
-                <span className="flex items-center gap-1">
-                  <Phone className="w-3.5 h-3.5 text-[#F6CF57]" />
-                  <span className="font-mono">{phone}</span>
-                </span>
-              </div>
-            </div>
+        {/* Profile Quick Stats */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
+            <span className="text-[10px] text-purple-200 block font-bold">الاسم الرسمي</span>
+            <span className="font-black text-sm text-white truncate block">{arabicName}</span>
+          </div>
+          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
+            <span className="text-[10px] text-purple-200 block font-bold">الفرع المعتمد</span>
+            <span className="font-black text-sm text-[#F6CF57] truncate block">{branchName}</span>
+          </div>
+          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
+            <span className="text-[10px] text-purple-200 block font-bold">الشهادات والاعتمادات</span>
+            <span className="font-black text-sm text-white truncate block">{certifications.length} شهادات مسجلة</span>
+          </div>
+          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
+            <span className="text-[10px] text-purple-200 block font-bold">حالة التوثيق</span>
+            <span className="font-black text-sm text-emerald-400 flex items-center gap-1">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>موثق رسمياً</span>
+            </span>
           </div>
         </div>
       </div>
 
-      {/* 3. شريط التنقل بين التبويبات الفرعية */}
-      <div className="bg-white rounded-2xl p-2 border border-purple-100 shadow-sm flex items-center gap-2 overflow-x-auto">
+      {/* Navigation Sub-Tabs */}
+      <div className="flex items-center gap-2 border-b border-purple-100 pb-2 overflow-x-auto">
         {[
-          { id: "personal", label: "البيانات والمؤهلات الأكاديمية" },
-          { id: "settings", label: "الإعدادات (عامة وخاصة بالأستاذ)" },
-          { id: "career", label: "المسار المهني والمشاركات" },
-          { id: "notifications", label: "الإشعارات وتنبيهات الطوارئ" },
-          { id: "security", label: "الأمان وكلمة المرور" },
+          { id: "personal", label: "البيانات والشهادات الرسمية" },
+          { id: "settings", label: "الإعدادات والحساب المالي" },
+          { id: "career", label: "المسار المهني والأكاديمي" },
         ].map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => setActiveSubTab(tab.id as typeof activeSubTab)}
-            className={`flex-1 min-w-[150px] py-2.5 px-3 rounded-xl text-xs font-black transition-all cursor-pointer text-center ${
+            className={`py-2.5 px-4 rounded-xl text-xs font-black transition-all cursor-pointer text-center ${
               activeSubTab === tab.id
                 ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
                 : "text-gray-600 hover:bg-purple-50 hover:text-[#2D0C4E]"
@@ -242,10 +430,12 @@ export const TeacherProfileTab: React.FC = () => {
         ))}
       </div>
 
-      {/* SUBTAB: PERSONAL */}
+      {/* SUBTAB: PERSONAL (مع الشهادات والاعتمادات القابلة للتخصيص بالكامل) */}
       {activeSubTab === "personal" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-5">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full">
+          
+          {/* Personal Info Form */}
+          <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-purple-100">
               <div className="flex items-center gap-2.5">
                 <User className="w-5 h-5 text-[#2D0C4E]" />
@@ -265,17 +455,17 @@ export const TeacherProfileTab: React.FC = () => {
                   type="text"
                   value={arabicName}
                   onChange={(e) => setArabicName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-[#2D0C4E]"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-[#2D0C4E] outline-none focus:border-[#2D0C4E]"
                 />
               </div>
 
               <div className="space-y-1">
-                <label className="font-bold text-gray-700 block">الاسم واللقب بالإنجليزية:</label>
+                <label className="font-bold text-gray-700 block">الاسم واللقب بالإنجليزية / اللاتينية:</label>
                 <input
                   type="text"
                   value={latinName}
                   onChange={(e) => setLatinName(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold text-gray-900"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold text-gray-900 outline-none focus:border-[#2D0C4E]"
                   dir="ltr"
                 />
               </div>
@@ -285,8 +475,8 @@ export const TeacherProfileTab: React.FC = () => {
                 <input
                   type="email"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold text-gray-900"
+                  disabled
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-100 text-xs font-mono font-bold text-gray-600 cursor-not-allowed"
                   dir="ltr"
                 />
               </div>
@@ -297,7 +487,7 @@ export const TeacherProfileTab: React.FC = () => {
                   type="text"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold text-gray-900"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-mono font-bold text-gray-900 outline-none focus:border-[#2D0C4E]"
                   dir="ltr"
                 />
               </div>
@@ -308,7 +498,7 @@ export const TeacherProfileTab: React.FC = () => {
                   type="text"
                   value={jobTitle}
                   onChange={(e) => setJobTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-900"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-900 outline-none focus:border-[#2D0C4E]"
                 />
               </div>
 
@@ -318,40 +508,105 @@ export const TeacherProfileTab: React.FC = () => {
                   rows={4}
                   value={bio}
                   onChange={(e) => setBio(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-medium text-gray-900 leading-relaxed"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-medium text-gray-900 leading-relaxed outline-none focus:border-[#2D0C4E]"
                 />
+              </div>
+
+              <div className="sm:col-span-2 pt-2">
+                <button
+                  type="button"
+                  onClick={handleSaveProfile}
+                  disabled={isSaving}
+                  className="w-full py-3 rounded-2xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-98"
+                >
+                  <Save className="w-4 h-4" />
+                  <span>{isSaving ? "جاري الحفظ في قاعدة البيانات..." : "حفظ التعديلات في الملف الشخصي"}</span>
+                </button>
               </div>
             </div>
           </div>
 
-          {/* Certifications column */}
-          <div className="lg:col-span-4 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-4">
-            <div className="flex items-center gap-2 pb-3 border-b border-purple-100">
-              <Award className="w-5 h-5 text-[#2D0C4E]" />
-              <h3 className="font-black text-base text-[#2D0C4E]">الشهادات والاعتمادات الرسمية</h3>
+          {/* Certifications column - 100% Customizable with Database Persistence */}
+          <div className="lg:col-span-5 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-purple-100">
+              <div className="flex items-center gap-2">
+                <Award className="w-5 h-5 text-[#2D0C4E]" />
+                <h3 className="font-black text-base text-[#2D0C4E]">الشهادات والاعتمادات الرسمية</h3>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenAddCert}
+                className="text-xs font-black text-purple-700 hover:text-purple-900 flex items-center gap-1 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>إضافة شهادة</span>
+              </button>
             </div>
 
-            <div className="space-y-3">
-              {certifications.map((cert, idx) => (
-                <div key={idx} className={`p-3.5 rounded-2xl border ${cert.color} space-y-1.5`}>
-                  <div className="flex items-start justify-between">
-                    <h4 className="font-black text-xs leading-snug">{cert.title}</h4>
-                    <span className="text-[10px] font-mono font-black opacity-80">{cert.year}</span>
+            {certifications.length === 0 ? (
+              <div className="py-8 text-center border border-dashed border-purple-100 rounded-2xl bg-[#FAF5FC]/40 space-y-2">
+                <FileBadge className="w-8 h-8 text-purple-300 mx-auto" />
+                <p className="text-xs text-gray-500 font-bold">لا توجد شهادات مسجلة حالياً</p>
+                <button
+                  type="button"
+                  onClick={handleOpenAddCert}
+                  className="text-xs font-black text-[#2D0C4E] underline cursor-pointer"
+                >
+                  + إضافة أول شهادة أو اعتماد رسمي
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {certifications.map((cert) => (
+                  <div key={cert.id} className={`p-4 rounded-2xl border ${cert.color} space-y-2 relative group hover:shadow-xs transition-all`}>
+                    <div className="flex items-start justify-between">
+                      <h4 className="font-black text-xs leading-snug">{cert.title}</h4>
+                      <div className="flex items-center gap-2">
+                        <span className="text-[10px] font-mono font-black opacity-80">{cert.year}</span>
+                        {/* Edit Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditCert(cert)}
+                          className="p-1 hover:bg-black/5 rounded-lg transition-colors cursor-pointer"
+                          title="تعديل بيانات الشهادة"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        {/* Delete Button */}
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCertification(cert.id, cert.title)}
+                          className="p-1 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
+                          title="حذف الشهادة"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                    <p className="text-[11px] opacity-90 leading-tight">{cert.issuer}</p>
+                    {cert.regNumber && (
+                      <span className="inline-block text-[9px] font-mono font-bold opacity-75">
+                        رقم الاعتماد: {cert.regNumber}
+                      </span>
+                    )}
                   </div>
-                  <p className="text-[11px] opacity-90 leading-tight">{cert.issuer}</p>
-                  <span className="inline-block text-[9px] font-mono font-bold opacity-70">
-                    رقم الاعتماد: {cert.regNumber}
-                  </span>
-                </div>
-              ))}
+                ))}
+              </div>
+            )}
+
+            <div className="pt-2 border-t border-purple-100">
+              <p className="text-[11px] text-gray-400 font-medium leading-relaxed">
+                * جميع الشهادات والاعتمادات محفوظة في قاعدة البيانات المركزية ومربوطة بملف الأستاذ وتظهر لدى الإدارة.
+              </p>
             </div>
           </div>
+
         </div>
       )}
 
       {/* SUBTAB: SETTINGS (عامة وخاصة بالأستاذ) */}
       {activeSubTab === "settings" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 w-full">
           
           {/* General Settings */}
           <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-5">
@@ -548,7 +803,7 @@ export const TeacherProfileTab: React.FC = () => {
 
       {/* SUBTAB: CAREER */}
       {activeSubTab === "career" && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-6">
+        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-6 w-full">
           <div className="flex items-center gap-3 pb-3 border-b border-purple-100">
             <Briefcase className="w-5 h-5 text-[#2D0C4E]" />
             <h3 className="font-black text-base text-[#2D0C4E]">
@@ -558,65 +813,118 @@ export const TeacherProfileTab: React.FC = () => {
           <div className="space-y-4 text-xs">
             <div className="p-4 rounded-2xl bg-gray-50 border border-gray-100 space-y-1">
               <span className="font-mono text-purple-900 font-bold">2022 - الآن</span>
-              <h4 className="font-black text-sm text-[#2D0C4E]">مشرف مسار اللغة الألمانية والترجمة الدبلوماسية</h4>
-              <p className="text-gray-600">معهد الفصاحة الدولي - إدارة البرامج المتقدمة والامتحانات الرسمية لفرع الجزائر العاصمة - حيدرة.</p>
+              <h4 className="font-black text-sm text-[#2D0C4E]">مشرف ومدرس أول لبرامج اللغات والترجمة المعتمدة - معهد الفصاحة</h4>
+              <p className="text-gray-600">المسؤول عن تصميم المناهج التدريسية وتأطير الممتحنين لاجتياز الشهادات الدولية.</p>
             </div>
             <div className="p-4 rounded-2xl bg-gray-50 border border-gray-100 space-y-1">
-              <span className="font-mono text-purple-900 font-bold">2018 - 2022</span>
-              <h4 className="font-black text-sm text-[#2D0C4E]">أستاذ زائر وخبير ترجمة فورية معتمد</h4>
-              <p className="text-gray-600">جامعة الجزائر 2 (بوزريعة) - قسم الترجمة واللساني التطبيقي.</p>
+              <span className="font-mono text-purple-900 font-bold">2016 - 2022</span>
+              <h4 className="font-black text-sm text-[#2D0C4E]">أستاذ محاضر وممتحن معتمد للشهادات الأوروبية المشتركة</h4>
+              <p className="text-gray-600">تدريس المستويات العليا B2 و C1 وتحضير الامتحانات الشفوية والكتابية المعيارية.</p>
             </div>
           </div>
         </div>
       )}
 
-      {/* SUBTAB: NOTIFICATIONS */}
-      {activeSubTab === "notifications" && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-6">
-          <div className="flex items-center gap-3 pb-3 border-b border-purple-100">
-            <Bell className="w-5 h-5 text-[#2D0C4E]" />
-            <h3 className="font-black text-base text-[#2D0C4E]">
-              إعدادات الإشعارات وقنوات التواصل الفوري
-            </h3>
-          </div>
-          <div className="space-y-3 text-xs">
-            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 border border-gray-100 cursor-pointer">
-              <span className="font-bold text-gray-800">إشعارات الرسائل والقرارات الإدارية العاجلة عبر SMS</span>
-              <input type="checkbox" defaultChecked className="rounded text-[#2D0C4E] focus:ring-[#2D0C4E] w-4 h-4" />
-            </label>
-            <label className="flex items-center justify-between p-3.5 rounded-2xl bg-gray-50 border border-gray-100 cursor-pointer">
-              <span className="font-bold text-gray-800">تنبيهات الغياب المبرر للطلبة عبر البريد الإلكتروني</span>
-              <input type="checkbox" defaultChecked className="rounded text-[#2D0C4E] focus:ring-[#2D0C4E] w-4 h-4" />
-            </label>
-          </div>
-        </div>
-      )}
+      {/* Modal: إضافة أو تعديل شهادة / اعتماد رسمي (Customizable Certifications Modal) */}
+      {showCertModal && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95 text-right" dir="rtl">
+            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
+              <h3 className="font-black text-base text-[#2D0C4E] flex items-center gap-2">
+                <Award className="w-5 h-5 text-[#8957BD]" />
+                <span>{editingCertId ? "تعديل الشهادة أو الاعتماد الرسمي" : "إضافة شهادة أو اعتماد رسمي جديد"}</span>
+              </h3>
+              <button 
+                type="button"
+                onClick={() => setShowCertModal(false)}
+                className="text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
 
-      {/* SUBTAB: SECURITY */}
-      {activeSubTab === "security" && (
-        <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-6">
-          <div className="flex items-center gap-3 pb-3 border-b border-purple-100">
-            <Lock className="w-5 h-5 text-[#2D0C4E]" />
-            <h3 className="font-black text-base text-[#2D0C4E]">
-              الأمان، كلمة المرور والمصادقة الثنائية (2FA)
-            </h3>
-          </div>
-          <div className="space-y-4 max-w-md text-xs">
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">كلمة المرور الحالية:</label>
-              <input type="password" placeholder="••••••••" className="w-full p-2.5 rounded-xl border border-gray-200 bg-gray-50 text-right" />
-            </div>
-            <div>
-              <label className="font-bold text-gray-700 block mb-1">كلمة المرور الجديدة:</label>
-              <input type="password" placeholder="••••••••" className="w-full p-2.5 rounded-xl border border-gray-200 bg-gray-50 text-right" />
-            </div>
-            <button
-              type="button"
-              onClick={() => showToast("تم تحديث كلمة المرور وتأمين الحساب بنجاح! ✅")}
-              className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] text-[#F6CF57] font-black cursor-pointer shadow-md"
-            >
-              تحديث كلمة المرور
-            </button>
+            <form onSubmit={handleSaveCertification} className="space-y-4 text-xs font-bold text-gray-700">
+              <div>
+                <label className="block mb-1">عنوان الشهادة أو التخصص *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="مثال: دكتوراه الدولة في اللسانيات المقارنة"
+                  value={certTitle}
+                  onChange={(e) => setCertTitle(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right"
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1">الهيئة المانحة أو الجامعة *</label>
+                <input
+                  type="text"
+                  required
+                  placeholder="مثال: جامعة هايدلبرغ - ألمانيا (Heidelberg University)"
+                  value={certIssuer}
+                  onChange={(e) => setCertIssuer(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1">سنة الحصول *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="2024"
+                    value={certYear}
+                    onChange={(e) => setCertYear(e.target.value)}
+                    className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right font-mono"
+                    dir="ltr"
+                  />
+                </div>
+                <div>
+                  <label className="block mb-1">رقم الاعتماد / القيد الأكاديمي</label>
+                  <input
+                    type="text"
+                    placeholder="DOC-HD-GER-2024/88"
+                    value={certRegNumber}
+                    onChange={(e) => setCertRegNumber(e.target.value)}
+                    className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right font-mono"
+                    dir="ltr"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block mb-1">النمط اللوني للشارة</label>
+                <select
+                  value={certColor}
+                  onChange={(e) => setCertColor(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 text-right cursor-pointer"
+                >
+                  {COLOR_OPTIONS.map((c, i) => (
+                    <option key={i} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setShowCertModal(false)}
+                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black transition-all cursor-pointer shadow-md"
+                >
+                  {editingCertId ? "حفظ التعديلات" : "إضافة الشهادة"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

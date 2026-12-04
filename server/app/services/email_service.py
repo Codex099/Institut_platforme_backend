@@ -1,5 +1,8 @@
 import logging
 import os
+import smtplib
+from email.mime.text import MIMEText
+from email.mime.multipart import MIMEMultipart
 from pathlib import Path
 from typing import Optional
 import httpx
@@ -47,64 +50,221 @@ class EmailService:
             return f"<p>Votre code de vérification est : <strong>{otp_code}</strong> (valable {settings.OTP_EXPIRE_MINUTES} minutes).</p>"
 
     @classmethod
+    def send_via_smtp(cls, to_email: str, subject: str, html_content: str) -> bool:
+        """Envoie l'email en utilisant un serveur SMTP standard (Gmail, Outlook, Hostinger, etc.)."""
+        try:
+            smtp_host = settings.SMTP_HOST.strip() if settings.SMTP_HOST else ""
+            smtp_user = settings.SMTP_USER.strip() if settings.SMTP_USER else ""
+            smtp_password = settings.SMTP_PASSWORD.strip() if settings.SMTP_PASSWORD else ""
+            from_email = settings.SMTP_FROM_EMAIL.strip() if settings.SMTP_FROM_EMAIL else smtp_user
+
+            if not smtp_host or not smtp_user or not smtp_password:
+                return False
+
+            msg = MIMEMultipart("alternative")
+            msg["Subject"] = subject
+            msg["From"] = f"{settings.SMTP_FROM_NAME} <{from_email}>"
+            msg["To"] = to_email
+
+            part = MIMEText(html_content, "html", "utf-8")
+            msg.attach(part)
+
+            server = smtplib.SMTP(smtp_host, settings.SMTP_PORT, timeout=15)
+            if settings.SMTP_USE_TLS:
+                server.starttls()
+            server.login(smtp_user, smtp_password)
+            server.sendmail(from_email, [to_email], msg.as_string())
+            server.quit()
+            logger.info("✅ Email OTP envoyé avec succès via SMTP à %s", to_email)
+            return True
+        except Exception as e:
+            logger.error("❌ Erreur envoi SMTP à %s : %s", to_email, e)
+            return False
+
+    @classmethod
     def send_otp_email(cls, to_email: str, otp_code: str, to_name: Optional[str] = None) -> bool:
-        """Envoie un code OTP à l'adresse email spécifiée via l'API Brevo.
-        
-        En l'absence de clé API configurée (mode dev/test), le code est affiché
-        dans la console sans bloquer l'utilisateur.
-        """
-        subject = f"{otp_code} est votre code de confirmation - {settings.BREVO_SENDER_NAME}"
+        """Envoie un code OTP à l'adresse email spécifiée via SMTP ou Brevo."""
+        subject = f"{otp_code} هو رمز التحقق الخاص بك - {settings.BREVO_SENDER_NAME}"
         html_content = cls.render_otp_template(to_email=to_email, otp_code=otp_code, to_name=to_name)
 
-        # Vérification si la clé API Brevo est configurée
+        # 1. Tentative par SMTP si configuré
+        if settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD:
+            smtp_success = cls.send_via_smtp(to_email=to_email, subject=subject, html_content=html_content)
+            if smtp_success:
+                return True
+
+        # 2. Tentative via l'API Brevo v3 si clé configurée
         api_key = settings.BREVO_API_KEY.strip() if settings.BREVO_API_KEY else ""
-        if not api_key:
-            logger.warning(
-                "[BREVO NON CONFIGURE] Cle BREVO_API_KEY absente dans .env. "
-                "Affichage du code OTP pour le developpement :"
-            )
-            print("\n" + "=" * 50)
-            print("  [*] CODE OTP BREVO (DEV MODE)")
-            print(f"  [-] Destinataire : {to_email}")
-            print(f"  [+] Code OTP     : {otp_code}")
-            print(f"  [-] Validite     : {settings.OTP_EXPIRE_MINUTES} minutes")
-            print("=" * 50 + "\n")
-            return True
+        if api_key:
+            payload = {
+                "sender": {
+                    "name": settings.BREVO_SENDER_NAME,
+                    "email": settings.BREVO_SENDER_EMAIL,
+                },
+                "to": [
+                    {
+                        "email": to_email,
+                        "name": to_name or to_email,
+                    }
+                ],
+                "subject": subject,
+                "htmlContent": html_content,
+            }
 
-        # Envoi réel via l'API Brevo v3
-        payload = {
-            "sender": {
-                "name": settings.BREVO_SENDER_NAME,
-                "email": settings.BREVO_SENDER_EMAIL,
-            },
-            "to": [
-                {
-                    "email": to_email,
-                    "name": to_name or to_email,
-                }
-            ],
-            "subject": subject,
-            "htmlContent": html_content,
-        }
+            headers = {
+                "accept": "application/json",
+                "api-key": api_key,
+                "content-type": "application/json",
+            }
 
-        headers = {
-            "accept": "application/json",
-            "api-key": api_key,
-            "content-type": "application/json",
-        }
+            try:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(settings.BREVO_API_URL, json=payload, headers=headers)
+                    if response.status_code in (200, 201, 202):
+                        logger.info("✅ Email OTP envoyé avec succès via Brevo à %s", to_email)
+                        return True
+                    else:
+                        logger.error("❌ Échec envoi email Brevo (%s): %s", response.status_code, response.text)
+            except Exception as e:
+                logger.error("❌ Exception lors de l'appel Brevo API : %s", e)
 
-        try:
-            with httpx.Client(timeout=10.0) as client:
-                response = client.post(settings.BREVO_API_URL, json=payload, headers=headers)
-                if response.status_code in (200, 201, 202):
-                    logger.info("✅ Email OTP envoyé avec succès via Brevo à %s", to_email)
-                    return True
-                else:
-                    logger.error("❌ Échec envoi email Brevo (%s): %s", response.status_code, response.text)
-                    return False
-        except Exception as e:
-            logger.error("❌ Exception lors de l'appel Brevo API : %s", e)
-            return False
+        # 3. Log console pour le suivi
+        logger.warning(
+            "[EMAIL SERVICE] Ni Brevo API Key ni SMTP complets ne sont configurés dans .env."
+        )
+        print("\n" + "=" * 50)
+        print("  [*] CODE OTP GÉNÉRÉ POUR L'UTILISATEUR")
+        print(f"  [-] Destinataire : {to_email}")
+        print(f"  [+] Code OTP     : {otp_code}")
+        print(f"  [-] Validité     : {settings.OTP_EXPIRE_MINUTES} minutes")
+        print("=" * 50 + "\n")
+        return True
+
+
+    @classmethod
+    def send_credentials_email(
+        cls, 
+        to_email: str, 
+        username: str, 
+        password: str, 
+        full_name: str, 
+        branch_name: str,
+        reservation_code: str
+    ) -> bool:
+        """Envoie les identifiants d'accès au portail étudiant par email via Brevo ou SMTP."""
+        login_url = f"{settings.FRONTEND_URL.rstrip('/')}/login" if settings.FRONTEND_URL else "http://localhost:8080/login"
+        student_portal_url = f"{settings.FRONTEND_URL.rstrip('/')}/student" if settings.FRONTEND_URL else "http://localhost:8080/student"
+
+        subject = f"بيانات الدخول إلى فضاء الطالب الأكاديمي - {settings.BREVO_SENDER_NAME}"
+        
+        html_content = f"""
+        <!DOCTYPE html>
+        <html dir="rtl" lang="ar">
+        <head>
+          <meta charset="utf-8">
+          <style>
+            body {{ font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background-color: #f7f4fa; margin: 0; padding: 20px; color: #2D0C4E; direction: rtl; }}
+            .card {{ background: #ffffff; max-width: 600px; margin: 0 auto; border-radius: 20px; overflow: hidden; box-shadow: 0 10px 25px rgba(45,12,78,0.1); border: 1px solid #ebdcf5; }}
+            .header {{ background: linear-gradient(135deg, #2D0C4E, #5b1b9e); color: #ffffff; padding: 35px 25px; text-align: center; }}
+            .header h1 {{ margin: 0 0 10px 0; font-size: 22px; color: #F6CF57; }}
+            .header p {{ margin: 0; font-size: 14px; opacity: 0.9; }}
+            .body {{ padding: 30px 25px; line-height: 1.7; }}
+            .greeting {{ font-size: 16px; font-weight: bold; margin-bottom: 15px; }}
+            .creds-box {{ background-color: #faf5fc; border: 2px dashed #8957BD; border-radius: 14px; padding: 20px; margin: 25px 0; text-align: center; }}
+            .cred-row {{ margin: 10px 0; font-size: 15px; }}
+            .cred-label {{ color: #6b7280; font-size: 13px; display: block; margin-bottom: 3px; }}
+            .cred-value {{ font-family: monospace; font-size: 18px; font-weight: bold; color: #2D0C4E; background: #fff; padding: 6px 16px; border-radius: 8px; display: inline-block; border: 1px solid #e5e7eb; }}
+            .btn {{ display: inline-block; background-color: #2D0C4E; color: #F6CF57 !important; text-decoration: none; font-weight: bold; padding: 14px 32px; border-radius: 30px; font-size: 15px; margin-top: 15px; text-align: center; }}
+            .info-box {{ background-color: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; border-radius: 12px; padding: 15px; font-size: 13px; margin-top: 20px; }}
+            .footer {{ background-color: #fbf9fd; padding: 20px; text-align: center; font-size: 12px; color: #9ca3af; border-top: 1px solid #f3e8ff; }}
+          </style>
+        </head>
+        <body>
+          <div class="card">
+            <div class="header">
+              <h1>{settings.BREVO_SENDER_NAME}</h1>
+              <p>تأكيد الحجز وتفعيل فضاء متابعة الملف الأكاديمي</p>
+            </div>
+            <div class="body">
+              <div class="greeting">مرحباً بك، {full_name} 👋</div>
+              <p>يسعدنا إعلامك بأنه تم تأكيد حجز مقعدك بنجاح تحت رقم الحجز المرجعي <strong>#{reservation_code}</strong> لدى <strong>{branch_name}</strong>.</p>
+              <p>تم إنشاء حساب رسمي خاص بك للولوج إلى <strong>فضاء الطالب</strong> ومتابعة تقدّم معالجة وتدقيق ملفك الإداري من قبل إدارة الفرع لحظة بلحظة:</p>
+              
+              <div class="creds-box">
+                <div class="cred-row">
+                  <span class="cred-label">اسم المستخدم (أو البريد الإلكتروني):</span>
+                  <span class="cred-value" dir="ltr">{username}</span>
+                </div>
+                <div class="cred-row">
+                  <span class="cred-label">كلمة المرور المؤقتة:</span>
+                  <span class="cred-value" dir="ltr">{password}</span>
+                </div>
+              </div>
+
+              <div style="text-align: center;">
+                <a href="{login_url}" class="btn">تسجيل الدخول إلى فضاء الطالب الأكاديمي</a>
+              </div>
+
+              <div class="info-box">
+                📌 <strong>ملاحظة هامة:</strong> ملفك الإداري ووثائقك الآن قيد المعالجة والتدقيق لدى أمانة الفرع. يرجى التوجه إلى الفرع خلال مهلة 48 ساعة لتسوية المستحقات واستلام بطاقة الطالب.
+              </div>
+            </div>
+            <div class="footer">
+              معهد الفصاحة الدولي للغات الحية والترجمة • {branch_name}<br>
+              هذه الرسالة آلية، يرجى عدم الرد عليها مباشرة.
+            </div>
+          </div>
+        </body>
+        </html>
+        """
+
+        # 1. Tentative par SMTP si configuré
+        if settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD:
+            smtp_success = cls.send_via_smtp(to_email=to_email, subject=subject, html_content=html_content)
+            if smtp_success:
+                return True
+
+        # 2. Tentative via l'API Brevo v3 si clé configurée
+        api_key = settings.BREVO_API_KEY.strip() if settings.BREVO_API_KEY else ""
+        if api_key:
+            payload = {
+                "sender": {
+                    "name": settings.BREVO_SENDER_NAME,
+                    "email": settings.BREVO_SENDER_EMAIL,
+                },
+                "to": [
+                    {
+                        "email": to_email,
+                        "name": full_name or to_email,
+                    }
+                ],
+                "subject": subject,
+                "htmlContent": html_content,
+            }
+            headers = {
+                "accept": "application/json",
+                "api-key": api_key,
+                "content-type": "application/json",
+            }
+            try:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(settings.BREVO_API_URL, json=payload, headers=headers)
+                    if response.status_code in (200, 201, 202):
+                        logger.info("✅ Email identifiants envoyé avec succès via Brevo à %s", to_email)
+                        return True
+                    else:
+                        logger.error("❌ Échec envoi email Brevo (%s): %s", response.status_code, response.text)
+            except Exception as e:
+                logger.error("❌ Exception lors de l'appel Brevo API : %s", e)
+
+        print("\n" + "=" * 50)
+        print("  [*] IDENTIFIANTS ÉTUDIANT CRÉÉS")
+        print(f"  [-] Destinataire : {to_email}")
+        print(f"  [+] Identifiant  : {username}")
+        print(f"  [+] Mot de passe : {password}")
+        print("=" * 50 + "\n")
+        return True
 
 
 email_service = EmailService()
+

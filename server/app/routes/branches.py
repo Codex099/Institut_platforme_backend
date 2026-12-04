@@ -80,3 +80,28 @@ def update_branch(
     db.refresh(branch)
     return branch
 
+
+@router.delete("/{id}")
+def delete_or_archive_branch(
+    id: int,
+    current_user: dict = Depends(require_permission("branches", Action.DELETE_ARCHIVE)),
+    db: Session = Depends(get_db),
+):
+    branch = db.query(Branch).filter(Branch.id == id).first()
+    if not branch:
+        raise NotFoundError(message_key="resource_not_found")
+
+    branch.is_archived = True
+    branch.is_active = False
+
+    audit_service.log(
+        db=db,
+        action="archive_branch",
+        entity="Branch",
+        entity_id=branch.id,
+        user_id=int(current_user["sub"]),
+    )
+    db.commit()
+    return {"message": "تم تعطيل وأرشفة الفرع بنجاح"}
+
+

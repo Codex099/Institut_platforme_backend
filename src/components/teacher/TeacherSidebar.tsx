@@ -12,7 +12,8 @@ import {
   Wallet, 
   UserCircle2,
   ArrowRight,
-  ExternalLink
+  ExternalLink,
+  LogOut
 } from "lucide-react";
 
 export type TeacherTab = 
@@ -28,11 +29,15 @@ interface TeacherSidebarProps {
   activeTab: TeacherTab;
   setActiveTab: (tab: TeacherTab) => void;
   isRTL?: boolean;
+  teacherName?: string;
+  specialization?: string;
 }
 
 export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   activeTab,
   setActiveTab,
+  teacherName = "د. هانز شنايدر",
+  specialization = "مشرف مسار اللغة الألمانية",
 }) => {
   const [lang, setLang] = React.useState<"ar" | "en">("ar");
 
@@ -151,28 +156,20 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
       <div className="pt-4 border-t border-purple-200/60 space-y-3">
         <div className="flex items-center gap-3 px-2">
           <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#2D0C4E] to-[#5C248B] text-[#F6CF57] font-black flex items-center justify-center text-xs shadow-sm">
-            د.هـ
+            {teacherName.replace(/^د\.?\s*|^أ\.?\s*/i, "").trim().slice(0, 2) || "أس"}
           </div>
           <div className="overflow-hidden">
             <h4 className="text-xs font-black text-[#2D0C4E] truncate">
-              د. هانز شنايدر
+              {teacherName}
             </h4>
             <p className="text-[10px] text-gray-500 font-bold truncate">
-              مشرف مسار اللغة الألمانية
+              {specialization}
             </p>
           </div>
         </div>
 
-        {/* روابط سريعة للفرع والرئيسية */}
+        {/* زر العودة للرئيسية وتسجيل الخروج */}
         <div className="space-y-1 pt-1">
-          <Link
-            href="/branch"
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-900 bg-purple-100/60 hover:bg-purple-200/70 transition-colors"
-          >
-            <span>لوحة إشراف الفرع</span>
-            <ExternalLink className="w-3.5 h-3.5 text-purple-700" />
-          </Link>
-
           <Link
             href="/"
             className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
@@ -180,6 +177,20 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             <span>العودة للرئيسية</span>
             <ArrowRight className="w-3.5 h-3.5 text-gray-400" />
           </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm("هل ترغب فعلاً في تسجيل الخروج من بوابة الأستاذ؟")) {
+                localStorage.clear();
+                window.location.href = "/login";
+              }
+            }}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+          >
+            <span>تسجيل الخروج</span>
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 

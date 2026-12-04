@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
+import { downloadCSV } from "@/lib/exportExcel";
 import { 
   FileCheck2, 
   Clock, 
@@ -52,6 +54,7 @@ export const TeacherJustificationsTab: React.FC = () => {
   const [rejectionModalRecord, setRejectionModalRecord] = useState<JustificationRecord | null>(null);
   const [rejectionReasonInput, setRejectionReasonInput] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   // Add justification modal state
   const [showAddModal, setShowAddModal] = useState(false);
@@ -208,7 +211,7 @@ export const TeacherJustificationsTab: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setIsPrintModalOpen(true)}
             className="px-4 py-2.5 rounded-full border border-purple-200 bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -217,8 +220,35 @@ export const TeacherJustificationsTab: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => showToast("تم تنزيل سجل المبررات بصيغة Excel!")}
-            className="px-4 py-2.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+            onClick={() => {
+              const headers = [
+                "#",
+                "اسم ولقب الطالب",
+                "رقم القيد",
+                "الفوج والمقرر",
+                "تاريخ الحصة المتغيب عنها",
+                "نوع المبرر",
+                "سبب الغياب بالتفصيل",
+                "حالة المبرر والاعتماد",
+                "تاريخ تقديم الطلب"
+              ];
+              const rows = filteredRecords.map((j: JustificationRecord, idx: number) => [
+                idx + 1,
+                j.studentName,
+                j.studentNumber,
+                j.groupName,
+                j.missedSessionDate,
+                j.typeLabel,
+                j.reason,
+                j.status === "approved" ? "معتمد ومقبول" : j.status === "rejected" ? "مرفوض" : "قيد الدراسة والتدقيق",
+                j.submissionDate
+              ]);
+              const dateStr = new Date().toISOString().slice(0, 10);
+              downloadCSV(`سجل_تبريرات_الغياب_${dateStr}.csv`, headers, rows);
+              showToast("تم تنزيل سجل المبررات بصيغة Excel بنجاح! 📊");
+            }}
+            className="px-4 py-2.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95"
+            title="تنزيل سجل المبررات مباشرة بصيغة Excel"
           >
             <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
             <span>تصدير Excel</span>
@@ -862,6 +892,21 @@ export const TeacherJustificationsTab: React.FC = () => {
           </div>
         </div>
       )}
+
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="justifications_register"
+        data={{
+          branchName: "فرع الشلف - الشطية",
+          branchCity: "الشلف",
+          date: new Date().toISOString().split("T")[0],
+          justifications: justifications,
+          supervisorName: "د. هانز كريستيان شنايدر",
+        }}
+      />
 
     </div>
   );

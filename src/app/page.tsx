@@ -6,11 +6,11 @@ import { Hero } from "@/components/Hero";
 import { StatsSection } from "@/components/StatsSection";
 import { CoursesSection } from "@/components/CoursesSection";
 import { CertificationsSection } from "@/components/CertificationsSection";
+import { HomeVideosSection } from "@/components/HomeVideosSection";
 import { PortalsSection } from "@/components/PortalsSection";
 import { BranchesSection } from "@/components/BranchesSection";
 import { FacultySection } from "@/components/FacultySection";
 import { TestimonialsSection } from "@/components/TestimonialsSection";
-import { QuickAssessmentForm } from "@/components/QuickAssessmentForm";
 import { Footer } from "@/components/Footer";
 import { PreRegistrationModal } from "@/components/PreRegistrationModal";
 import { LevelTestModal } from "@/components/LevelTestModal";
@@ -22,6 +22,16 @@ export default function HomePage() {
   const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
   const [isTestModalOpen, setIsTestModalOpen] = useState(false);
   const [selectedCourseForModal, setSelectedCourseForModal] = useState<Course | null>(null);
+
+  // Restore user chosen language from localStorage on initial load
+  React.useEffect(() => {
+    try {
+      const saved = localStorage.getItem("user_selected_lang");
+      if (saved === "en" || saved === "ar") {
+        setCurrentLang(saved);
+      }
+    } catch {}
+  }, []);
 
   const isRTL = currentLang === "ar";
 
@@ -60,6 +70,9 @@ export default function HomePage() {
         onOpenTestModal={handleOpenTest}
       />
 
+      {/* 2.1 معرض الفيديوهات التفاعلية والمتابعة الفردية */}
+      <HomeVideosSection currentLang={currentLang} />
+
       {/* 3. بطاقات الأرقام والإحصائيات (مطابق للصورة 2) */}
       <StatsSection currentLang={currentLang} />
 
@@ -78,13 +91,10 @@ export default function HomePage() {
       {/* 6. هيئة تدريسية دولية من الناطقين الأصليين (مطابق للصورة 3) */}
       <FacultySection currentLang={currentLang} />
 
-      {/* 7. آراء وقصص نجاح الطلاب (مطابق للصورة 4) */}
+      {/* 7. آراء وقصص نجاح الطلاب */}
       <TestimonialsSection currentLang={currentLang} />
 
-      {/* 8. استمارة التسجيل والاستشارة الفورية (مطابق للصورة 4) */}
-      <QuickAssessmentForm currentLang={currentLang} />
-
-      {/* 9. التذييل الكامل (مطابق للصورة 4) */}
+      {/* 8. التذييل الكامل */}
       <Footer currentLang={currentLang} />
 
       {/* النوافذ التفاعلية */}

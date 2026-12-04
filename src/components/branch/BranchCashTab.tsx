@@ -2,8 +2,11 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
+import { downloadCSV } from "@/lib/exportExcel";
 import { 
   Wallet, 
+  FileSpreadsheet,
   Banknote, 
   CreditCard, 
   ArrowDownLeft, 
@@ -34,6 +37,17 @@ export const BranchCashTab: React.FC = () => {
   const [typeFilter, setTypeFilter] = useState<string>("ALL");
   const [showToast, setShowToast] = useState<string | null>(null);
   const [isDailyClosed, setIsDailyClosed] = useState(false);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [receiptModalData, setReceiptModalData] = useState<any>(null);
+  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
+
+  // Handover state (persistent in SQLite)
+  const [morningCashier, setMorningCashier] = useState("محمد رضا (أمين الصباح)");
+  const [eveningCashier, setEveningCashier] = useState("سفيان بن عمار (أمين المساء)");
+  const [handoverAmount, setHandoverAmount] = useState<number>(250000);
+  const [centralDepositAmount, setCentralDepositAmount] = useState<number>(1000000);
+  const [isHandoverSaved, setIsHandoverSaved] = useState<boolean>(false);
+  const [latestHandoverRef, setLatestHandoverRef] = useState<string>("TRF-2026-9021");
 
   const triggerToast = (msg: string) => {
     setShowToast(msg);
@@ -65,7 +79,23 @@ export const BranchCashTab: React.FC = () => {
 
   useEffect(() => {
     fetchTransactions();
-  }, [fetchTransactions]);
+    if (branchId) {
+      fetch(`/api/v1/branch-portal/fund-transfers?branch_id=${branchId}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            const latest = data[0];
+            setMorningCashier(latest.senderName);
+            setEveningCashier(latest.receiverName);
+            setHandoverAmount(latest.handoverAmount);
+            setCentralDepositAmount(latest.centralDepositAmount);
+            setLatestHandoverRef(latest.referenceNum);
+            setIsHandoverSaved(true);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [fetchTransactions, branchId]);
 
   const handleIssueInstantReceipt = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -102,8 +132,35 @@ export const BranchCashTab: React.FC = () => {
     }
   };
 
-  const handleSignHandover = () => {
-    triggerToast("تم توقيع محضر تسليم العهدة النقدية المشتركة وإيداع الخزينة رسمياً!");
+  const handleSignHandover = async () => {
+    try {
+      const res = await fetch("/api/v1/branch-portal/fund-transfers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch_id: branchId,
+          branch_name: branch?.name || "فرع الشلف - الشطية",
+          sender_name: morningCashier,
+          sender_role: "أمين الصباح",
+          receiver_name: eveningCashier,
+          receiver_role: "أمين المساء",
+          transfer_type: "handover",
+          handover_amount: handoverAmount,
+          central_deposit_amount: centralDepositAmount,
+          motif: `تسليم واستلام العهدة النقدية المشتركة وإيداع الخزينة المركزية لفرع ${branch?.name || "الفرع"}`
+        })
+      });
+      if (res.ok) {
+        const respData = await res.json();
+        setIsHandoverSaved(true);
+        setLatestHandoverRef(respData.reference_num || "TRF-2026-OK");
+        triggerToast(`تم توقيع واعتماد محضر تسليم العهدة رقم ${respData.reference_num || "المسجل"} وحفظه بالداتابايز بنجاح! ✍️`);
+      } else {
+        triggerToast("تعذر تسجيل محضر التسليم بقاعدة البيانات.");
+      }
+    } catch {
+      triggerToast("خطأ في الاتصال بالخادم.");
+    }
   };
 
 
@@ -115,11 +172,13 @@ export const BranchCashTab: React.FC = () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             action_type: "حذف حركة مالية وإلغاء وصل قبض",
-            branch_name: "فرع الجزائر العاصمة - حيدرة",
-            requested_by: "الأستاذ عمر فاروق (مدير الفرع المشرف)",
+            branch_name: branch?.name || "فرع الشلف - الشطية",
+            requested_by: `${userName || "مدير الفرع"} (${roleLabel})`,
             target_item: `وصل ${tx.receiptNumber} - للطالب ${tx.studentName} بمبلغ ${tx.amount} دج`,
-            details: `طريقة الدفع: ${tx.paymentMethodLabel} - أمين الصندوق: ${tx.cashierName}`,
-            reason: "خطأ في تسجيل الحركة المالية وطلب إلغاء الوصل واسترجاع القيد"
+            details: `طريقة الدفع: ${tx.paymentMethodLabel} - أمين الصندوق: ${tx.cashierName} [TX_ID:${tx.id}]`,
+            reason: "خطأ في تسجيل الحركة المالية وطلب إلغاء الوصل واسترجاع القيد",
+            target_entity_type: "cash_transaction",
+            target_entity_id: tx.id.toString(),
           })
         });
         triggerToast("تم إرسال طلب حذف الحركة المالية إلى المدير العام (Big Boss) وهو قيد المراجعة ⏳");
@@ -129,17 +188,36 @@ export const BranchCashTab: React.FC = () => {
     }
   };
 
-  const handleEditTx = (tx: CashTransaction) => {
-    const newNote = prompt("تعديل ملاحظة / اسم الطالب على الوصل:", tx.studentName);
-    if (newNote) {
-      setTransactions(prev => prev.map(t => t.id === tx.id ? { ...t, studentName: newNote } : t));
-      triggerToast(`تم تعديل بيانات الوصل "${tx.receiptNumber}".`);
+  const handleEditTx = async (tx: CashTransaction) => {
+    const newStudent = prompt("تعديل اسم الطالب على الوصل:", tx.studentName);
+    if (!newStudent) return;
+    const newAmtStr = prompt("تعديل مبلغ الوصل (دج):", tx.amount.toString());
+    const newAmt = newAmtStr ? parseFloat(newAmtStr) : tx.amount;
+
+    try {
+      const res = await fetch(`/api/v1/branch-portal/cash-transactions/${tx.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          student_name: newStudent.trim(),
+          amount: newAmt,
+        }),
+      });
+      if (res.ok) {
+        triggerToast(`تم تحديث بيانات الوصل "${tx.receiptNumber}" في الداتابايز بنجاح!`);
+        fetchTransactions();
+      } else {
+        triggerToast("فشل تحديث الحركة المالية بالخادم.");
+      }
+    } catch {
+      triggerToast("خطأ في الاتصال بالخادم.");
     }
   };
 
   const handleCloseDaily = () => {
+    const netTotal = transactions.reduce((acc, t) => acc + (t.type !== 'refund' ? t.amount : -t.amount), 0);
     setIsDailyClosed(true);
-    triggerToast("تم تأكيد إغلاق اليومية المالية وترحيل الرصيد الصافي (178,300 دج) للإدارة العامة!");
+    triggerToast(`تم تأكيد إغلاق اليومية المالية وترحيل الرصيد الصافي (${netTotal.toLocaleString()} دج) للإدارة العامة بنجاح! 🔒`);
   };
 
   const filteredTx = transactions.filter((tx) => {
@@ -210,9 +288,52 @@ export const BranchCashTab: React.FC = () => {
             <span>تسليم واستلام أموال 🤝</span>
           </button>
 
+          {/* Excel Export Button */}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              const headers = [
+                "#",
+                "رقم الوصل المالي",
+                "التاريخ",
+                "الوقت",
+                "نوع الحركة",
+                "اسم ولقب الطالب",
+                "المقرر / الفوج",
+                "أمين الصندوق",
+                "المبلغ (دج)",
+                "طريقة الدفع",
+                "حالة القيد",
+                "الملاحظات"
+              ];
+              const rows = filteredTx.map((tx, idx) => [
+                idx + 1,
+                tx.receiptNumber,
+                tx.date,
+                tx.time,
+                tx.typeLabel,
+                tx.studentName,
+                tx.courseTitle,
+                tx.cashierName,
+                tx.amount,
+                tx.paymentMethodLabel,
+                tx.status === "verified" ? "مؤكد ومطابق" : "قيد المراجعة",
+                tx.notes || ""
+              ]);
+              const dateStr = new Date().toISOString().slice(0, 10);
+              downloadCSV(`كشف_الصندوق_والحركات_المالية_${branch?.name || "الفرع"}_${dateStr}.csv`, headers, rows);
+              triggerToast("تم تنزيل كشف الصندوق المالي بصيغة Excel بنجاح! 📊");
+            }}
+            className="px-4 py-2.5 rounded-full border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer active:scale-95"
+            title="تنزيل كشف الحركات المالية بصيغة Excel"
+          >
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            <span>تصدير Excel</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsPrintModalOpen(true)}
             className="px-4 py-2.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
@@ -484,37 +605,64 @@ export const BranchCashTab: React.FC = () => {
           <div className="space-y-3 text-xs">
             <div className="grid grid-cols-2 gap-3 bg-white p-3 rounded-2xl border border-purple-100">
               <div>
-                <span className="text-[10px] text-gray-400 block font-bold">المسلم (أمين الصباح):</span>
-                <span className="font-black text-[#2D0C4E]">محمد رضا</span>
+                <label className="text-[10px] text-gray-400 block font-bold mb-1">المسلم (أمين الصباح):</label>
+                <input
+                  type="text"
+                  value={morningCashier}
+                  onChange={(e) => setMorningCashier(e.target.value)}
+                  className="w-full font-black text-[#2D0C4E] bg-purple-50/50 px-2 py-1 rounded-lg border border-purple-100 outline-none text-xs"
+                />
               </div>
               <div>
-                <span className="text-[10px] text-gray-400 block font-bold">المستلم (أمين المساء):</span>
-                <span className="font-black text-purple-900">سفيان بن عمار</span>
+                <label className="text-[10px] text-gray-400 block font-bold mb-1">المستلم (أمين المساء):</label>
+                <input
+                  type="text"
+                  value={eveningCashier}
+                  onChange={(e) => setEveningCashier(e.target.value)}
+                  className="w-full font-black text-purple-900 bg-purple-50/50 px-2 py-1 rounded-lg border border-purple-100 outline-none text-xs"
+                />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div className="p-3 bg-white rounded-2xl border border-purple-100">
-                <span className="text-[10px] text-gray-400 block font-bold">تسليم العهدة المشتركة:</span>
-                <span className="font-mono font-black text-purple-950 text-base">250,000 دج</span>
+                <label className="text-[10px] text-gray-400 block font-bold mb-1">تسليم العهدة المشتركة (دج):</label>
+                <input
+                  type="number"
+                  value={handoverAmount}
+                  onChange={(e) => setHandoverAmount(parseFloat(e.target.value) || 0)}
+                  className="w-full font-mono font-black text-purple-950 text-sm bg-purple-50/50 px-2 py-1 rounded-lg border border-purple-100 outline-none"
+                />
               </div>
               <div className="p-3 bg-white rounded-2xl border border-purple-100">
-                <span className="text-[10px] text-gray-400 block font-bold">إيداع الخزينة المركزية:</span>
-                <span className="font-mono font-black text-emerald-800 text-base">1,000,000 دج</span>
+                <label className="text-[10px] text-gray-400 block font-bold mb-1">إيداع الخزينة المركزية (دج):</label>
+                <input
+                  type="number"
+                  value={centralDepositAmount}
+                  onChange={(e) => setCentralDepositAmount(parseFloat(e.target.value) || 0)}
+                  className="w-full font-mono font-black text-emerald-800 text-sm bg-purple-50/50 px-2 py-1 rounded-lg border border-purple-100 outline-none"
+                />
               </div>
             </div>
 
-            <div className="p-2.5 rounded-xl bg-purple-100/70 text-[11px] text-purple-900 font-bold flex items-center gap-1.5">
-              <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-              <span>تم جرد المبالغ الورقية والفئات النقدية ومطابقتها كلياً مع كشف النظام الرقمي.</span>
+            <div className="p-2.5 rounded-xl bg-purple-100/70 text-[11px] text-purple-900 font-bold flex items-center justify-between">
+              <span className="flex items-center gap-1.5">
+                <Check className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+                <span>مطابقة العهدة والفئات النقدية كلياً مع كشف النظام الرقمي.</span>
+              </span>
+              {isHandoverSaved && (
+                <span className="font-mono text-[10px] font-black text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-md">
+                  #{latestHandoverRef}
+                </span>
+              )}
             </div>
 
             <button
               type="button"
               onClick={handleSignHandover}
-              className="w-full py-3 rounded-xl bg-purple-900 hover:bg-[#2D0C4E] active:scale-98 text-white font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
+              className="w-full py-3 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] active:scale-98 text-[#F6CF57] font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
             >
-              <span>توقيع محضر التسليم الإلكتروني المشترك ✍️</span>
+              <span>{isHandoverSaved ? `تحديث واعتماد محضر التسليم (${latestHandoverRef}) ✍️` : "توقيع محضر التسليم الإلكتروني المشترك ✍️"}</span>
             </button>
           </div>
         </div>
@@ -668,9 +816,25 @@ export const BranchCashTab: React.FC = () => {
                       <div className="flex items-center justify-center gap-1">
                         <button
                           type="button"
-                          onClick={() => triggerToast(`تم تنزيل إيصال القبض ${tx.receiptNumber} بصيغة PDF`)}
+                          onClick={() => {
+                            setReceiptModalData({
+                              branchName: branch?.name || "فرع الشلف - الشطية",
+                              branchCity: branch?.city || "الشلف",
+                              receiptNumber: tx.receiptNumber,
+                              date: tx.date || new Date().toISOString().split("T")[0],
+                              studentName: tx.studentName,
+                              studentMatricule: `EDU-${tx.receiptNumber.replace(/[^0-9]/g, '').slice(-4) || '2026'}`,
+                              trackName: tx.courseTitle,
+                              groupCode: tx.type === "new_enrollment" ? "Fouj-01" : "Fouj",
+                              feeAmount: Math.abs(tx.amount),
+                              paidAmount: Math.abs(tx.amount),
+                              paymentMethod: tx.paymentMethodLabel,
+                              cashierName: tx.cashierName || userName || "أمين الصندوق",
+                            });
+                            setIsReceiptModalOpen(true);
+                          }}
                           className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-purple-200 text-[#2D0C4E] hover:bg-purple-100 text-[10px] font-bold transition-colors cursor-pointer"
-                          title="تحميل وصل القبض"
+                          title="معاينة وطباعة وصل القبض A4"
                         >
                           <Download className="w-3 h-3 text-[#8957BD]" />
                           <span>تحميل</span>
@@ -716,19 +880,25 @@ export const BranchCashTab: React.FC = () => {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div className="bg-[#FAF5FC] p-3 rounded-2xl">
               <span className="text-[10px] text-gray-400 block mb-0.5">العمليات المنجزة</span>
-              <span className="font-black text-[#2D0C4E]">24 عملية</span>
+              <span className="font-black text-[#2D0C4E]">{transactions.length} عملية</span>
             </div>
             <div className="bg-[#FAF5FC] p-3 rounded-2xl">
               <span className="text-[10px] text-gray-400 block mb-0.5">نقداً (Espèce)</span>
-              <span className="font-mono font-black text-emerald-700">96,000 دج</span>
+              <span className="font-mono font-black text-emerald-700">
+                {transactions.filter(t => t.paymentMethod === 'cash').reduce((acc, t) => acc + t.amount, 0).toLocaleString()} دج
+              </span>
             </div>
             <div className="bg-[#FAF5FC] p-3 rounded-2xl">
               <span className="text-[10px] text-gray-400 block mb-0.5">بريدي موب</span>
-              <span className="font-mono font-black text-amber-700">88,500 دج</span>
+              <span className="font-mono font-black text-amber-700">
+                {transactions.filter(t => t.paymentMethod === 'baridimob').reduce((acc, t) => acc + t.amount, 0).toLocaleString()} دج
+              </span>
             </div>
             <div className="bg-[#FAF5FC] p-3 rounded-2xl">
               <span className="text-[10px] text-gray-400 block mb-0.5">الصافي النهائي</span>
-              <span className="font-mono font-black text-[#2D0C4E]">178,300 دج</span>
+              <span className="font-mono font-black text-[#2D0C4E]">
+                {transactions.reduce((acc, t) => acc + (t.type !== 'refund' ? t.amount : -t.amount), 0).toLocaleString()} دج
+              </span>
             </div>
           </div>
         </div>
@@ -754,6 +924,34 @@ export const BranchCashTab: React.FC = () => {
         </div>
 
       </div>
+
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="cash_closing"
+        data={{
+          branchName: branch?.name || "فرع الشلف - الشطية",
+          branchCity: branch?.city || "الشلف",
+          date: new Date().toISOString().split("T")[0],
+          initialBalance: 50000,
+          totalIncome: transactions.reduce((acc, t) => acc + (t.type !== 'refund' ? t.amount : 0), 0),
+          totalExpense: transactions.reduce((acc, t) => acc + (t.type === 'refund' ? t.amount : 0), 0),
+          finalBalance: 50000 + transactions.reduce((acc, t) => acc + (t.type !== 'refund' ? t.amount : -t.amount), 0),
+          transactions: transactions,
+          supervisorName: userName || "مدير الفرع",
+        }}
+      />
+
+
+      {/* Official Receipt Printable Modal */}
+      <UniversalPrintModal
+        isOpen={isReceiptModalOpen}
+        onClose={() => setIsReceiptModalOpen(false)}
+        templateType="student_receipt"
+        data={receiptModalData}
+      />
 
     </div>
   );

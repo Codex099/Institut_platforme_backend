@@ -41,6 +41,17 @@ export interface TeacherAccount {
   created_at: string | null;
 }
 
+export const SALARY_MODES = [
+  { id: "percentage_cash", label: "1. Pourcentage sur encaissements (%)", unit: "%", defaultVal: "30" },
+  { id: "hourly_rate", label: "2. Tarif horaire (DA / Heure)", unit: "DA / Heure", defaultVal: "2500" },
+  { id: "session_rate", label: "3. Tarif par séance (DA / Séance)", unit: "DA / Séance", defaultVal: "4000" },
+  { id: "fixed_salary", label: "4. Salaire mensuel fixe (DA)", unit: "DA / Mois", defaultVal: "65000" },
+  { id: "hourly_per_student", label: "5. Horaire × Nombre d'élèves", unit: "DA / H / élève", defaultVal: "200" },
+  { id: "session_per_student", label: "6. Séance × Nombre d'élèves", unit: "DA / Séance / élève", defaultVal: "350" },
+  { id: "percentage_per_student", label: "7. Pourcentage par élève", unit: "% / élève", defaultVal: "3" },
+  { id: "fixed_per_student", label: "8. Forfait fixe par élève inscrit", unit: "DA / élève", defaultVal: "1500" },
+];
+
 export const BranchTeacherAccountsTab: React.FC = () => {
   const { branch, branchId, userName, roleLabel } = useBranchContext();
   const [teachers, setTeachers] = useState<TeacherAccount[]>([]);
@@ -60,7 +71,8 @@ export const BranchTeacherAccountsTab: React.FC = () => {
   const [editPhone, setEditPhone] = useState("");
   const [editSpecialties, setEditSpecialties] = useState("");
   const [editCustomSpecialty, setEditCustomSpecialty] = useState("");
-  const [editPayRate, setEditPayRate] = useState("");
+  const [editPayMode, setEditPayMode] = useState("percentage_cash");
+  const [editPayRate, setEditPayRate] = useState("30");
 
   // Add Teacher Form
   const [newFullName, setNewFullName] = useState("");
@@ -69,7 +81,8 @@ export const BranchTeacherAccountsTab: React.FC = () => {
   const [newPhone, setNewPhone] = useState("");
   const [newSpecialties, setNewSpecialties] = useState("");
   const [newCustomSpecialty, setNewCustomSpecialty] = useState("");
-  const [newPayRate, setNewPayRate] = useState("3000");
+  const [newPayMode, setNewPayMode] = useState("percentage_cash");
+  const [newPayRate, setNewPayRate] = useState("30");
 
   // Database Offers for Specialties Dropdown
   const [dbOffers, setDbOffers] = useState<Array<{ id: number; title: string; levels: string; certifications: string }>>([]);
@@ -137,7 +150,8 @@ export const BranchTeacherAccountsTab: React.FC = () => {
           password: newPassword,
           phone: newPhone,
           specialties: finalSpecialty,
-          pay_rate: parseFloat(newPayRate) || 3000,
+          pay_mode: newPayMode,
+          pay_rate: parseFloat(newPayRate) || 0,
           branch_id: branchId || 1,
         }),
       });
@@ -163,8 +177,8 @@ export const BranchTeacherAccountsTab: React.FC = () => {
         email: `${newUsername}@fasaha.dz`,
         phone: newPhone || "0550 00 00 00",
         specialties: finalSpecialty,
-        pay_mode: "hourly",
-        pay_rate: parseFloat(newPayRate) || 3000,
+        pay_mode: newPayMode,
+        pay_rate: parseFloat(newPayRate) || 0,
         is_active: true,
         last_login_at: null,
         created_at: new Date().toISOString(),
@@ -207,6 +221,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
     setEditingTeacher(teacher);
     setEditFullName(teacher.full_name);
     setEditPhone(teacher.phone);
+    setEditPayMode(teacher.pay_mode || "percentage_cash");
     setEditPayRate(teacher.pay_rate.toString());
     
     // Check if specialty matches an existing offer
@@ -238,7 +253,8 @@ export const BranchTeacherAccountsTab: React.FC = () => {
           full_name: editFullName,
           phone: editPhone,
           specialties: finalSpecialty,
-          pay_rate: parseFloat(editPayRate) || editingTeacher.pay_rate,
+          pay_mode: editPayMode,
+          pay_rate: parseFloat(editPayRate) || 0,
           branch_id: branchId || 1,
         }),
       });
@@ -257,6 +273,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
       full_name: editFullName,
       phone: editPhone,
       specialties: finalSpecialty,
+      pay_mode: editPayMode,
       pay_rate: parseFloat(editPayRate) || t.pay_rate
     } : t));
     showToast(`تم تعديل وتحديث بيانات الأستاذ "${editFullName}" بنجاح!`);
@@ -383,7 +400,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
                 <th className="py-3.5 px-4 font-black">اسم المستخدم (Login)</th>
                 <th className="py-3.5 px-4 font-black">البريد والهاتف</th>
                 <th className="py-3.5 px-4 font-black">التخصص اللغوي</th>
-                <th className="py-3.5 px-4 font-black">أجر الحصة / ساعة</th>
+                <th className="py-3.5 px-4 font-black">طريقة حساب وحجم الأجر</th>
                 <th className="py-3.5 px-4 font-black">حالة الحساب</th>
                 <th className="py-3.5 px-4 font-black">آخر تسجيل دخول</th>
                 <th className="py-3.5 px-4 font-black text-center">إجراءات المدير</th>
@@ -432,9 +449,16 @@ export const BranchTeacherAccountsTab: React.FC = () => {
                     </span>
                   </td>
 
-                  {/* Pay Rate */}
+                  {/* Pay Rate & Mode */}
                   <td className="py-4 px-4 font-mono font-black text-emerald-800">
-                    {t.pay_rate.toLocaleString()} دج
+                    <div className="flex flex-col">
+                      <span className="text-xs sm:text-sm">
+                        {t.pay_rate.toLocaleString()} {SALARY_MODES.find(m => m.id === t.pay_mode)?.unit || "دج"}
+                      </span>
+                      <span className="text-[10px] text-gray-500 font-sans font-normal truncate max-w-[150px]">
+                        {SALARY_MODES.find(m => m.id === t.pay_mode)?.label.replace(/^\d+\.\s*/, '') || t.pay_mode}
+                      </span>
+                    </div>
                   </td>
 
                   {/* Status Toggle */}
@@ -574,25 +598,58 @@ export const BranchTeacherAccountsTab: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block mb-1">رقم الهاتف:</label>
+                <input
+                  type="text"
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="0550 XX XX XX"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono"
+                />
+              </div>
+
+              {/* Mode de calcul du salaire (Capture d'écran 8 modes) */}
+              <div className="bg-purple-50/70 p-3.5 rounded-2xl border border-purple-100 space-y-3">
                 <div>
-                  <label className="block mb-1">رقم الهاتف:</label>
-                  <input
-                    type="text"
-                    value={newPhone}
-                    onChange={(e) => setNewPhone(e.target.value)}
-                    placeholder="0550 XX XX XX"
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono"
-                  />
+                  <label className="block mb-1 text-xs font-bold text-[#2D0C4E]">
+                    طريقة حساب الأجر (Mode de calcul du salaire) :
+                  </label>
+                  <select
+                    value={newPayMode}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setNewPayMode(mode);
+                      const def = SALARY_MODES.find(m => m.id === mode);
+                      if (def) setNewPayRate(def.defaultVal);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none text-xs font-bold bg-white text-gray-800"
+                  >
+                    {SALARY_MODES.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
                 <div>
-                  <label className="block mb-1">تسعيرة الساعة (دج):</label>
-                  <input
-                    type="number"
-                    value={newPayRate}
-                    onChange={(e) => setNewPayRate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono"
-                  />
+                  <label className="block mb-1 text-xs font-bold text-[#2D0C4E]">
+                    قيمة الأجر المقابلة ({SALARY_MODES.find(m => m.id === newPayMode)?.unit || "DA"}) :
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      required
+                      value={newPayRate}
+                      onChange={(e) => setNewPayRate(e.target.value)}
+                      placeholder="أدخل القيمة المقابلة..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono text-sm font-bold bg-white"
+                    />
+                    <span className="absolute left-3 top-2.5 text-xs font-bold text-gray-400">
+                      {SALARY_MODES.find(m => m.id === newPayMode)?.unit}
+                    </span>
+                  </div>
                 </div>
               </div>
 
@@ -760,24 +817,57 @@ export const BranchTeacherAccountsTab: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block mb-1">رقم الهاتف:</label>
+                <input
+                  type="text"
+                  value={editPhone}
+                  onChange={(e) => setEditPhone(e.target.value)}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono"
+                />
+              </div>
+
+              {/* Mode de calcul du salaire (Capture d'écran 8 modes) */}
+              <div className="bg-purple-50/70 p-3.5 rounded-2xl border border-purple-100 space-y-3">
                 <div>
-                  <label className="block mb-1">رقم الهاتف:</label>
-                  <input
-                    type="text"
-                    value={editPhone}
-                    onChange={(e) => setEditPhone(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono"
-                  />
+                  <label className="block mb-1 text-xs font-bold text-[#2D0C4E]">
+                    طريقة حساب الأجر (Mode de calcul du salaire) :
+                  </label>
+                  <select
+                    value={editPayMode}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setEditPayMode(mode);
+                      const def = SALARY_MODES.find(m => m.id === mode);
+                      if (def) setEditPayRate(def.defaultVal);
+                    }}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none text-xs font-bold bg-white text-gray-800"
+                  >
+                    {SALARY_MODES.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
+
                 <div>
-                  <label className="block mb-1">أجر الحصة بالساعة (دج):</label>
-                  <input
-                    type="number"
-                    value={editPayRate}
-                    onChange={(e) => setEditPayRate(e.target.value)}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono"
-                  />
+                  <label className="block mb-1 text-xs font-bold text-[#2D0C4E]">
+                    قيمة الأجر المقابلة ({SALARY_MODES.find(m => m.id === editPayMode)?.unit || "DA"}) :
+                  </label>
+                  <div className="relative">
+                    <input
+                      type="number"
+                      required
+                      value={editPayRate}
+                      onChange={(e) => setEditPayRate(e.target.value)}
+                      placeholder="أدخل القيمة المقابلة..."
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-gray-200 focus:border-[#2D0C4E] outline-none font-mono text-sm font-bold bg-white"
+                    />
+                    <span className="absolute left-3 top-2.5 text-xs font-bold text-gray-400">
+                      {SALARY_MODES.find(m => m.id === editPayMode)?.unit}
+                    </span>
+                  </div>
                 </div>
               </div>
 

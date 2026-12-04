@@ -17,6 +17,7 @@ import {
   Check
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { AddGroupModal } from "@/components/branch/AddGroupModal";
 import { BranchRoom } from "./BranchRoomsTab";
 import { BranchSlot } from "./BranchSessionsTab";
@@ -31,6 +32,7 @@ export const BranchTimetableTab: React.FC = () => {
   const [selectedRoom, setSelectedRoom] = useState<string>("ALL");
   const [selectedLanguage, setSelectedLanguage] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const showToast = (msg: string) => {
@@ -192,11 +194,11 @@ export const BranchTimetableTab: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => setIsPrintModalOpen(true)}
             className="px-4 py-2.5 rounded-full border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>طباعة</span>
+            <span>طباعة الجدول A4</span>
           </button>
         </div>
       </div>
@@ -449,6 +451,26 @@ export const BranchTimetableTab: React.FC = () => {
         isOpen={isAddModalOpen}
         onClose={() => setIsAddModalOpen(false)}
         onSuccess={fetchTimetableData}
+      />
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="timetable"
+        data={{
+          branchName: branch?.name || "فرع الشلف - الشطية",
+          branchCity: branch?.city || "الشلف",
+          date: new Date().toISOString().split("T")[0],
+          slots: filteredSlots.map(s => ({
+            day: s.day,
+            timeRange: s.time_range || `${s.start_time} - ${s.end_time}`,
+            subjectName: `${s.subject_name} (${s.group_code})`,
+            teacherName: s.teacher_name,
+            room: s.room_name || `قاعة ${s.room_id || ""}`,
+          })),
+          supervisorName: branch?.director_name || "مدير الفرع",
+        }}
       />
 
     </div>

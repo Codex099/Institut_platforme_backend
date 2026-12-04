@@ -69,14 +69,24 @@ class Settings(BaseSettings):
     S3_BUCKET_NAME: Optional[str] = ""
     S3_REGION: Optional[str] = ""
 
-    # Brevo API (Email & OTP)
+    # Email & OTP (Brevo or SMTP)
     BREVO_API_KEY: Optional[str] = ""
-    BREVO_API_URL: str
-    BREVO_SENDER_EMAIL: str
-    BREVO_SENDER_NAME: str
-    OTP_EXPIRE_MINUTES: int
-    OTP_COOLDOWN_SECONDS: int
-    OTP_MAX_ATTEMPTS: int
+    BREVO_API_URL: str = "https://api.brevo.com/v3"
+    BREVO_SENDER_EMAIL: str = "contact@ecole-chlef.dz"
+    BREVO_SENDER_NAME: str = "Dar El Fassaha"
+    
+    # Standard SMTP (Gmail, Outlook, Hostinger, etc.)
+    SMTP_HOST: Optional[str] = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: Optional[str] = ""
+    SMTP_PASSWORD: Optional[str] = ""
+    SMTP_USE_TLS: bool = True
+    SMTP_FROM_EMAIL: Optional[str] = ""
+    SMTP_FROM_NAME: Optional[str] = "Dar El Fassaha"
+    
+    OTP_EXPIRE_MINUTES: int = 10
+    OTP_COOLDOWN_SECONDS: int = 60
+    OTP_MAX_ATTEMPTS: int = 5
 
     # URL du Frontend (pour les boutons et liens dans les emails)
     FRONTEND_URL: str = "http://localhost:3000"

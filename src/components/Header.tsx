@@ -18,12 +18,13 @@ import {
 } from "lucide-react";
 import { Lang, I18N_DATA } from "@/lib/i18n";
 import { useSiteContent } from "@/lib/useSiteContent";
+import { setGoogleTranslateLang } from "@/components/GoogleTranslateScript";
 
 interface HeaderProps {
   currentLang: Lang;
   onLanguageChange: (lang: Lang) => void;
   onOpenRegisterModal?: () => void;
-  onOpenTestModal: () => void;
+  onOpenTestModal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -32,7 +33,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenTestModal,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [portalDropdownOpen, setPortalDropdownOpen] = useState(false);
+  const handleSwitchLanguage = (lang: Lang) => {
+    onLanguageChange(lang);
+    setGoogleTranslateLang(lang);
+  };
   const t = I18N_DATA[currentLang];
   const cms = useSiteContent();
 
@@ -40,8 +44,8 @@ export const Header: React.FC<HeaderProps> = ({
     <header className="w-full sticky top-0 z-50 bg-white/95 backdrop-blur-md shadow-xs border-b border-purple-100">
       
       {/* 1. الشريط العلوي (Notice Bar) */}
-      <div className="w-full bg-[#F6CF57] text-[#2D0C4E] text-xs py-1.5 px-4 transition-all">
-        <div className="max-w-7xl mx-auto flex items-center justify-between font-bold flex-wrap gap-2">
+      <div className="w-full bg-[#F6CF57] text-[#2D0C4E] text-xs py-2 px-4 sm:px-8 xl:px-12 transition-all">
+        <div className="w-full max-w-[1720px] mx-auto flex items-center justify-between font-bold flex-wrap gap-3">
           
           {/* اليمين: الإعلان ومكبر الصوت */}
           <div className="flex items-center gap-2 truncate">
@@ -53,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
           <div className="flex items-center gap-2">
             <Link
               href="/register"
-              className="px-3 py-0.5 rounded-full bg-white text-[#2D0C4E] text-[11px] font-black hover:bg-amber-100 transition-colors shadow-2xs inline-flex items-center gap-1"
+              className="px-3.5 py-1 rounded-full bg-white text-[#2D0C4E] text-[11px] font-black hover:bg-amber-100 transition-colors shadow-2xs inline-flex items-center gap-1.5"
             >
               <Sparkles className="w-3.5 h-3.5 text-amber-500" />
               <span>حجز مقعد أكاديمي</span>
@@ -70,125 +74,135 @@ export const Header: React.FC<HeaderProps> = ({
       </div>
 
       {/* 2. شريط التنقل الرئيسي (Navbar) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5 flex items-center justify-between">
+      <div className="w-full max-w-[1720px] mx-auto px-4 sm:px-6 xl:px-10 py-3.5 flex items-center justify-between gap-4 flex-nowrap">
         
         {/* الشعار */}
-        <Link href="/" className="flex items-center gap-3 group">
+        <Link href="/" className="flex items-center gap-3 group shrink-0 whitespace-nowrap">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-gradient-to-br from-[#2D0C4E] to-[#5C248B] text-[#F6CF57] font-black text-xl flex items-center justify-center shadow-md">
+            ل
+          </div>
           <div className="flex flex-col">
-            <span className="text-xl md:text-2xl font-black text-[#2D0C4E] tracking-tight leading-none">
+            <span className="text-base sm:text-lg md:text-xl lg:text-[22px] font-black text-[#2D0C4E] tracking-tight leading-tight whitespace-nowrap">
               {currentLang === "ar" ? (cms.institute_name || t.brand_title) : t.brand_title}
             </span>
-            <span className="text-[11px] md:text-xs text-[#7B6691] font-semibold mt-1">
+            <span className="text-[10px] sm:text-[11px] md:text-xs text-[#7B6691] font-bold mt-0.5 whitespace-nowrap">
               {currentLang === "ar" ? (cms.institute_slogan || t.brand_sub) : t.brand_sub}
             </span>
           </div>
         </Link>
 
-        {/* روابط التنقل في المنتصف */}
-        <nav className="hidden lg:flex items-center gap-5 xl:gap-7 text-sm font-bold text-[#48286A]">
+        {/* روابط التنقل في المنتصف متسعة ومريحة */}
+        <nav className="hidden xl:flex items-center gap-5 2xl:gap-8 text-xs 2xl:text-sm font-bold text-[#48286A] mx-auto whitespace-nowrap flex-nowrap">
           <Link
             href="/"
-            className="text-[#2D0C4E] font-black hover:text-[#5C248B] transition-colors"
+            className="text-[#2D0C4E] font-black hover:text-[#5C248B] transition-colors py-1 whitespace-nowrap"
           >
             {t.nav.home}
           </Link>
           <a
             href="#courses"
-            className="hover:text-[#2D0C4E] transition-colors"
+            className="hover:text-[#2D0C4E] transition-colors py-1 whitespace-nowrap"
           >
             {t.nav.courses}
           </a>
           <a
             href="#branches"
-            className="hover:text-[#2D0C4E] transition-colors"
+            className="hover:text-[#2D0C4E] transition-colors py-1 whitespace-nowrap"
           >
             {t.nav.branches}
           </a>
           <a
             href="#faculty"
-            className="hover:text-[#2D0C4E] transition-colors"
+            className="hover:text-[#2D0C4E] transition-colors py-1 whitespace-nowrap"
           >
             {t.nav.faculty}
           </a>
           <a
             href="#testimonials"
-            className="hover:text-[#2D0C4E] transition-colors"
+            className="hover:text-[#2D0C4E] transition-colors py-1 whitespace-nowrap"
           >
             {t.nav.testimonials}
           </a>
           <a
             href="#contact"
-            className="hover:text-[#2D0C4E] transition-colors"
+            className="hover:text-[#2D0C4E] transition-colors py-1 whitespace-nowrap"
           >
             {t.nav.contact}
           </a>
         </nav>
 
-        {/* أزرار الإجراءات + تبديل اللغة (العربية / English) على اليسار */}
-        <div className="hidden lg:flex items-center gap-3">
-          {/* محوّل اللغة (عربية / English فقط) */}
-          <div className="flex items-center bg-[#F6EFFD] rounded-full p-1 border border-purple-200 text-xs font-bold text-[#4A157E]">
-            <Globe className="w-3.5 h-3.5 mx-1.5 text-purple-700" />
+        {/* أزرار الإجراءات + أعلام تبديل اللغة (AR / EN) على اليسار في سطر واحد */}
+        <div className="hidden lg:flex items-center gap-2.5 2xl:gap-3 shrink-0 flex-nowrap">
+          {/* محوّل اللغة بأعلام الجزائر وإنجلترا فقط AR / EN */}
+          <div className="flex items-center bg-[#F6EFFD] rounded-full p-1 border border-purple-200 text-xs font-bold text-[#4A157E] shrink-0">
             <button
               type="button"
-              onClick={() => onLanguageChange("ar")}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+              onClick={() => handleSwitchLanguage("ar")}
+              title="العربية (الجزائر)"
+              className={`px-2.5 py-1 rounded-full transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 currentLang === "ar"
                   ? "bg-[#2D0C4E] text-white shadow-xs font-black"
                   : "hover:text-[#2D0C4E]"
               }`}
             >
-              العربية
+              <span className="text-sm">🇩🇿</span>
+              <span>AR</span>
             </button>
             <button
               type="button"
-              onClick={() => onLanguageChange("en")}
-              className={`px-3 py-1 rounded-full transition-all cursor-pointer ${
+              onClick={() => handleSwitchLanguage("en")}
+              title="English (United Kingdom)"
+              className={`px-2.5 py-1 rounded-full transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                 currentLang === "en"
                   ? "bg-[#2D0C4E] text-white shadow-xs font-black"
                   : "hover:text-[#2D0C4E]"
               }`}
             >
-              English
+              <span className="text-sm">🇬🇧</span>
+              <span>EN</span>
             </button>
           </div>
-
-          {/* زر اختبار تحديد المستوى */}
-          <button
-            type="button"
-            onClick={onOpenTestModal}
-            className="px-5 py-2.5 rounded-full border border-purple-200 text-[#2D0C4E] hover:bg-purple-50 text-sm font-bold transition-all shadow-2xs hover:border-[#2D0C4E] cursor-pointer"
-          >
-            {t.nav.level_test}
-          </button>
 
           {/* زر دخول المنصة */}
           <Link
             href="/login"
-            className="px-4 py-2.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+            className="px-3.5 2xl:px-4 py-2 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             <Lock className="w-3.5 h-3.5 text-[#F6CF57]" />
             <span>دخول المنصة</span>
           </Link>
 
-          {/* زر سجل الآن الأصفر: يأخذ المستخدم مباشرة إلى صفحة /register */}
+          {/* زر سجل الآن الأصفر */}
           <Link
             href="/register"
-            className="px-6 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#E5B430] text-[#2D0C4E] font-black text-sm shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer inline-flex items-center justify-center"
+            className="px-4 2xl:px-5 py-2 rounded-full bg-[#F6CF57] hover:bg-[#E5B430] text-[#2D0C4E] font-black text-xs shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer inline-flex items-center justify-center whitespace-nowrap shrink-0"
           >
             {t.nav.register_now}
           </Link>
         </div>
 
         {/* زر الهاتف المحمول للشاشات الصغيرة */}
-        <div className="flex lg:hidden items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onLanguageChange(currentLang === "ar" ? "en" : "ar")}
-            className="px-2.5 py-1 rounded-full bg-purple-100 text-[#2D0C4E] text-xs font-black"
-          >
-            {currentLang === "ar" ? "English" : "العربية"}
-          </button>
+        <div className="flex lg:hidden items-center gap-2 shrink-0">
+          <div className="flex items-center bg-[#F6EFFD] rounded-full p-0.5 border border-purple-200 text-xs">
+            <button
+              type="button"
+              onClick={() => handleSwitchLanguage("ar")}
+              className={`px-2 py-0.5 rounded-full flex items-center gap-1 text-[11px] ${
+                currentLang === "ar" ? "bg-[#2D0C4E] text-white font-bold" : "text-gray-700"
+              }`}
+            >
+              <span>🇩🇿</span> AR
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchLanguage("en")}
+              className={`px-2 py-0.5 rounded-full flex items-center gap-1 text-[11px] ${
+                currentLang === "en" ? "bg-[#2D0C4E] text-white font-bold" : "text-gray-700"
+              }`}
+            >
+              <span>🇬🇧</span> EN
+            </button>
+          </div>
 
           <button
             type="button"
@@ -271,17 +285,6 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
 
           <div className="pt-2 flex flex-col gap-2.5">
-            <button
-              type="button"
-              onClick={() => {
-                setMobileMenuOpen(false);
-                onOpenTestModal();
-              }}
-              className="w-full py-2.5 rounded-xl border border-[#2D0C4E] text-[#2D0C4E] text-center font-bold text-sm"
-            >
-              {t.nav.level_test}
-            </button>
-
             <Link
               href="/register"
               onClick={() => setMobileMenuOpen(false)}

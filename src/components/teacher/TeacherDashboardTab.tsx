@@ -1,13 +1,12 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { 
   GraduationCap, 
   Users, 
   Clock, 
   CheckCircle2, 
   AlertCircle, 
-  Save, 
   Sparkles, 
   MapPin, 
   Calendar,
@@ -25,26 +24,35 @@ import {
   Plus,
   Trash2,
   Edit2,
-  X
+  X,
+  RefreshCw,
+  FolderPlus,
+  Layers,
+  ChevronDown
 } from "lucide-react";
 
 interface LiveStudent {
   id: string;
+  enrollment_id?: number;
   name: string;
   studentNumber: string;
   avatarLetter: string;
   phone: string;
   status: "present" | "late" | "absent";
-  lateMinutes?: number;
-  excuseReason?: string;
   note?: string;
+  excuseReason?: string;
 }
 
 interface WeeklySlot {
   id: string;
+  slot_db_id?: number;
   day: string;
   timeRange: string;
+  startTime?: string;
+  endTime?: string;
   groupName: string;
+  groupCode: string;
+  subjectName?: string;
   room: string;
   notes: string;
 }
@@ -53,22 +61,55 @@ interface AssignedGroup {
   id: string;
   code: string;
   name: string;
+  subject?: string;
+  room?: string;
   studentsCount: number;
   schedule: string;
   color: string;
 }
 
-interface TeacherDashboardTabProps {
-  onGoToAttendance: () => void;
+interface TeacherProfileProp {
+  id: number;
+  name: string;
+  specialization: string;
+  branchName: string;
+  email: string;
+  branchId: number;
+  phone: string;
 }
 
-export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoToAttendance }) => {
-  // Clean Zero States
+interface TeacherDashboardTabProps {
+  onGoToAttendance: () => void;
+  teacherProfile?: TeacherProfileProp;
+  refreshSignal?: number;
+  onDataChanged?: () => void;
+}
+
+export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ 
+  onGoToAttendance,
+  teacherProfile,
+  refreshSignal = 0,
+  onDataChanged,
+}) => {
+  // Database Live States
   const [students, setStudents] = useState<LiveStudent[]>([]);
   const [weeklySlots, setWeeklySlots] = useState<WeeklySlot[]>([]);
   const [assignedGroups, setAssignedGroups] = useState<AssignedGroup[]>([]);
+  const [selectedGroupCode, setSelectedGroupCode] = useState<string>("");
   const [isAttendanceLocked, setIsAttendanceLocked] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [isSavingAttendance, setIsSavingAttendance] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Real-time backend stats
+  const [backendStats, setBackendStats] = useState({
+    assigned_groups_count: 0,
+    total_students_count: 0,
+    attendance_rate: 100,
+    today_lates_count: 0,
+    today_absents_count: 0,
+    today_present_count: 0,
+  });
 
   // Modals state
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
@@ -80,25 +121,97 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
 
   const [showAddSlotModal, setShowAddSlotModal] = useState(false);
   const [newSlotDay, setNewSlotDay] = useState("الأحد");
-  const [newSlotTime, setNewSlotTime] = useState("10:00 - 12:00");
-  const [newSlotGroup, setNewSlotGroup] = useState("");
+  const [newSlotStartTime, setNewSlotStartTime] = useState("10:00");
+  const [newSlotEndTime, setNewSlotEndTime] = useState("12:00");
+  const [newSlotGroupCode, setNewSlotGroupCode] = useState("");
+  const [newSlotSubject, setNewSlotSubject] = useState("");
   const [newSlotRoom, setNewSlotRoom] = useState("القاعة 01");
   const [newSlotNote, setNewSlotNote] = useState("");
 
   const [showAddGroupModal, setShowAddGroupModal] = useState(false);
   const [newGroupCode, setNewGroupCode] = useState("");
   const [newGroupName, setNewGroupName] = useState("");
-  const [newGroupSchedule, setNewGroupSchedule] = useState("");
+  const [newGroupSchedule, setNewGroupSchedule] = useState("الأحد والثلاثاء 10:00 - 12:00");
+  const [newGroupRoom, setNewGroupRoom] = useState("القاعة 01");
+
+  const branchId = teacherProfile?.branchId || 1;
+  const teacherName = teacherProfile?.name || "د. هانز كريستيان شنايدر";
+  const branchName = teacherProfile?.branchName || "الشلف- فرع الشطية";
+  const specialization = teacherProfile?.specialization || "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة";
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
+    setTimeout(() => setToastMessage(null), 3800);
   };
 
-  // Student Attendance Actions
+  // 1. Fetch Teacher Dashboard Data from SQLite in Real-Time
+  const loadDashboardData = useCallback(async () => {
+    try {
+      setIsLoading(true);
+      const emailParam = teacherProfile?.email ? `?teacher_email=${encodeURIComponent(teacherProfile.email)}&branch_id=${branchId}` : `?branch_id=${branchId}`;
+      const res = await fetch(`/api/v1/teacher-portal/dashboard${emailParam}`);
+      if (res.ok) {
+        const data = await res.json();
+        setAssignedGroups(data.groups || []);
+        setWeeklySlots(data.weekly_slots || []);
+        if (data.stats) {
+          setBackendStats(data.stats);
+        }
+
+        // Auto-select first group if no group currently selected or if selected group not in list
+        const groupsList: AssignedGroup[] = data.groups || [];
+        if (groupsList.length > 0) {
+          setSelectedGroupCode(prev => {
+            const exists = groupsList.some(g => g.code === prev);
+            return exists ? prev : groupsList[0].code;
+          });
+        }
+      }
+    } catch {
+      showToast("تعذر تحميل بيانات الأستاذ من قاعدة البيانات حالياً");
+    } finally {
+      setIsLoading(false);
+    }
+  }, [teacherProfile?.email, branchId]);
+
+  // 2. Fetch Live Students for Selected Group
+  const loadGroupStudents = useCallback(async (gCode: string) => {
+    if (!gCode) {
+      setStudents([]);
+      setIsAttendanceLocked(false);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/v1/teacher-portal/group-students?branch_id=${branchId}&group_code=${encodeURIComponent(gCode)}`);
+      if (res.ok) {
+        const data = await res.json();
+        setStudents(data.students || []);
+        setIsAttendanceLocked(Boolean(data.is_locked));
+      }
+    } catch {
+      // Fail gracefully
+    }
+  }, [branchId]);
+
+  // Initial load and on refreshSignal
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData, refreshSignal]);
+
+  // When selected group changes, fetch its students
+  useEffect(() => {
+    if (selectedGroupCode) {
+      loadGroupStudents(selectedGroupCode);
+    }
+  }, [selectedGroupCode, loadGroupStudents]);
+
+  // Active group object
+  const currentActiveGroup = assignedGroups.find(g => g.code === selectedGroupCode) || assignedGroups[0];
+
+  // 3. Student Attendance Actions
   const handleStatusToggle = (id: string, newStatus: "present" | "late" | "absent") => {
     if (isAttendanceLocked) {
-      showToast("الكشف معتمد رسمياً ومقفل.");
+      showToast("الكشف معتمد رسمياً ومقفل لدى الإدارة. يمكنك إعادة فتحه عبر زر التعديل.");
       return;
     }
     setStudents(prev => prev.map(s => s.id === id ? { ...s, status: newStatus } : s));
@@ -114,116 +227,273 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
     showToast("تم تحديد كافة الطلبة كـ حاضرين بنجاح.");
   };
 
-  const handleLockAndSubmit = () => {
+  // Submit and Lock Attendance to Database
+  const handleLockAndSubmit = async () => {
     if (students.length === 0) {
       showToast("يرجى إضافة طلبة أولاً لاعتماد كشف الحضور.");
       return;
     }
-    setIsAttendanceLocked(true);
-    showToast("تم اعتماد كشف الحضور وإرسال إشعار مباشر للإدارة والمنصة المركزية!");
+    if (!selectedGroupCode) {
+      showToast("يرجى تحديد الفوج الدراسي أولاً.");
+      return;
+    }
+
+    try {
+      setIsSavingAttendance(true);
+      const todayStr = new Date().toISOString().split("T")[0];
+      const payload = {
+        branch_id: branchId,
+        group_code: selectedGroupCode,
+        session_date: todayStr,
+        session_number: 1,
+        theme_notes: `حصة تدريسية لمقرر ${currentActiveGroup?.name || selectedGroupCode}`,
+        records: students.map(s => ({
+          enrollment_id: s.enrollment_id,
+          student_name: s.name,
+          student_matricule: s.studentNumber,
+          status: s.status,
+          remarks: s.note || "",
+        })),
+      };
+
+      const res = await fetch("/api/v1/teacher-portal/attendance/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (res.ok) {
+        setIsAttendanceLocked(true);
+        showToast("✓ تم اعتماد وتثبيت كشف الحضور في قاعدة البيانات وإرسال إشعار مباشر للإدارة!");
+        loadDashboardData();
+        if (onDataChanged) onDataChanged();
+      } else {
+        const err = await res.json();
+        showToast(err.detail || "حدث خطأ أثناء حفظ كشف الحضور");
+      }
+    } catch {
+      showToast("تعذر الاتصال بالخادم لحفظ كشف الحضور");
+    } finally {
+      setIsSavingAttendance(false);
+    }
   };
 
-  // Add / Edit / Delete Student
-  const handleAddStudent = (e: React.FormEvent) => {
+  // 4. Add Student to Group and Database
+  const handleAddStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newStudentName.trim()) return;
 
-    const stdId = `std-${Date.now().toString().slice(-4)}`;
-    const stdNumber = `FAS-2025-${Math.floor(100 + Math.random() * 900)}`;
-    const avatar = newStudentName.trim().charAt(0);
+    const gCode = selectedGroupCode || (assignedGroups[0]?.code) || "DEF-01";
 
-    const newStd: LiveStudent = {
-      id: stdId,
-      name: newStudentName.trim(),
-      studentNumber: stdNumber,
-      avatarLetter: avatar,
-      phone: newStudentPhone.trim() || "غير مسجل",
-      status: "present",
-      note: newStudentNote.trim() || undefined
-    };
+    try {
+      const res = await fetch("/api/v1/teacher-portal/students/quick-add", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch_id: branchId,
+          group_code: gCode,
+          group_name: currentActiveGroup?.name || `فوج ${gCode}`,
+          teacher_name: teacherName,
+          full_name: newStudentName.trim(),
+          student_phone: newStudentPhone.trim(),
+          note: newStudentNote.trim(),
+        }),
+      });
 
-    setStudents(prev => [...prev, newStd]);
-    setNewStudentName("");
-    setNewStudentPhone("");
-    setNewStudentNote("");
-    setShowAddStudentModal(false);
-    showToast(`تمت إضافة الطالب ${newStd.name} إلى كشف الحضور بنجاح.`);
+      if (res.ok) {
+        const data = await res.json();
+        showToast(data.message || `تمت إضافة الطالب ${newStudentName} بنجاح`);
+        setNewStudentName("");
+        setNewStudentPhone("");
+        setNewStudentNote("");
+        setShowAddStudentModal(false);
+        // Refresh students and dashboard
+        loadGroupStudents(gCode);
+        loadDashboardData();
+        if (onDataChanged) onDataChanged();
+      } else {
+        showToast("تعذر إضافة الطالب إلى قاعدة البيانات");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
+    }
   };
 
-  const handleSaveEditStudent = (e: React.FormEvent) => {
+  // 5. Save Edit Student
+  const handleSaveEditStudent = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingStudent) return;
 
+    if (editingStudent.enrollment_id) {
+      try {
+        const res = await fetch(`/api/v1/teacher-portal/students/${editingStudent.enrollment_id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            full_name: editingStudent.name.trim(),
+            student_phone: editingStudent.phone.trim(),
+            note: editingStudent.note || "",
+          }),
+        });
+
+        if (res.ok) {
+          showToast("تم حفظ تعديلات بيانات الطالب بنجاح.");
+          setStudents(prev => prev.map(s => s.id === editingStudent.id ? editingStudent : s));
+          setEditingStudent(null);
+          loadDashboardData();
+          return;
+        }
+      } catch {
+        // Fallback to local
+      }
+    }
+
     setStudents(prev => prev.map(s => s.id === editingStudent.id ? editingStudent : s));
     setEditingStudent(null);
-    showToast("تم حفظ تعديلات بيانات الطالب بنجاح.");
+    showToast("تم تحديث بيانات الطالب محلياً.");
   };
 
-  const handleDeleteStudent = (id: string, name: string) => {
+  // 6. Delete Student from Group
+  const handleDeleteStudent = async (id: string, enrollmentId: number | undefined, name: string) => {
     if (isAttendanceLocked) {
       showToast("الكشف مقفل، لا يمكن حذف طالب حالياً.");
       return;
     }
-    if (window.confirm(`هل أنت متأكد من حذف الطالب ${name} من كشف الحضور؟`)) {
-      setStudents(prev => prev.filter(s => s.id !== id));
-      showToast(`تم حذف الطالب ${name} من الكشف.`);
+    if (!window.confirm(`هل أنت متأكد من حذف الطالب ${name} من هذا الفوج وكشف الحضور؟`)) {
+      return;
+    }
+
+    if (enrollmentId) {
+      try {
+        const res = await fetch(`/api/v1/teacher-portal/students/${enrollmentId}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          showToast(`تم حذف الطالب ${name} من قاعدة البيانات.`);
+          setStudents(prev => prev.filter(s => s.id !== id));
+          loadDashboardData();
+          if (onDataChanged) onDataChanged();
+          return;
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    setStudents(prev => prev.filter(s => s.id !== id));
+    showToast(`تم حذف الطالب ${name} من الكشف.`);
+  };
+
+  // 7. Add Weekly Slot to Database
+  const handleAddSlot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newSlotGroupCode.trim()) {
+      showToast("يرجى إدخال رمز الفوج.");
+      return;
+    }
+
+    try {
+      const res = await fetch("/api/v1/teacher-portal/timetable-slots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch_id: branchId,
+          day: newSlotDay,
+          group_code: newSlotGroupCode.trim().toUpperCase(),
+          subject_name: newSlotSubject.trim() || `مقرر ${newSlotGroupCode.trim()}`,
+          room_name: newSlotRoom.trim() || "القاعة 01",
+          start_time: newSlotStartTime.trim(),
+          end_time: newSlotEndTime.trim(),
+          teacher_name: teacherName,
+          teacher_id: teacherProfile?.id || 1,
+          notes: newSlotNote.trim(),
+        }),
+      });
+
+      if (res.ok) {
+        showToast("تمت إضافة الحصة إلى الجدول الأسبوعي وحفظها في قاعدة البيانات بنجاح.");
+        setShowAddSlotModal(false);
+        setNewSlotGroupCode("");
+        setNewSlotSubject("");
+        setNewSlotNote("");
+        loadDashboardData();
+        if (onDataChanged) onDataChanged();
+      } else {
+        showToast("تعذر إضافة الحصة للجدول الأسبوعي");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
     }
   };
 
-  // Add / Delete Weekly Slot
-  const handleAddSlot = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newSlotGroup.trim()) return;
-
-    const slot: WeeklySlot = {
-      id: `slot-${Date.now()}`,
-      day: newSlotDay,
-      timeRange: newSlotTime,
-      groupName: newSlotGroup.trim(),
-      room: newSlotRoom,
-      notes: newSlotNote.trim() || "حصة تدريسية مقررة"
-    };
-
-    setWeeklySlots(prev => [...prev, slot]);
-    setNewSlotGroup("");
-    setNewSlotNote("");
-    setShowAddSlotModal(false);
-    showToast("تمت إضافة الحصة إلى الجدول الأسبوعي بنجاح.");
-  };
-
-  const handleDeleteSlot = (id: string) => {
-    if (window.confirm("هل أنت متأكد من حذف هذه الحصة من الجدول الأسبوعي؟")) {
-      setWeeklySlots(prev => prev.filter(s => s.id !== id));
-      showToast("تم حذف الحصة من الجدول الأسبوعي.");
+  // 8. Delete Weekly Slot
+  const handleDeleteSlot = async (slotDbId: number | undefined, slotId: string) => {
+    if (!window.confirm("هل أنت متأكد من حذف هذه الحصة من الجدول الأسبوعي؟")) {
+      return;
     }
+
+    if (slotDbId) {
+      try {
+        const res = await fetch(`/api/v1/teacher-portal/timetable-slots/${slotDbId}`, {
+          method: "DELETE",
+        });
+        if (res.ok) {
+          showToast("تم حذف الحصة من الجدول الأسبوعي وقاعدة البيانات.");
+          setWeeklySlots(prev => prev.filter(s => s.id !== slotId));
+          loadDashboardData();
+          if (onDataChanged) onDataChanged();
+          return;
+        }
+      } catch {
+        // Fallback
+      }
+    }
+
+    setWeeklySlots(prev => prev.filter(s => s.id !== slotId));
+    showToast("تم حذف الحصة محلياً.");
   };
 
-  // Add / Delete Assigned Group
-  const handleAddGroup = (e: React.FormEvent) => {
+  // 9. Add Assigned Group
+  const handleAddGroup = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newGroupName.trim()) return;
+    if (!newGroupName.trim() || !newGroupCode.trim()) {
+      showToast("يرجى إدخال اسم ورمز الفوج.");
+      return;
+    }
 
-    const grp: AssignedGroup = {
-      id: `grp-${Date.now()}`,
-      code: newGroupCode.trim() || `GRP-${Math.floor(10 + Math.random() * 90)}`,
-      name: newGroupName.trim(),
-      studentsCount: 0,
-      schedule: newGroupSchedule.trim() || "غير محدد",
-      color: "bg-purple-700"
-    };
+    const cleanCode = newGroupCode.trim().toUpperCase();
 
-    setAssignedGroups(prev => [...prev, grp]);
-    setNewGroupCode("");
-    setNewGroupName("");
-    setNewGroupSchedule("");
-    setShowAddGroupModal(false);
-    showToast("تمت إضافة الفوج المسند بنجاح.");
-  };
+    try {
+      const res = await fetch("/api/v1/teacher-portal/timetable-slots", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch_id: branchId,
+          day: "الأحد",
+          group_code: cleanCode,
+          subject_name: newGroupName.trim(),
+          room_name: newGroupRoom.trim() || "القاعة 01",
+          start_time: "10:00",
+          end_time: "12:00",
+          teacher_name: teacherName,
+          teacher_id: teacherProfile?.id || 1,
+          notes: newGroupSchedule.trim(),
+        }),
+      });
 
-  const handleDeleteGroup = (id: string, name: string) => {
-    if (window.confirm(`هل أنت متأكد من حذف الفوج "${name}"؟`)) {
-      setAssignedGroups(prev => prev.filter(g => g.id !== id));
-      showToast(`تم حذف الفوج ${name}.`);
+      if (res.ok) {
+        showToast(`تمت إضافة الفوج "${newGroupName}" بنجاح في قاعدة البيانات.`);
+        setNewGroupCode("");
+        setNewGroupName("");
+        setShowAddGroupModal(false);
+        loadDashboardData();
+        setSelectedGroupCode(cleanCode);
+        if (onDataChanged) onDataChanged();
+      } else {
+        showToast("تعذر إنشاء الفوج في قاعدة البيانات");
+      }
+    } catch {
+      showToast("خطأ في الاتصال بالخادم");
     }
   };
 
@@ -232,10 +502,10 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
   const lateCount = students.filter(s => s.status === "late").length;
   const absentCount = students.filter(s => s.status === "absent").length;
   const totalCount = students.length;
-  const attendanceRate = totalCount > 0 ? Math.round((presentCount / totalCount) * 100) : 0;
+  const activeAttendanceRate = totalCount > 0 ? Math.round((presentCount / totalCount) * 100) : backendStats.attendance_rate;
 
   return (
-    <div className="space-y-6 text-right" dir="rtl">
+    <div className="space-y-6 text-right w-full" dir="rtl">
       
       {/* Toast Alert */}
       {toastMessage && (
@@ -245,24 +515,25 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
         </div>
       )}
 
-      {/* 1. لافتة الترحيب العلوية والحصة النشطة */}
-      <div className="bg-[#2D0C4E] rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden space-y-4">
+      {/* 1. لافتة الترحيب العلوية والحصة النشطة (Dynamic Real-Time Banner) */}
+      <div className="bg-[#2D0C4E] rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden space-y-4 w-full">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 mb-2 flex-wrap">
               <span className="px-3 py-1 rounded-full bg-[#F6CF57] text-[#2D0C4E] text-xs font-black shadow-xs">
                 بوابة الأستاذ • لوحة القيادة والمتابعة اللحظية
               </span>
-              <span className="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-bold">
-                حساب نشط ومعتمد
+              <span className="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-bold flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                <span>قاعدة بيانات نشطة ومزامنة فورية</span>
               </span>
             </div>
 
             <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-              أهلاً بك د. هانز شنايدر 👋
+              أهلاً بك {teacherName} 👋
             </h1>
             <p className="text-xs sm:text-sm text-purple-200 mt-1 font-medium">
-              مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة [فرع سيدي يحيى / الجزائر العاصمة]
+              {specialization} [{branchName}]
             </p>
           </div>
 
@@ -286,28 +557,31 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
           </div>
         </div>
 
-        {/* شريط الحصة الجارية الآن */}
+        {/* شريط الحصة الجارية الآن والمعلومات الميدانية */}
         <div className="bg-white/10 rounded-2xl p-4 border border-white/15 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2.5">
-            <span className={`w-3 h-3 rounded-full ${students.length > 0 ? "bg-emerald-400 animate-pulse" : "bg-gray-400"}`} />
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <span className={`w-3 h-3 rounded-full ${students.length > 0 ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
             <span className="font-bold text-white">
-              {students.length > 0 ? (
-                <>الحصة الجارية الآن: <strong className="text-[#F6CF57] font-black">جلسة رصد الحضور الميداني المباشر</strong></>
+              {currentActiveGroup ? (
+                <>
+                  الفوج المختار حالياً: <strong className="text-[#F6CF57] font-black">{currentActiveGroup.name}</strong> 
+                  <span className="text-purple-200 mr-2">({currentActiveGroup.schedule})</span>
+                </>
               ) : (
-                <>لا توجد حصة جارية حالياً • يمكنك إضافة طلبة وبدء رصد الحضور فوراً</>
+                <>لا توجد أفواج مسندة حالياً • يمكنك إضافة فوج جديد أو حصة تدريسية للبدء</>
               )}
             </span>
           </div>
-          <div className="flex items-center gap-4 text-purple-200 font-bold">
-            <span>القاعة 04 (مجمع سيدي يحيى)</span>
+          <div className="flex items-center gap-4 text-purple-200 font-bold shrink-0">
+            <span>{currentActiveGroup?.room || "القاعة 01"}</span>
             <span>•</span>
-            <span className="font-mono text-white">{totalCount} طلبة في الكشف</span>
+            <span className="font-mono text-white">{totalCount} طلبة في هذا الفوج</span>
           </div>
         </div>
       </div>
 
-      {/* 2. بطاقات المؤشرات الأربعة الرئيسية (Dynamic KPIs) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 2. بطاقات المؤشرات الأربعة الرئيسية (Dynamic KPIs from Database) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
         
         {/* الأفواج المسندة للتدريس */}
         <div className="bg-white rounded-3xl p-5 border border-purple-100 shadow-sm relative overflow-hidden group hover:shadow-md transition-all">
@@ -321,7 +595,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             {assignedGroups.length} <span className="text-xs font-bold text-purple-700 font-sans">أفواج نشطة</span>
           </div>
           <p className="text-[11px] font-bold text-gray-400 mt-1">
-            موزعة على الأسبوع
+            {assignedGroups.length > 0 ? `${backendStats.total_students_count} طالباً مقيداً في كل الأفواج` : "موزعة على الأسبوع"}
           </p>
         </div>
 
@@ -334,10 +608,10 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono">
-            {attendanceRate}%
+            {activeAttendanceRate}%
           </div>
           <p className="text-[11px] font-bold text-emerald-600 mt-1">
-            {totalCount > 0 ? "محسوبة وفق الكشف الجاري" : "بانتظار تسجيل الطلبة"}
+            {totalCount > 0 ? "محسوبة وفق الكشف الجاري للفوج" : "بانتظار رصد الحضور"}
           </p>
         </div>
 
@@ -350,7 +624,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-amber-600 font-mono">
-            {lateCount.toString().padStart(2, "0")} <span className="text-xs font-bold text-amber-800 font-sans">طلاب</span>
+            {(lateCount || backendStats.today_lates_count).toString().padStart(2, "0")} <span className="text-xs font-bold text-amber-800 font-sans">طلاب</span>
           </div>
           <p className="text-[11px] font-bold text-gray-500 mt-1">
             مستدرك في الحصة
@@ -366,17 +640,17 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             </div>
           </div>
           <div className="text-2xl sm:text-3xl font-black text-rose-600 font-mono">
-            {absentCount.toString().padStart(2, "0")} <span className="text-xs font-bold text-rose-800 font-sans">طلبات</span>
+            {(absentCount || backendStats.today_absents_count).toString().padStart(2, "0")} <span className="text-xs font-bold text-rose-800 font-sans">حالات</span>
           </div>
           <p className="text-[11px] font-bold text-rose-700 mt-1">
-            شهادات وتبريرات
+            تبريرات ومتابعة ميدانية
           </p>
         </div>
 
       </div>
 
-      {/* 3. وحدة أخذ الحضور والغياب اللحظي (Live Roll Call) */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-5">
+      {/* 3. وحدة أخذ الحضور والغياب اللحظي (Live Roll Call with Real-time DB Persistence) */}
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-5 w-full">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-purple-100 gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -386,11 +660,29 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
               </h3>
             </div>
             <p className="text-xs text-gray-500 font-medium mt-0.5">
-              رصد الحضور الميداني للحصة الجارية الآن مع التثبيت الفوري وإمكانية التعديل والحذف
+              رصد الحضور الميداني للحصة الجارية الآن وتثبيته مباشرة في قاعدة البيانات المركزية للإدارة
             </p>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            {/* اختيار الفوج المراد رصد حضوره */}
+            {assignedGroups.length > 0 && (
+              <div className="flex items-center gap-1.5 bg-[#FAF5FC] px-3 py-1.5 rounded-xl border border-purple-200 text-xs font-bold text-[#2D0C4E]">
+                <span>الفوج:</span>
+                <select
+                  value={selectedGroupCode}
+                  onChange={(e) => setSelectedGroupCode(e.target.value)}
+                  className="bg-transparent font-black text-[#2D0C4E] outline-none cursor-pointer"
+                >
+                  {assignedGroups.map(grp => (
+                    <option key={grp.code} value={grp.code}>
+                      {grp.name} ({grp.studentsCount} طلبة)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={() => setShowAddStudentModal(true)}
@@ -410,7 +702,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
           </div>
         </div>
 
-        {/* شريط الإحصاء اللحظي للحصة */}
+        {/* شريط الإحصاء اللحظي لكشف الحضور الحالي */}
         <div className="grid grid-cols-4 gap-2 bg-[#FAF5FC] p-3 rounded-2xl border border-purple-100/80 text-center text-xs">
           <div>
             <span className="text-[10px] text-gray-400 font-bold block">إجمالي المقيدين</span>
@@ -429,20 +721,43 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             </span>
           </div>
           <div>
-            <span className="text-[10px] text-gray-400 font-bold block">غائب بعذر</span>
+            <span className="text-[10px] text-gray-400 font-bold block">غائب بعذر / بدون</span>
             <span className="text-sm font-black text-rose-700 font-mono">
               {absentCount} ({totalCount > 0 ? Math.round((absentCount / totalCount) * 100) : 0}%)
             </span>
           </div>
         </div>
 
+        {/* تنبيه حالة الاعتماد في قاعدة البيانات */}
+        {isAttendanceLocked && (
+          <div className="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3 text-xs text-emerald-800">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span className="font-bold">
+                تم اعتماد وتثبيت ورقة حضور هذا الفوج في قاعدة البيانات المركزية. سجلات الحضور ظاهرة الآن مباشرة في حساب مدير الفرع.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsAttendanceLocked(false)}
+              className="text-xs font-black underline hover:text-emerald-950 cursor-pointer shrink-0"
+            >
+              تعديل الكشف
+            </button>
+          </div>
+        )}
+
         {/* قائمة الطلبة الحية */}
         {students.length === 0 ? (
           <div className="py-12 px-4 rounded-2xl border-2 border-dashed border-purple-100 bg-[#FAF5FC]/40 text-center space-y-3">
             <Users className="w-10 h-10 text-purple-300 mx-auto" />
-            <h4 className="text-sm font-bold text-gray-600">لا يوجد طلبة مسجلين في كشف هذه الحصة حالياً</h4>
+            <h4 className="text-sm font-bold text-gray-600">
+              {selectedGroupCode 
+                ? `لا يوجد طلبة مسجلين في الفوج (${selectedGroupCode}) حالياً` 
+                : "لا توجد أفواج محددة حالياً"}
+            </h4>
             <p className="text-xs text-gray-400 max-w-md mx-auto">
-              يمكنك إضافة الطلبة فورياً للبدء برصد الحضور والغياب واعتماد الكشف مباشرة لدى الإدارة المركزية.
+              يمكنك إضافة الطلبة فورياً للبدء برصد الحضور والغياب واعتماد الكشف ليظهر في حساب الإدارة المركزية والفرع.
             </p>
             <button
               type="button"
@@ -450,7 +765,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
               className="px-5 py-2 rounded-xl bg-[#2D0C4E] text-[#F6CF57] text-xs font-bold inline-flex items-center gap-1.5 shadow-sm hover:bg-[#431475] transition-all cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>+ إضافة طالب الآن</span>
+              <span>+ إضافة أول طالب في هذا الفوج</span>
             </button>
           </div>
         ) : (
@@ -461,8 +776,8 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                 className="p-3.5 rounded-2xl border border-purple-50 hover:border-purple-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs hover:shadow-xs transition-all"
               >
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] font-black text-xs flex items-center justify-center shadow-xs">
-                    {std.avatarLetter}
+                  <div className="w-10 h-10 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] font-black text-xs flex items-center justify-center shadow-xs shrink-0">
+                    {std.avatarLetter || std.name.charAt(0)}
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
@@ -546,9 +861,9 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                   {/* حذف */}
                   <button
                     type="button"
-                    onClick={() => handleDeleteStudent(std.id, std.name)}
+                    onClick={() => handleDeleteStudent(std.id, std.enrollment_id, std.name)}
                     className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
-                    title="حذف الطالب من الكشف"
+                    title="حذف الطالب من الكشف والفوج"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -558,32 +873,38 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
           </div>
         )}
 
-        {/* زر اعتماد الكشف الكبير في الأسفل */}
+        {/* زر اعتماد الكشف الكبير في الأسفل وحفظه في قاعدة البيانات */}
         <div className="pt-2">
           <button
             type="button"
             onClick={handleLockAndSubmit}
-            disabled={isAttendanceLocked || students.length === 0}
-            className={`w-full py-3 rounded-2xl text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            disabled={isSavingAttendance || students.length === 0}
+            className={`w-full py-3.5 rounded-2xl text-xs sm:text-sm font-black shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer ${
               isAttendanceLocked
-                ? "bg-emerald-700 text-white cursor-not-allowed"
+                ? "bg-emerald-700 hover:bg-emerald-800 text-white"
                 : students.length === 0
                 ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                 : "bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] active:scale-98"
             }`}
           >
-            <CheckCircle2 className="w-4 h-4 text-[#F6CF57]" />
+            {isSavingAttendance ? (
+              <RefreshCw className="w-4 h-4 animate-spin text-[#F6CF57]" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 text-[#F6CF57]" />
+            )}
             <span>
-              {isAttendanceLocked 
-                ? "✓ تم اعتماد وتثبيت الكشف وإشعار الإدارة" 
+              {isSavingAttendance
+                ? "جاري الحفظ في قاعدة البيانات المركزية..."
+                : isAttendanceLocked 
+                ? "✓ تم اعتماد الكشف وتثبيته في قاعدة البيانات (انقر لإعادة الحفظ والتحديث)" 
                 : "اعتماد كشف الحضور وإرسال إشعار مباشر للإدارة"}
             </span>
           </button>
         </div>
       </div>
 
-      {/* 4. الجدول الأسبوعي والأفواج المسندة */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      {/* 4. الجدول الأسبوعي والأفواج المسندة (مربوطة مع SQLite) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full">
         
         {/* جدول الحصص والمحاضرات الأسبوعي */}
         <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-4">
@@ -597,7 +918,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             <button
               type="button"
               onClick={() => setShowAddSlotModal(true)}
-              className="text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1 cursor-pointer bg-purple-50 px-3 py-1 rounded-xl"
+              className="text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1 cursor-pointer bg-purple-50 px-3 py-1.5 rounded-xl transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>إضافة حصة</span>
@@ -613,7 +934,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                 onClick={() => setShowAddSlotModal(true)}
                 className="text-xs font-bold text-[#2D0C4E] underline cursor-pointer"
               >
-                + إضافة أول حصة أسبوعية
+                + إضافة أول حصة أسبوعية في قاعدة البيانات
               </button>
             </div>
           ) : (
@@ -626,9 +947,9 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                       <span className="font-mono font-bold text-purple-900">{slot.timeRange}</span>
                       <button
                         type="button"
-                        onClick={() => handleDeleteSlot(slot.id)}
+                        onClick={() => handleDeleteSlot(slot.slot_db_id, slot.id)}
                         className="text-gray-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
-                        title="حذف الحصة"
+                        title="حذف الحصة من الجدول"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -654,7 +975,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
             <button
               type="button"
               onClick={() => setShowAddGroupModal(true)}
-              className="text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1 cursor-pointer bg-purple-50 px-3 py-1 rounded-xl"
+              className="text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1 cursor-pointer bg-purple-50 px-3 py-1.5 rounded-xl transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>إضافة فوج</span>
@@ -670,30 +991,37 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                 onClick={() => setShowAddGroupModal(true)}
                 className="text-xs font-bold text-[#2D0C4E] underline cursor-pointer"
               >
-                + إضافة فوج جديد
+                + إضافة فوج تدريسي جديد
               </button>
             </div>
           ) : (
             <div className="space-y-3 pt-1">
               {assignedGroups.map((grp) => (
-                <div key={grp.id} className="p-3.5 rounded-2xl border border-purple-200 bg-purple-50/40 space-y-1 relative group hover:border-purple-300 transition-all">
+                <div 
+                  key={grp.id} 
+                  onClick={() => setSelectedGroupCode(grp.code)}
+                  className={`p-3.5 rounded-2xl border transition-all cursor-pointer relative group ${
+                    selectedGroupCode === grp.code 
+                      ? "border-[#2D0C4E] bg-purple-100/50 shadow-xs" 
+                      : "border-purple-200 bg-purple-50/40 hover:border-purple-300"
+                  }`}
+                >
                   <div className="flex items-center justify-between">
                     <span className="px-2 py-0.5 rounded-md bg-[#2D0C4E] text-[#F6CF57] font-mono text-[10px] font-black">
                       {grp.code}
                     </span>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold text-gray-700">{grp.studentsCount} طالباً</span>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteGroup(grp.id, grp.name)}
-                        className="text-gray-400 hover:text-rose-600 p-1 rounded transition-colors cursor-pointer"
-                        title="حذف الفوج"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <span className="text-xs font-mono font-bold text-purple-900">
+                        {grp.studentsCount} طالباً
+                      </span>
+                      {selectedGroupCode === grp.code && (
+                        <span className="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full">
+                          محدد الآن
+                        </span>
+                      )}
                     </div>
                   </div>
-                  <h4 className="font-black text-xs text-[#2D0C4E]">{grp.name}</h4>
+                  <h4 className="font-black text-xs text-[#2D0C4E] mt-1">{grp.name}</h4>
                   <p className="text-[11px] text-gray-500">{grp.schedule}</p>
                 </div>
               ))}
@@ -707,21 +1035,21 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
               <span>التنبيهات الإدارية والبيداغوجية العاجلة:</span>
             </span>
             <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed font-medium">
-              المنصة مربوطة مع قاعدة البيانات المركزية. أي تعديل أو حضور يتم تسجيله وتحديثه لحظياً في حساب الإدارة.
+              المنصة مربوطة مع قاعدة البيانات المركزية ({branchName}). أي رصد حضور أو تسجيل طالب يتم تحديثه لحظياً في حساب الإدارة.
             </div>
           </div>
         </div>
 
       </div>
 
-      {/* Modal: إضافة طالب للكشف */}
+      {/* Modal: إضافة طالب للكشف والفوج في قاعدة البيانات */}
       {showAddStudentModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95 text-right" dir="rtl">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
               <h3 className="font-black text-base text-[#2D0C4E] flex items-center gap-2">
                 <Users className="w-5 h-5 text-[#8957BD]" />
-                <span>إضافة طالب إلى كشف الحضور</span>
+                <span>إضافة طالب إلى كشف الحضور ({selectedGroupCode || "الفوج العام"})</span>
               </h3>
               <button 
                 type="button"
@@ -780,7 +1108,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black transition-all cursor-pointer shadow-md"
                 >
-                  إضافة الطالب
+                  حفظ وإضافة الطالب
                 </button>
               </div>
             </form>
@@ -791,7 +1119,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
       {/* Modal: تعديل بيانات طالب في الكشف */}
       {editingStudent && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95 text-right" dir="rtl">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
               <h3 className="font-black text-base text-[#2D0C4E] flex items-center gap-2">
                 <Edit2 className="w-5 h-5 text-[#8957BD]" />
@@ -808,7 +1136,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
 
             <form onSubmit={handleSaveEditStudent} className="space-y-4 text-xs font-bold text-gray-700">
               <div>
-                <label className="block mb-1">اسم الطالب</label>
+                <label className="block mb-1">اسم الطالب *</label>
                 <input
                   type="text"
                   required
@@ -840,17 +1168,6 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                 />
               </div>
 
-              <div>
-                <label className="block mb-1">مبرر الغياب / التأخر (إن وجد)</label>
-                <input
-                  type="text"
-                  value={editingStudent.excuseReason || ""}
-                  onChange={(e) => setEditingStudent({ ...editingStudent, excuseReason: e.target.value })}
-                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-hidden text-right"
-                  placeholder="مثال: شهادة طبية معتمدة"
-                />
-              </div>
-
               <div className="pt-2 flex items-center justify-end gap-2">
                 <button
                   type="button"
@@ -874,11 +1191,11 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
       {/* Modal: إضافة حصة للجدول الأسبوعي */}
       {showAddSlotModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95 text-right" dir="rtl">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
               <h3 className="font-black text-base text-[#2D0C4E] flex items-center gap-2">
                 <Calendar className="w-5 h-5 text-[#8957BD]" />
-                <span>إضافة حصة للجدول الأسبوعي</span>
+                <span>إضافة حصة للجدول الأسبوعي (SQLite)</span>
               </h3>
               <button 
                 type="button"
@@ -904,29 +1221,53 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                     <option value="الثلاثاء">الثلاثاء</option>
                     <option value="الأربعاء">الأربعاء</option>
                     <option value="الخميس">الخميس</option>
+                    <option value="الجمعة">الجمعة</option>
                   </select>
                 </div>
                 <div>
-                  <label className="block mb-1">التوقيت *</label>
+                  <label className="block mb-1">رمز الفوج *</label>
                   <input
                     type="text"
-                    value={newSlotTime}
-                    onChange={(e) => setNewSlotTime(e.target.value)}
+                    required
+                    placeholder="GER-B1-01"
+                    value={newSlotGroupCode}
+                    onChange={(e) => setNewSlotGroupCode(e.target.value)}
                     className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 text-right font-mono"
                     dir="ltr"
-                    placeholder="10:00 - 12:00"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block mb-1">وقت البداية *</label>
+                  <input
+                    type="time"
+                    required
+                    value={newSlotStartTime}
+                    onChange={(e) => setNewSlotStartTime(e.target.value)}
+                    className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 text-right font-mono"
+                  />
+                </div>
+                <div>
+                  <label className="block mb-1">وقت النهاية *</label>
+                  <input
+                    type="time"
+                    required
+                    value={newSlotEndTime}
+                    onChange={(e) => setNewSlotEndTime(e.target.value)}
+                    className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 text-right font-mono"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block mb-1">عنوان الفوج / المادة *</label>
+                <label className="block mb-1">عنوان المادة / المقرر</label>
                 <input
                   type="text"
-                  required
-                  placeholder="مثال: فوج الألمانية للمبتدئين A1"
-                  value={newSlotGroup}
-                  onChange={(e) => setNewSlotGroup(e.target.value)}
+                  placeholder="مثال: قواعد ونصوص ألمانية متقدمة"
+                  value={newSlotSubject}
+                  onChange={(e) => setNewSlotSubject(e.target.value)}
                   className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-hidden text-right"
                 />
               </div>
@@ -943,13 +1284,13 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
               </div>
 
               <div>
-                <label className="block mb-1">ملاحظة أو محور الدرس</label>
+                <label className="block mb-1">ملاحظة بيداغوجية</label>
                 <input
                   type="text"
                   value={newSlotNote}
                   onChange={(e) => setNewSlotNote(e.target.value)}
                   className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-hidden text-right"
-                  placeholder="حوار القواعد والتحدث"
+                  placeholder="حصة محادثة وتمارين تطبيقية"
                 />
               </div>
 
@@ -965,7 +1306,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black transition-all cursor-pointer shadow-md"
                 >
-                  إضافة الحصة
+                  حفظ الحصة في الجدول
                 </button>
               </div>
             </form>
@@ -976,7 +1317,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
       {/* Modal: إضافة فوج مسند */}
       {showAddGroupModal && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95 text-right" dir="rtl">
             <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
               <h3 className="font-black text-base text-[#2D0C4E] flex items-center gap-2">
                 <GraduationCap className="w-5 h-5 text-[#8957BD]" />
@@ -993,9 +1334,10 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
 
             <form onSubmit={handleAddGroup} className="space-y-4 text-xs font-bold text-gray-700">
               <div>
-                <label className="block mb-1">رمز الفوج (Code)</label>
+                <label className="block mb-1">رمز الفوج (Code) *</label>
                 <input
                   type="text"
+                  required
                   placeholder="GER-B2-01"
                   value={newGroupCode}
                   onChange={(e) => setNewGroupCode(e.target.value)}
@@ -1020,10 +1362,21 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                 <label className="block mb-1">التوقيت ومكان التدريس</label>
                 <input
                   type="text"
-                  placeholder="مثال: الأحد والثلاثاء 10:00 - 12:00 (القاعة 04)"
+                  placeholder="الأحد والثلاثاء 10:00 - 12:00"
                   value={newGroupSchedule}
                   onChange={(e) => setNewGroupSchedule(e.target.value)}
                   className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-hidden text-right"
+                />
+              </div>
+
+              <div>
+                <label className="block mb-1">القاعة التدريسية</label>
+                <input
+                  type="text"
+                  value={newGroupRoom}
+                  onChange={(e) => setNewGroupRoom(e.target.value)}
+                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-hidden text-right"
+                  placeholder="القاعة 01"
                 />
               </div>
 
@@ -1039,7 +1392,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({ onGoTo
                   type="submit"
                   className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black transition-all cursor-pointer shadow-md"
                 >
-                  إضافة الفوج
+                  حفظ الفوج في قاعدة البيانات
                 </button>
               </div>
             </form>

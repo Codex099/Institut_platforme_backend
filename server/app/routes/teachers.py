@@ -135,7 +135,7 @@ class TeacherAccountPayload(BaseModel):
     phone: Optional[str] = None
     password: str
     specialties: Optional[str] = None
-    pay_mode: str = "hourly"
+    pay_mode: str = "percentage_cash"
     pay_rate: float = 3000.0
     contract_notes: Optional[str] = None
     branch_id: int = 2
@@ -147,6 +147,7 @@ class TeacherAccountUpdatePayload(BaseModel):
     full_name: str
     phone: Optional[str] = ""
     specialties: Optional[str] = ""
+    pay_mode: Optional[str] = "percentage_cash"
     pay_rate: Optional[float] = 3000.0
     branch_id: Optional[int] = 1
 
@@ -293,6 +294,8 @@ def update_teacher_account(teacher_id: int, payload: TeacherAccountUpdatePayload
         teacher.user.phone = payload.phone
     teacher.phone = payload.phone
     teacher.specialties = payload.specialties
+    if payload.pay_mode:
+        teacher.pay_mode = payload.pay_mode
     teacher.pay_rate = payload.pay_rate
     teacher.branch_id = payload.branch_id
     db.commit()

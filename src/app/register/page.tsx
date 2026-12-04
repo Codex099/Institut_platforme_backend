@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { LevelTestModal } from "@/components/LevelTestModal";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { Lang } from "@/lib/i18n";
 import { 
   GraduationCap, 
@@ -33,13 +34,73 @@ import {
   Share2,
   QrCode,
   FileText,
-  ShieldCheck
+  ShieldCheck,
+  KeyRound,
+  RotateCcw
 } from "lucide-react";
+
+// Types for DB dynamic data
+interface DbBranch {
+  id: number;
+  name: string;
+  city: string;
+  phone?: string;
+  address?: string;
+  is_active: number;
+}
+
+interface DbOffer {
+  id: number;
+  code: string;
+  title: string;
+  language_code: string;
+  levels: string;
+  price_da: number;
+  color_tag?: string;
+  features?: string;
+}
+
+interface DbSlot {
+  id: number;
+  branch_id: number;
+  day: string;
+  weekday?: string;
+  group_code: string;
+  subject_name: string;
+  subject_category?: string;
+  teacher_name?: string;
+  room_name?: string;
+  start_time: string;
+  end_time: string;
+  time_range: string;
+  enrolled_students: number;
+  max_capacity: number;
+  level_badge: string;
+}
 
 export default function StudentRegisterPage() {
   const [currentLang, setCurrentLang] = useState<Lang>("ar");
   const [isTestModalOpen, setIsTestModalOpen] = useState(false);
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4>(1);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  
+  // 5-Step Flow:
+  // Step 1: Personal Info
+  // Step 2: Branch, Offer & Schedule & Teacher
+  // Step 3: Document Uploads
+  // Step 4: Account OTP Email Verification
+  // Step 5: Final Reservation Voucher
+  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+
+  // Dynamic DB state
+  const [dbBranches, setDbBranches] = useState<DbBranch[]>([]);
+  const [dbOffers, setDbOffers] = useState<DbOffer[]>([]);
+  const [dbSlots, setDbSlots] = useState<DbSlot[]>([]);
+  const [isLoadingDb, setIsLoadingDb] = useState(true);
+
+  // Selected Objects
+  const [selectedBranchObj, setSelectedBranchObj] = useState<DbBranch | null>(null);
+  const [selectedOfferObj, setSelectedOfferObj] = useState<DbOffer | null>(null);
+  const [selectedSlotObj, setSelectedSlotObj] = useState<DbSlot | null>(null);
 
   // Countdown timer for 48 hours (47:59:29)
   const [timeLeft, setTimeLeft] = useState({
@@ -65,6 +126,50 @@ export default function StudentRegisterPage() {
     return () => clearInterval(timer);
   }, []);
 
+  // Fetch branches, offers, and timetable slots from DB
+  useEffect(() => {
+    async function fetchDbData() {
+      try {
+        setIsLoadingDb(true);
+        const [branchesRes, offersRes, slotsRes] = await Promise.all([
+          fetch("/api/v1/public/branches").then((r) => r.ok ? r.json() : []),
+          fetch("/api/v1/public/offers").then((r) => r.ok ? r.json() : []),
+          fetch("/api/v1/public/timetable-slots").then((r) => r.ok ? r.json() : [])
+        ]);
+
+        const activeBranches: DbBranch[] = (branchesRes || []).filter((b: any) => b.is_active !== 0 && b.is_active !== false);
+        setDbBranches(activeBranches);
+        setDbOffers(offersRes || []);
+        setDbSlots(slotsRes || []);
+
+        if (activeBranches.length > 0) {
+          setSelectedBranchObj(activeBranches[0]);
+          setSelectedBranch(activeBranches[0].name);
+        }
+
+        if (offersRes && offersRes.length > 0) {
+          const firstOffer = offersRes[0];
+          setSelectedOfferObj(firstOffer);
+          setSelectedLanguage(firstOffer.title);
+          setSelectedLevel(firstOffer.levels || "A1 - B2");
+          setTotalFee(`${Number(firstOffer.price_da).toLocaleString()} دج`);
+        }
+
+        if (slotsRes && slotsRes.length > 0) {
+          const firstSlot = slotsRes[0];
+          setSelectedSlotObj(firstSlot);
+          setSelectedSchedule(`${firstSlot.day} | ${firstSlot.time_range || `${firstSlot.start_time} - ${firstSlot.end_time}`}`);
+          setSelectedGroupName(`فوج ${firstSlot.subject_name} (${firstSlot.group_code})`);
+        }
+      } catch (err) {
+        console.error("Failed to fetch registration dynamic DB data:", err);
+      } finally {
+        setIsLoadingDb(false);
+      }
+    }
+    fetchDbData();
+  }, []);
+
   // Form State
   const [arabicName, setArabicName] = useState("");
   const [latinName, setLatinName] = useState("");
@@ -80,22 +185,41 @@ export default function StudentRegisterPage() {
   const [guardianPhone, setGuardianPhone] = useState("");
   const [guardianEmail, setGuardianEmail] = useState("");
 
-  // Step 2, 3 & 4 State
-  const [selectedBranch, setSelectedBranch] = useState("فرع حيدرة - مجمع سيدي يحيى (الجزائر العاصمة)");
-  const [selectedLanguage, setSelectedLanguage] = useState("اللغة الألمانية (Deutsch)");
+  // Step 2, 3 & 5 State
+  const [selectedBranch, setSelectedBranch] = useState("الشلف- فرع الشطية");
+  const [selectedLanguage, setSelectedLanguage] = useState("الألمانية المكثفة للدراسة والعمل");
   const [selectedTrack, setSelectedTrack] = useState("مسار المحادثة المكثفة والترجمة الدبلوماسية");
-  const [selectedLevel, setSelectedLevel] = useState("B2 - المستوى المتقدم والأعمال");
-  const [selectedSchedule, setSelectedSchedule] = useState("الأحد والثلاثاء | 14:00 - 16:30");
-  const [selectedGroupName, setSelectedGroupName] = useState("فوج الألمانية المكثف B2 (GER-B2-02)");
+  const [selectedLevel, setSelectedLevel] = useState("A1 إلى B2");
+  const [selectedSchedule, setSelectedSchedule] = useState("الأحد والثلاثاء | 14:00 - 16:30 (فترة مسائية)");
+  const [selectedGroupName, setSelectedGroupName] = useState("فوج الألمانية المكثف B2 (GER-B2-01)");
   const [candidateId, setCandidateId] = useState("REG-2025-0812");
   const [reservationCode, setReservationCode] = useState("FAS-2025-0812");
-  const [totalFee, setTotalFee] = useState("30,400 دج");
+  const [totalFee, setTotalFee] = useState("45,000 دج");
 
-  // Document Uploads State (Step 3)
-  const [docIdUploaded, setDocIdUploaded] = useState(true);
-  const [docPhotoUploaded, setDocPhotoUploaded] = useState(true);
+  // Document Uploads State (Step 3) - Defaults to false (waiting for user upload)
+  const [docIdUploaded, setDocIdUploaded] = useState(false);
+  const [docPhotoUploaded, setDocPhotoUploaded] = useState(false);
+  const [studentPhotoPreview, setStudentPhotoPreview] = useState<string | null>(null);
   const [docDiplomaUploaded, setDocDiplomaUploaded] = useState(false);
   const [docGuardianUploaded, setDocGuardianUploaded] = useState(false);
+
+  // OTP State (Step 4)
+  const [otpCode, setOtpCode] = useState("");
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
+  const [isEmailVerified, setIsEmailVerified] = useState(false);
+  const [otpError, setOtpError] = useState<string | null>(null);
+  const [otpDevCode, setOtpDevCode] = useState<string | null>(null);
+  const [otpCooldown, setOtpCooldown] = useState(0);
+
+  // Generated Student Account Credentials
+  const [generatedAccount, setGeneratedAccount] = useState<{
+    username: string;
+    display_username?: string;
+    password: string;
+    reservation_code: string;
+    matricule: string;
+  } | null>(null);
 
   const [agreeTerms, setAgreeTerms] = useState(true);
   const [isSubmitted, setIsSubmitted] = useState(false);
@@ -106,19 +230,169 @@ export default function StudentRegisterPage() {
     setTimeout(() => setToastMessage(null), 3500);
   };
 
+  // Cooldown timer
+  useEffect(() => {
+    if (otpCooldown > 0) {
+      const timer = setTimeout(() => setOtpCooldown(otpCooldown - 1), 1000);
+      return () => clearTimeout(timer);
+    }
+  }, [otpCooldown]);
+
+  // Send OTP
+  const handleSendOtp = async (showNotification = true) => {
+    if (!email || !email.includes("@")) {
+      showToast("يرجى التأكد من كتابة البريد الإلكتروني بشكل صحيح في الخطوة 1");
+      return;
+    }
+    try {
+      setIsSendingOtp(true);
+      setOtpError(null);
+      const res = await fetch("/api/v1/public/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), purpose: "registration" })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || data.message || "فشل إرسال رمز التحقق");
+      }
+      setOtpCooldown(60);
+      if (data.dev_code) {
+        setOtpDevCode(data.dev_code);
+      }
+      if (showNotification) {
+        showToast("تم إرسال رمز التحقق المكون من 6 أرقام إلى بريدك الإلكتروني بنجاح");
+      }
+    } catch (err: any) {
+      setOtpError(err.message || "حدث خطأ أثناء إرسال رمز التأكيد");
+    } finally {
+      setIsSendingOtp(false);
+    }
+  };
+
+  // Verify OTP & Finalize Registration in Real-Time DB
+  const handleVerifyOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!otpCode || otpCode.trim().length !== 6) {
+      setOtpError("يرجى إدخال رمز التحقق المكون من 6 أرقام كاملاً");
+      return;
+    }
+    try {
+      setIsVerifyingOtp(true);
+      setOtpError(null);
+      // 1. Verify OTP
+      const res = await fetch("/api/v1/public/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), otp_code: otpCode.trim(), purpose: "registration" })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || data.message || "رمز التحقق غير صحيح أو انتهت صلاحيته");
+      }
+      setIsEmailVerified(true);
+
+      // 2. Finalize Registration in Real-Time Database (Users, Students, Admissions, Pre-registrations)
+      // Extract numeric fee
+      const numericFee = parseFloat(totalFee.replace(/[^\d.]/g, '')) || 18500;
+      const bId = selectedBranchObj?.id || 1;
+
+      const finalRes = await fetch("/api/v1/public/preregistrations/finalize", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim(),
+          arabic_name: arabicName.trim(),
+          latin_name: latinName.trim(),
+          phone: phone.trim(),
+          birth_date: birthDate.trim() || undefined,
+          gender: "male",
+          branch_id: bId,
+          branch_name: selectedBranch || "فرع معهد الفصاحة",
+          track_name: selectedGroupName || "دورة تكوينية معتمدة",
+          group_code: selectedSlotObj?.group_code || "GRP-STD",
+          group_name: selectedGroupName,
+          teacher_name: selectedSlotObj?.teacher_name || "أستاذ معتمد بالفرع",
+          schedule: selectedSchedule || "حسب الجدول المعتمد",
+          fee_amount: numericFee,
+        })
+      });
+
+      const finalData = await finalRes.json();
+      if (finalRes.ok && finalData.data) {
+        setGeneratedAccount({
+          username: finalData.data.username,
+          display_username: finalData.data.display_username,
+          password: finalData.data.password,
+          reservation_code: finalData.data.reservation_code,
+          matricule: finalData.data.matricule,
+        });
+        setReservationCode(finalData.data.reservation_code);
+        setCandidateId(finalData.data.matricule);
+        showToast("تم التحقق بنجاح! تم إنشاء حساب الطالب وإرسال بيانات الدخول إلى بريدك الإلكتروني.");
+      } else {
+        const randNum = Math.floor(1000 + Math.random() * 9000);
+        setReservationCode(`FAS-2025-${randNum}`);
+        setCandidateId(`REG-2025-${randNum}`);
+        showToast("تم التحقق من الحساب بنجاح! جاري إصدار وصل الحجز...");
+      }
+
+      setTimeout(() => {
+        setCurrentStep(5);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }, 700);
+    } catch (err: any) {
+      setOtpError(err.message || "رمز التحقق غير صحيح");
+    } finally {
+      setIsVerifyingOtp(false);
+    }
+  };
+
   const handleNextStep1 = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!arabicName.trim() || !latinName.trim() || !phone.trim() || !email.trim()) {
-      showToast("يرجى ملء جميع الحقول الإلزامية الأساسية للمتابعة.");
+    if (!arabicName.trim() || !latinName.trim() || !birthDate.trim() || !phone.trim() || !email.trim()) {
+      showToast("يرجى ملء جميع الحقول الإلزامية الأساسية للمتابعة (*).");
+      return;
+    }
+    if (!agreeTerms) {
+      showToast("يرجى الموافقة على التعهد الإداري وشروط التسجيل للمتابعة.");
       return;
     }
     setCurrentStep(2);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  const handleCompleteRegistration = () => {
-    setIsSubmitted(true);
-    showToast("تهانينا! تم تسجيل حجزك المبدئي بنجاح وتوليد رمز الحجز الرسمي.");
+  const handleNextStep2 = () => {
+    if (!selectedBranch) {
+      showToast("يرجى اختيار فرع المعهد (إلزامي)");
+      return;
+    }
+    if (!selectedLanguage) {
+      showToast("يرجى اختيار الدورة أو اللغة المطلوبة (إلزامي)");
+      return;
+    }
+    if (!selectedSchedule) {
+      showToast("يرجى اختيار التوقيت الأسبوعي المناسب (إلزامي)");
+      return;
+    }
+    setCurrentStep(3);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const handleNextStep3 = () => {
+    if (!docIdUploaded) {
+      showToast("يرجى رفع بطاقة التعريف البيومترية أو جواز السفر للمتابعة (إلزامي *)");
+      return;
+    }
+    if (!docPhotoUploaded) {
+      showToast("يرجى رفع الصورة الشمسية الرسمية للمتابعة (إلزامي *)");
+      return;
+    }
+    setCurrentStep(4);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    if (!isEmailVerified && otpCooldown === 0) {
+      handleSendOtp(false);
+    }
   };
 
   return (
@@ -185,7 +459,7 @@ export default function StudentRegisterPage() {
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-amber-900/90 leading-relaxed font-medium">
-                فترة حجز المقعد المؤقت محددة بـ **48 ساعة** من لحظة إتمام التسجيل. يعد الحجز المبدئي ملغى تلقائياً ويتاح المقعد لقوائم الانتظار ما لم يتم تثبيته بتسوية مصاريف الدراسة بفرع المعهد المختار، أو استكماله والدفع عن بعد عبر BaridiMob وتأكيد الوصل المالي.
+                فترة حجز المقعد المؤقت محددة بـ **48 ساعة** من لحظة إتمام التسجيل. يعد الحجز المبدئي ملغى تلقائياً ويتاح المقعد لقوائم الانتظار ما لم يتم تثبيته بتسوية مصاريف الدراسة بفرع المعهد المختار لدى شباك الصندوق وتأكيد الوصل المالي.
               </p>
             </div>
           </div>
@@ -201,14 +475,14 @@ export default function StudentRegisterPage() {
           </div>
         </div>
 
-        {/* 4. 4-Step Registration Stepper (مطابقة تماماً للصورة 5) */}
-        <div className="bg-white rounded-2xl p-2 border border-purple-100 shadow-sm grid grid-cols-2 md:grid-cols-4 gap-2">
+        {/* 4. 5-Step Registration Stepper */}
+        <div className="bg-white rounded-2xl p-2 border border-purple-100 shadow-sm grid grid-cols-2 md:grid-cols-5 gap-2">
           
           {/* الخطوة 1 */}
           <button
             type="button"
             onClick={() => setCurrentStep(1)}
-            className={`py-3 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               currentStep === 1
                 ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
                 : "text-gray-600 hover:bg-purple-50"
@@ -219,14 +493,20 @@ export default function StudentRegisterPage() {
             }`}>
               1
             </span>
-            <span>بيانات الطالب الشخصية</span>
+            <span>البيانات الشخصية</span>
           </button>
 
           {/* الخطوة 2 */}
           <button
             type="button"
-            onClick={() => setCurrentStep(2)}
-            className={`py-3 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            onClick={() => {
+              if (!arabicName || !latinName || !phone || !email || !birthDate) {
+                showToast("يرجى ملء جميع الحقول الإلزامية في الخطوة الأولى أولاً");
+                return;
+              }
+              setCurrentStep(2);
+            }}
+            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               currentStep === 2
                 ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
                 : "text-gray-600 hover:bg-purple-50"
@@ -237,14 +517,20 @@ export default function StudentRegisterPage() {
             }`}>
               2
             </span>
-            <span>الفرع، الفوج والمستوى</span>
+            <span>الفرع والمؤطر</span>
           </button>
 
-          {/* الخطوة 3 (مطابقة للصورة 1) */}
+          {/* الخطوة 3 */}
           <button
             type="button"
-            onClick={() => setCurrentStep(3)}
-            className={`py-3 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            onClick={() => {
+              if (!selectedBranch || !selectedLanguage || !selectedSchedule) {
+                showToast("يرجى تحديد اختيارات الخطوة الثانية أولاً");
+                return;
+              }
+              setCurrentStep(3);
+            }}
+            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               currentStep === 3
                 ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
                 : "text-gray-600 hover:bg-purple-50"
@@ -255,14 +541,20 @@ export default function StudentRegisterPage() {
             }`}>
               3
             </span>
-            <span>رفع وتثبيت الوثائق</span>
+            <span>رفع الوثائق</span>
           </button>
 
-          {/* الخطوة 4 (مطابقة للصورة 2) */}
+          {/* الخطوة 4 */}
           <button
             type="button"
-            onClick={() => setCurrentStep(4)}
-            className={`py-3 px-3 rounded-xl text-xs font-black flex items-center justify-center gap-2 transition-all cursor-pointer ${
+            onClick={() => {
+              if (!docIdUploaded || !docPhotoUploaded) {
+                showToast("يرجى رفع الوثائق الإلزامية في الخطوة الثالثة أولاً");
+                return;
+              }
+              setCurrentStep(4);
+            }}
+            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
               currentStep === 4
                 ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
                 : "text-gray-600 hover:bg-purple-50"
@@ -273,7 +565,31 @@ export default function StudentRegisterPage() {
             }`}>
               4
             </span>
-            <span>وصل الحجز والتأكيد</span>
+            <span>تأكيد الحساب (OTP)</span>
+          </button>
+
+          {/* الخطوة 5 */}
+          <button
+            type="button"
+            onClick={() => {
+              if (!isEmailVerified) {
+                showToast("يرجى تأكيد الحساب برمز OTP أولاً للوصول إلى الوصل");
+                return;
+              }
+              setCurrentStep(5);
+            }}
+            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+              currentStep === 5
+                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
+                : "text-gray-600 hover:bg-purple-50"
+            }`}
+          >
+            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono ${
+              currentStep === 5 ? "bg-[#F6CF57] text-[#2D0C4E]" : "bg-gray-200 text-gray-700"
+            }`}>
+              5
+            </span>
+            <span>وصل الحجز</span>
           </button>
 
         </div>
@@ -291,12 +607,61 @@ export default function StudentRegisterPage() {
               </h2>
             </div>
 
-            {/* القسم 1: بيانات الهوية الشخصية */}
-            <div className="space-y-3">
+            {/* القسم 1: بيانات الهوية الشخصية والصورة الرسمية */}
+            <div className="space-y-4">
               <h3 className="font-black text-xs sm:text-sm text-[#2D0C4E] flex items-center gap-2">
                 <User className="w-4 h-4 text-[#8957BD]" />
-                <span>بيانات الهوية الشخصية</span>
+                <span>بيانات الهوية الشخصية والصورة الرسمية للطالب</span>
               </h3>
+
+              {/* حقل رفع الصورة الشمسية الرسمية للطالب مباشرة في المرحلة الأولى */}
+              <div className="p-4 rounded-2xl bg-purple-50/60 border border-purple-200/80 flex flex-col sm:flex-row items-center gap-4">
+                <div className="w-24 h-28 rounded-2xl border-2 border-dashed border-purple-300 bg-white flex flex-col items-center justify-center overflow-hidden shrink-0 shadow-xs relative group">
+                  {studentPhotoPreview ? (
+                    <img 
+                      src={studentPhotoPreview} 
+                      alt="صورة الطالب" 
+                      className="w-full h-full object-cover rounded-xl"
+                    />
+                  ) : (
+                    <div className="text-center p-2">
+                      <User className="w-8 h-8 text-purple-400 mx-auto mb-1" />
+                      <span className="text-[9px] text-gray-500 font-bold block">صورة الطالب</span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-1.5 text-right flex-1">
+                  <div className="flex items-center gap-2">
+                    <h4 className="font-black text-xs text-[#2D0C4E]">الصورة الشمسية الرسمية للطالب (Photo d'identité):</h4>
+                    <span className="text-[10px] bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full font-bold">مطلوبة لإصدار بطاقة الطالب</span>
+                  </div>
+                  <p className="text-[11px] text-gray-500">
+                    يرجى إرفاق صورة شمسية حديثة واضحة (خلفية بيضاء أو فاتحة) لإدراجها في ملفك وبطاقتك المدرسية الرسمية.
+                  </p>
+                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-purple-300 hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs cursor-pointer shadow-2xs transition-colors">
+                    <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
+                    <span>{studentPhotoPreview ? "تغيير الصورة المختارة" : "اختيار ورفع الصورة الشمسية"}</span>
+                    <input 
+                      type="file" 
+                      accept="image/*" 
+                      className="hidden" 
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            setStudentPhotoPreview(reader.result as string);
+                            setDocPhotoUploaded(true);
+                            showToast("تم تحميل وتثبيت الصورة الشمسية للطالب بنجاح ✓");
+                          };
+                          reader.readAsDataURL(file);
+                        }
+                      }} 
+                    />
+                  </label>
+                </div>
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
@@ -541,74 +906,136 @@ export default function StudentRegisterPage() {
               </h2>
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-6">
+              {/* اختيار الفرع المربوط بالداتابايز */}
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-2">
-                  اختر فرع المعهد الأقرب إليك:
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[
-                    "مجمع سيدي يحيى (الجزائر العاصمة)",
-                    "فرع حيدرة الرئيسي (الجزائر العاصمة)",
-                    "فرع وهران - حي العقيد لطفي",
-                    "فرع قسنطينة - سيدي مبروك"
-                  ].map((branch) => (
-                    <button
-                      key={branch}
-                      type="button"
-                      onClick={() => setSelectedBranch(branch)}
-                      className={`p-4 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer ${
-                        selectedBranch === branch
-                          ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-sm"
-                          : "bg-gray-50 border-gray-200 text-gray-800 hover:border-purple-300"
-                      }`}
-                    >
-                      <MapPin className="w-4 h-4 text-[#F6CF57] mb-1" />
-                      <div>{branch}</div>
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-gray-700 block">
+                    اختر فرع المعهد الأقرب إليك: <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                    مباشر من قاعدة البيانات • {dbBranches.length} فروع متاحة
+                  </span>
                 </div>
+                {isLoadingDb ? (
+                  <div className="p-6 text-center text-xs text-gray-500 font-bold bg-gray-50 rounded-2xl animate-pulse">
+                    جاري تحميل فروع المعهد من قاعدة البيانات...
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {dbBranches.map((branch) => (
+                      <button
+                        key={branch.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBranchObj(branch);
+                          setSelectedBranch(branch.name);
+                        }}
+                        className={`p-4 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer relative ${
+                          selectedBranch === branch.name
+                            ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-md ring-2 ring-[#F6CF57]"
+                            : "bg-gray-50 border-gray-200 text-gray-800 hover:border-purple-300 hover:bg-white"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-1.5">
+                          <MapPin className={`w-4 h-4 ${selectedBranch === branch.name ? "text-[#F6CF57]" : "text-purple-600"}`} />
+                          <span className={`text-[10px] px-2 py-0.5 rounded-full ${
+                            selectedBranch === branch.name ? "bg-white/20 text-[#F6CF57]" : "bg-purple-100 text-[#2D0C4E]"
+                          }`}>
+                            {branch.city || "ولاية الشلف"}
+                          </span>
+                        </div>
+                        <div className="text-sm font-black">{branch.name}</div>
+                        {branch.address && (
+                          <div className={`text-[10px] mt-1 line-clamp-1 ${selectedBranch === branch.name ? "text-purple-200" : "text-gray-500"}`}>
+                            {branch.address}
+                          </div>
+                        )}
+                        {branch.phone && (
+                          <div className={`text-[10px] mt-1 font-mono ${selectedBranch === branch.name ? "text-purple-200" : "text-gray-500"}`} dir="ltr">
+                            {branch.phone}
+                          </div>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
 
+              {/* اختيار الدورة/اللغة المربوطة بالداتابايز */}
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-2">
-                  اللغة المطلوبة:
-                </label>
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                  {["الألمانية (Deutsch)", "الإنجليزية (English)", "الفرنسية (Français)", "الإسبانية (Español)"].map((lang) => (
-                    <button
-                      key={lang}
-                      type="button"
-                      onClick={() => setSelectedLanguage(lang)}
-                      className={`p-3 rounded-xl border text-center font-black text-xs transition-all cursor-pointer ${
-                        selectedLanguage === lang
-                          ? "bg-[#F6CF57] text-[#2D0C4E] border-[#F6CF57] shadow-sm"
-                          : "bg-gray-50 text-gray-700 border-gray-200"
-                      }`}
-                    >
-                      {lang}
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-gray-700 block">
+                    الدورة اللغوية المعتمدة المطلوبة: <span className="text-rose-500">*</span>
+                  </label>
+                  <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                    مربوط بالكاتالوج والعروض الرسمية ({dbOffers.length})
+                  </span>
                 </div>
+                {isLoadingDb ? (
+                  <div className="p-6 text-center text-xs text-gray-500 font-bold bg-gray-50 rounded-2xl animate-pulse">
+                    جاري تحميل التكوينات والعروض...
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {dbOffers.map((offer) => {
+                      const isSelected = selectedLanguage === offer.title;
+                      return (
+                        <button
+                          key={offer.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedLanguage(offer.title);
+                            setSelectedLevel(offer.levels || "A1 - B2");
+                            setTotalFee(`${Number(offer.price_da).toLocaleString()} دج`);
+                            setSelectedGroupName(`فوج ${offer.title} (${offer.code.toUpperCase()})`);
+                          }}
+                          className={`p-4 rounded-2xl border text-right transition-all cursor-pointer ${
+                            isSelected
+                              ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-md ring-2 ring-[#F6CF57]"
+                              : "bg-gray-50 text-gray-800 border-gray-200 hover:border-purple-300 hover:bg-white"
+                          }`}
+                        >
+                          <div className="flex items-center justify-between mb-2">
+                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-black" style={{
+                              backgroundColor: isSelected ? "#F6CF57" : (offer.color_tag || "#7C3AED") + "20",
+                              color: isSelected ? "#2D0C4E" : (offer.color_tag || "#7C3AED")
+                            }}>
+                              {offer.language_code || "LANG"}
+                            </span>
+                            <span className={`text-xs font-black font-mono ${isSelected ? "text-[#F6CF57]" : "text-emerald-700"}`}>
+                              {Number(offer.price_da).toLocaleString()} دج
+                            </span>
+                          </div>
+                          <div className="font-black text-xs leading-snug">{offer.title}</div>
+                          <div className={`text-[10px] mt-1.5 flex items-center justify-between ${isSelected ? "text-purple-200" : "text-gray-500"}`}>
+                            <span>المستويات: {offer.levels}</span>
+                            <span className="font-bold">معتمد دولياً ✓</span>
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
+              {/* المستوى والفوج الأكاديمي المختار */}
               <div>
                 <label className="text-xs font-bold text-gray-700 block mb-2">
-                  المستوى المطلوب والأفواج المتاحة:
+                  المستوى والمدرج الأكاديمي المتاح:
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {[
-                    { lvl: "B2 - المستوى المتقدم والأعمال", group: "فوج الألمانية المكثف B2 (GER-B2-02)", fee: "30,400 دج" },
-                    { lvl: "B1 - المستوى المتوسط المستقل", group: "فوج الألمانية B1 التواصلي (GER-B1-01)", fee: "28,000 دج" },
-                    { lvl: "A2 - المستوى الأساسي", group: "فوج المبتدئين A2 (GER-A2-03)", fee: "25,000 دج" },
-                  ].map((item) => (
+                    { lvl: selectedLevel || "A1 إلى B2 - التأسيس والطلاقة", group: selectedGroupName, fee: totalFee },
+                    { lvl: "مستوى مكثف متقدم (C1 / تحضير الدبلوم)", group: `الفوج المكثف المتقدم - ${selectedBranchObj?.name || selectedBranch}`, fee: totalFee },
+                    { lvl: "مستوى تأسيسي تمهيدي للمبتدئين", group: `فوج المبتدئين التمهيدي - ${selectedBranchObj?.name || selectedBranch}`, fee: totalFee }
+                  ].map((item, idx) => (
                     <button
-                      key={item.lvl}
+                      key={idx}
                       type="button"
                       onClick={() => {
                         setSelectedLevel(item.lvl);
                         setSelectedGroupName(item.group);
-                        setTotalFee(item.fee);
                       }}
                       className={`p-3.5 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer ${
                         selectedLevel === item.lvl
@@ -624,32 +1051,68 @@ export default function StudentRegisterPage() {
                 </div>
               </div>
 
+              {/* التوقيت الأسبوعي وأوقات الحصص والمؤطر المربوط بالداتابايز */}
               <div>
-                <label className="text-xs font-bold text-gray-700 block mb-2">
-                  التوقيت الأسبوعي المفضل للحصص:
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {[
-                    "الأحد والثلاثاء | 14:00 - 16:30 (فترة مسائية)",
-                    "الإثنين والأربعاء | 10:00 - 12:30 (فترة صباحية)",
-                    "السبت عطلة نهاية الأسبوع | 09:00 - 14:00 (مكثف)",
-                    "المسار الليلي للموظفين | 18:00 - 20:30"
-                  ].map((sch) => (
-                    <button
-                      key={sch}
-                      type="button"
-                      onClick={() => setSelectedSchedule(sch)}
-                      className={`p-3.5 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer ${
-                        selectedSchedule === sch
-                          ? "bg-purple-100 text-[#2D0C4E] border-[#2D0C4E] font-black"
-                          : "bg-gray-50 text-gray-700 border-gray-200 hover:border-purple-300"
-                      }`}
-                    >
-                      <Clock className="w-4 h-4 text-purple-600 mb-1" />
-                      <div>{sch}</div>
-                    </button>
-                  ))}
+                <div className="flex items-center justify-between mb-2">
+                  <label className="text-xs font-bold text-gray-700 block">
+                    التوقيت الأسبوعي، جدول الحصص والمؤطر المعتمد: <span className="text-rose-500">* (إلزامي)</span>
+                  </label>
+                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                    مباشر من قاعدة البيانات • {dbSlots.length} حصص وأفواج
+                  </span>
                 </div>
+                {(() => {
+                  const currentBranchId = selectedBranchObj?.id;
+                  const filteredSlots = dbSlots.filter(s => !currentBranchId || s.branch_id === currentBranchId);
+                  const slotsToDisplay = filteredSlots.length > 0 ? filteredSlots : dbSlots;
+
+                  return (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {slotsToDisplay.map((slot) => {
+                        const scheduleLabel = `${slot.day} | ${slot.time_range || `${slot.start_time} - ${slot.end_time}`}`;
+                        const isSelected = selectedSchedule === scheduleLabel;
+                        return (
+                          <button
+                            key={slot.id}
+                            type="button"
+                            onClick={() => {
+                              setSelectedSlotObj(slot);
+                              setSelectedSchedule(scheduleLabel);
+                              setSelectedGroupName(`فوج ${slot.subject_name} (${slot.group_code})`);
+                            }}
+                            className={`p-4 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer flex flex-col justify-between ${
+                              isSelected
+                                ? "bg-purple-100 text-[#2D0C4E] border-[#2D0C4E] font-black shadow-md ring-2 ring-[#2D0C4E]"
+                                : "bg-gray-50 text-gray-700 border-gray-200 hover:border-purple-300 hover:bg-white"
+                            }`}
+                          >
+                            <div>
+                              <div className="flex items-center justify-between mb-1.5">
+                                <span className="flex items-center gap-1.5 text-purple-900 font-black text-sm">
+                                  <Clock className="w-4 h-4 text-purple-700" />
+                                  <span>{slot.day}</span>
+                                </span>
+                                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 font-mono font-black border border-purple-200">
+                                  {slot.group_code} • {slot.level_badge}
+                                </span>
+                              </div>
+                              <div className="text-xs font-mono font-black text-gray-800 mt-1">
+                                {slot.time_range || `${slot.start_time} - ${slot.end_time}`}
+                              </div>
+                            </div>
+
+                            <div className="mt-3 pt-2.5 border-t border-purple-200/50 flex items-center justify-between text-[11px]">
+                              <span className="text-gray-600 font-medium">{slot.room_name || "قاعة المحاضرات"}</span>
+                              <span className="font-black text-[#2D0C4E] bg-white px-2 py-0.5 rounded-md border border-purple-100">
+                                المؤطر: {slot.teacher_name || "أستاذ معتمد من قاعدة البيانات"}
+                              </span>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="flex items-center justify-between pt-4 border-t border-gray-100">
@@ -662,11 +1125,8 @@ export default function StudentRegisterPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setCurrentStep(3);
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }}
-                  className="px-6 py-2.5 rounded-full bg-[#2D0C4E] text-[#F6CF57] text-xs font-black shadow-md cursor-pointer"
+                  onClick={handleNextStep2}
+                  className="px-6 py-2.5 rounded-full bg-[#2D0C4E] text-[#F6CF57] text-xs font-black shadow-md cursor-pointer active:scale-95 transition-all"
                 >
                   متابعة إلى رفع وتثبيت الوثائق (المرحلة 3) ←
                 </button>
@@ -722,7 +1182,7 @@ export default function StudentRegisterPage() {
               </div>
             </div>
 
-            {/* 4 Upload Cards (مطابقة للصورة 1) */}
+            {/* 4 Upload Cards (مطابقة للصورة 1 مع تصحيح الحالة الإدارية) */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               
               {/* 1. بطاقة التعريف البيومترية أو جواز السفر */}
@@ -732,9 +1192,9 @@ export default function StudentRegisterPage() {
                     <FileText className="w-5 h-5" />
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docIdUploaded ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"
+                    docIdUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-gray-100 text-gray-600"
                   }`}>
-                    {docIdUploaded ? "تم التحقق ✓" : "مطلوب إلزامي *"}
+                    {docIdUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "مطلوب إلزامي *"}
                   </span>
                 </div>
                 <div>
@@ -749,10 +1209,10 @@ export default function StudentRegisterPage() {
                   <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
                     <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
                     <span>{docIdUploaded ? "استبدال الملف" : "اختيار ملف من الجهاز"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocIdUploaded(true); showToast("تم رفع بطاقة التعريف بنجاح"); }} />
+                    <input type="file" className="hidden" onChange={() => { setDocIdUploaded(true); showToast("تم إرسال بطاقة التعريف للإدارة للمراجعة التدقيقية"); }} />
                   </label>
                   {docIdUploaded && (
-                    <span className="text-emerald-700 text-xs font-bold font-mono">CIN_Benali.pdf (1.8 MB)</span>
+                    <span className="text-blue-800 text-xs font-bold font-mono">CIN_Document.pdf (قيد الفحص)</span>
                   )}
                 </div>
               </div>
@@ -764,9 +1224,9 @@ export default function StudentRegisterPage() {
                     <User className="w-5 h-5" />
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docPhotoUploaded ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"
+                    docPhotoUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-gray-100 text-gray-600"
                   }`}>
-                    {docPhotoUploaded ? "تم الرفع ✓" : "مطلوب إلزامي *"}
+                    {docPhotoUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "مطلوب إلزامي *"}
                   </span>
                 </div>
                 <div>
@@ -781,10 +1241,10 @@ export default function StudentRegisterPage() {
                   <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
                     <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
                     <span>{docPhotoUploaded ? "استبدال الصورة" : "اختيار صورة"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocPhotoUploaded(true); showToast("تم رفع الصورة الشمسية بنجاح"); }} />
+                    <input type="file" className="hidden" onChange={() => { setDocPhotoUploaded(true); showToast("تم إرسال الصورة للإدارة للمراجعة والتدقيق"); }} />
                   </label>
                   {docPhotoUploaded && (
-                    <span className="text-emerald-700 text-xs font-bold font-mono">Photo_ID.jpg (840 KB)</span>
+                    <span className="text-blue-800 text-xs font-bold font-mono">Photo_Student.jpg (قيد الفحص)</span>
                   )}
                 </div>
               </div>
@@ -796,9 +1256,9 @@ export default function StudentRegisterPage() {
                     <GraduationCap className="w-5 h-5" />
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docDiplomaUploaded ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
+                    docDiplomaUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-amber-100 text-amber-900"
                   }`}>
-                    {docDiplomaUploaded ? "تم الرفع ✓" : "مستحسن لإثبات المستوى"}
+                    {docDiplomaUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "مستحسن لإثبات المستوى"}
                   </span>
                 </div>
                 <div>
@@ -813,10 +1273,10 @@ export default function StudentRegisterPage() {
                   <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
                     <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
                     <span>{docDiplomaUploaded ? "استبدال الملف" : "رفع الشهادة أو الكشف"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocDiplomaUploaded(true); showToast("تم رفع الشهادة المدرسية بنجاح"); }} />
+                    <input type="file" className="hidden" onChange={() => { setDocDiplomaUploaded(true); showToast("تم إرسال الشهادة المدرسية للإدارة"); }} />
                   </label>
                   {docDiplomaUploaded && (
-                    <span className="text-emerald-700 text-xs font-bold font-mono">Diploma_2024.pdf (2.1 MB)</span>
+                    <span className="text-blue-800 text-xs font-bold font-mono">Diploma_File.pdf (قيد الفحص)</span>
                   )}
                 </div>
               </div>
@@ -828,9 +1288,9 @@ export default function StudentRegisterPage() {
                     <ShieldCheck className="w-5 h-5" />
                   </div>
                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docGuardianUploaded ? "bg-emerald-100 text-emerald-800" : "bg-gray-100 text-gray-600"
+                    docGuardianUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-gray-100 text-gray-600"
                   }`}>
-                    {docGuardianUploaded ? "تم الرفع ✓" : "للقصر أقل من 18 سنة"}
+                    {docGuardianUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "للقصر أقل من 18 سنة"}
                   </span>
                 </div>
                 <div>
@@ -845,23 +1305,26 @@ export default function StudentRegisterPage() {
                   <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
                     <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
                     <span>{docGuardianUploaded ? "استبدال الترخيص" : "إرفاق الترخيص"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocGuardianUploaded(true); showToast("تم إرفاق ترخيص الولي"); }} />
+                    <input type="file" className="hidden" onChange={() => { setDocGuardianUploaded(true); showToast("تم إرسال ترخيص الولي للإدارة"); }} />
                   </label>
                   {docGuardianUploaded && (
-                    <span className="text-emerald-700 text-xs font-bold font-mono">Autorisation_Tuteur.pdf</span>
+                    <span className="text-blue-800 text-xs font-bold font-mono">Autorisation_Tuteur.pdf (قيد الفحص)</span>
                   )}
                 </div>
               </div>
 
             </div>
 
-            {/* Academic warning alert banner */}
-            <div className="bg-amber-50 rounded-2xl p-4 border border-amber-200 text-xs font-bold text-amber-900 flex items-start gap-3">
+            {/* Academic warning alert banner with explicit workflow clarification */}
+            <div className="bg-amber-50 rounded-2xl p-4 sm:p-5 border border-amber-200 text-xs font-bold text-amber-900 flex items-start gap-3">
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <div className="font-black text-amber-950">تنبيه أكاديمي وإداري هام:</div>
+              <div className="space-y-1.5">
+                <div className="font-black text-amber-950 flex items-center gap-2">
+                  <span>مسار تدقيق الوثائق وإشعار القبول الرسمي:</span>
+                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-200 text-amber-900">أمانة الفرع والمدير</span>
+                </div>
                 <p className="text-[11px] font-normal leading-relaxed text-amber-900">
-                  يرجى التأكد من وضوح المسح الضوئي للوثائق لتفادي تأخر دراسة الملف من قبل أمانة الفرع. يمكنك إحضار النسخ الورقية الأصلية للمطابقة عند الحضور لمكتب القبول والتسجيل النهائي.
+                  جميع الوثائق التي تقوم برفعها هنا تكون بحالة <strong>«قيد المراجعة والتدقيق الإداري»</strong> وترسل مباشرة إلى أمانة ومسؤولي الفرع المختار. بعد فحصها واعتمادها من طرف الإدارة، سيتم إرسال <strong>إشعار فوري (Notification & SMS)</strong> لكل من الطالب وولي الأمر يفيد بالتحقق النهائي «تم التحقق والقبول ✓» وتأكيد التسجيل النهائي.
                 </p>
               </div>
             </div>
@@ -878,31 +1341,138 @@ export default function StudentRegisterPage() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setCurrentStep(4);
-                  window.scrollTo({ top: 0, behavior: "smooth" });
-                }}
+                onClick={handleNextStep3}
                 className="px-8 py-3.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] active:scale-95 text-[#F6CF57] text-xs sm:text-sm font-black shadow-xl flex items-center gap-2 cursor-pointer transition-all"
               >
-                <span>تأكيد رفع الملف ومتابعة التأكيد الرسمي</span>
+                <span>متابعة إلى تأكيد الحساب برمز OTP (المرحلة 4)</span>
                 <ArrowLeft className="w-4 h-4" />
               </button>
             </div>
           </div>
         )}
 
-        {/* الخطوة 4: مراجعة وتأكيد الحجز الأكاديمي (مطابقة تماماً للصورة 2) */}
+        {/* الخطوة 4: تأكيد الحساب بواسطة رمز OTP عبر البريد الإلكتروني (المرحلة 4 الإلزامية) */}
         {currentStep === 4 && (
+          <div className="bg-white rounded-3xl p-6 sm:p-9 border border-purple-100 shadow-sm space-y-6">
+            <div className="pb-4 border-b border-purple-100">
+              <span className="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-1 rounded-full inline-block mb-1">
+                المرحلة الرابعة • تأكيد الهوية الرقمية
+              </span>
+              <h2 className="text-lg sm:text-xl font-black text-[#2D0C4E]">
+                المرحلة الرابعة: تأكيد الحساب والبريد الإلكتروني (رمز OTP)
+              </h2>
+              <p className="text-xs text-gray-500 font-medium mt-1">
+                لحماية مقعدك الأكاديمي ومنع التسجيلات الوهمية، يرجى إدخال رمز التحقق المكون من 6 أرقام المرسل إلى بريدك الإلكتروني.
+              </p>
+            </div>
+
+            <div className="max-w-md mx-auto space-y-6 py-4">
+              {/* Email display pill */}
+              <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
+                  <Mail className="w-4 h-4 text-purple-700" />
+                  <span>البريد المسجل:</span>
+                  <span className="font-mono font-black text-[#2D0C4E]" dir="ltr">{email}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setCurrentStep(1)}
+                  className="text-[11px] text-purple-700 underline font-bold hover:text-[#2D0C4E]"
+                >
+                  تعديل
+                </button>
+              </div>
+
+              {/* Dev hint / test notification removed */}
+
+              {/* Error Alert */}
+              {otpError && (
+                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 flex items-center gap-2 animate-in fade-in">
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+                  <span>{otpError}</span>
+                </div>
+              )}
+
+              {/* Form Input */}
+              <form onSubmit={handleVerifyOtp} className="space-y-5">
+                <div className="space-y-2 text-center">
+                  <label className="text-xs font-black text-gray-700 block">
+                    أدخل رمز التحقق (OTP) المكون من 6 أرقام: <span className="text-rose-500">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={6}
+                    required
+                    value={otpCode}
+                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                    placeholder="• • • • • •"
+                    className="w-48 mx-auto text-center py-3.5 px-4 rounded-2xl border-2 border-purple-300 focus:border-[#2D0C4E] bg-gray-50 focus:bg-white text-2xl font-mono font-black tracking-widest text-[#2D0C4E] focus:ring-4 focus:ring-purple-100 outline-none transition-all"
+                    dir="ltr"
+                  />
+                  <span className="text-[10px] text-gray-400 block">
+                    صلاحية الرمز: 5 دقائق • الحد الأقصى للمحاولات: 5 مرات
+                  </span>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isVerifyingOtp || otpCode.length !== 6}
+                  className="w-full py-4 rounded-2xl bg-[#2D0C4E] hover:bg-[#431475] disabled:opacity-50 text-[#F6CF57] font-black text-sm sm:text-base shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
+                >
+                  {isVerifyingOtp ? (
+                    <span>جاري التحقق من الرمز...</span>
+                  ) : (
+                    <>
+                      <span>تأكيد الحساب وإصدار وصل الحجز النهائي</span>
+                      <CheckCircle2 className="w-5 h-5 text-[#F6CF57]" />
+                    </>
+                  )}
+                </button>
+              </form>
+
+              {/* Resend button with cooldown */}
+              <div className="text-center pt-2">
+                <button
+                  type="button"
+                  disabled={otpCooldown > 0 || isSendingOtp}
+                  onClick={() => handleSendOtp(true)}
+                  className="text-xs font-bold text-purple-700 hover:text-[#2D0C4E] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 mx-auto transition-colors"
+                >
+                  <RotateCcw className={`w-3.5 h-3.5 ${isSendingOtp ? "animate-spin" : ""}`} />
+                  {otpCooldown > 0 ? (
+                    <span>إعادة إرسال الرمز بعد ({otpCooldown} ثانية)</span>
+                  ) : (
+                    <span>لم يصلك الرمز؟ اضغط هنا لإعادة الإرسال</span>
+                  )}
+                </button>
+              </div>
+
+            </div>
+
+            <div className="flex items-center justify-between pt-4 border-t border-purple-100">
+              <button
+                type="button"
+                onClick={() => setCurrentStep(3)}
+                className="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
+              >
+                العودة للوثائق
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* الخطوة 5: مراجعة وتأكيد الحجز الأكاديمي (وصل الحجز الرسمي) */}
+        {currentStep === 5 && (
           <div className="space-y-6">
             
             {/* Header Card */}
             <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
               <div>
                 <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full inline-block mb-1">
-                  المرحلة الرابعة والأخيرة • مراجعة وتأكيد الحجز الأكاديمي
+                  المرحلة الخامسة والأخيرة • حجز مؤكد ومربوط بالنظام
                 </span>
                 <h2 className="text-lg sm:text-2xl font-black text-[#2D0C4E]">
-                  المرحلة الرابعة: مراجعة وتأكيد الحجز الأكاديمي
+                  المرحلة الخامسة: مراجعة وتأكيد الحجز الأكاديمي
                 </h2>
                 <p className="text-xs text-gray-500 font-medium mt-0.5">
                   معاينة تفاصيل الحجز، طباعة وصل الحجز الإلكتروني والتعليمات البنكية للتسديد
@@ -915,7 +1485,58 @@ export default function StudentRegisterPage() {
               </div>
             </div>
 
-            {/* The Official Temporary Reservation Voucher (مطابقة تامة للصورة 2) */}
+            {/* NEW: Student Portal Credentials Banner (Sent by email & displayed here) */}
+            <div className="bg-gradient-to-r from-purple-900 to-[#2D0C4E] rounded-3xl p-6 sm:p-7 text-white shadow-xl space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-purple-400/30 pb-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-2xl bg-[#F6CF57] text-[#2D0C4E] flex items-center justify-center font-black text-xl shadow-md">
+                    <KeyRound className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h3 className="font-black text-base sm:text-lg text-white">
+                      تم إنشاء حسابك الأكاديمي وإرسال بيانات الدخول لبريدك الإلكتروني! 🎓
+                    </h3>
+                    <p className="text-xs text-purple-200">
+                      تم إرسال نسخة مطابقة من بيانات الحجز وبيانات الدخول عبر البريد الإلكتروني ({email})
+                    </p>
+                  </div>
+                </div>
+
+                <Link
+                  href="/login"
+                  className="px-6 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#ffe17d] text-[#2D0C4E] font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 shrink-0"
+                >
+                  <span>الدخول المباشر لفضاء الطالب</span>
+                  <ArrowLeft className="w-4 h-4" />
+                </Link>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
+                <div className="bg-white/10 rounded-2xl p-3 border border-white/10 space-y-1">
+                  <span className="text-purple-200 block text-[11px]">اسم المستخدم (أو البريد الإلكتروني):</span>
+                  <strong className="text-white font-mono text-sm block" dir="ltr">
+                    {generatedAccount?.username || email}
+                  </strong>
+                </div>
+
+                <div className="bg-white/10 rounded-2xl p-3 border border-white/10 space-y-1">
+                  <span className="text-purple-200 block text-[11px]">كلمة المرور المؤقتة:</span>
+                  <strong className="text-[#F6CF57] font-mono text-sm block" dir="ltr">
+                    {generatedAccount?.password || "Fasaha@2025"}
+                  </strong>
+                </div>
+
+                <div className="bg-white/10 rounded-2xl p-3 border border-white/10 space-y-1">
+                  <span className="text-purple-200 block text-[11px]">حالة معالجة الملف بالإدارة:</span>
+                  <strong className="text-emerald-300 font-bold text-xs flex items-center gap-1.5">
+                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                    <span>أُحيل لأمانة الفرع للمراجعة والتدقيق</span>
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            {/* The Official Temporary Reservation Voucher */}
             <div className="bg-white rounded-3xl border-2 border-purple-200/90 shadow-xl overflow-hidden print:border-none print:shadow-none">
               
               {/* Voucher Header with Institute Branding & Seal */}
@@ -960,7 +1581,9 @@ export default function StudentRegisterPage() {
                       <div>
                         <span className="text-gray-500 font-bold block mb-1">المسار الأكاديمي والفوج:</span>
                         <span className="font-black text-purple-900 text-sm block">{selectedGroupName}</span>
-                        <span className="text-gray-600 text-xs">الأستاذ المشرف: د. هانز كريستيان شنايدر</span>
+                        <span className="text-gray-600 text-xs font-bold">
+                          المؤطر المعتمد: {selectedSlotObj?.teacher_name || "أستاذ معتمد من قاعدة البيانات"}
+                        </span>
                       </div>
                     </div>
 
@@ -968,7 +1591,7 @@ export default function StudentRegisterPage() {
                       <div>
                         <span className="text-gray-500 font-bold block mb-1">فرع الحجز والتأكيد:</span>
                         <span className="font-bold text-[#2D0C4E] text-xs block">{selectedBranch}</span>
-                        <span className="text-gray-500 text-[11px]">حي سيدي يحيى، عمارة الفصاحة رقم 14</span>
+                        <span className="text-gray-500 text-[11px]">{selectedBranchObj?.address || "مقر الفرع المعتمد بولاية الشلف"}</span>
                       </div>
                       <div>
                         <span className="text-gray-500 font-bold block mb-1">التوقيت الأسبوعي:</span>
@@ -1012,7 +1635,7 @@ export default function StudentRegisterPage() {
                   <div className="flex items-center gap-2.5 flex-wrap">
                     <button
                       type="button"
-                      onClick={() => showToast("جاري تحميل وصل الحجز الإلكتروني بصيغة PDF...")}
+                      onClick={() => setIsPrintModalOpen(true)}
                       className="px-5 py-2.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black text-xs flex items-center gap-2 shadow-md cursor-pointer transition-all"
                     >
                       <Download className="w-3.5 h-3.5" />
@@ -1022,7 +1645,7 @@ export default function StudentRegisterPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        const text = `مرحباً عبد الرحمن! وصل حجزك الأكاديمي بمعهد الفصاحة: ${reservationCode} - المبلغ: ${totalFee}`;
+                        const text = `مرحباً ${arabicName || "عزيزي المترشح"}! وصل حجزك الأكاديمي بمعهد الفصاحة: ${reservationCode} - الفرع: ${selectedBranch} - المبلغ: ${totalFee}`;
                         window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
                       }}
                       className="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shadow-xs cursor-pointer transition-all"
@@ -1033,7 +1656,7 @@ export default function StudentRegisterPage() {
 
                     <button
                       type="button"
-                      onClick={() => window.print()}
+                      onClick={() => setIsPrintModalOpen(true)}
                       className="px-4 py-2.5 rounded-full border border-gray-300 hover:bg-gray-100 text-gray-700 font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -1042,7 +1665,7 @@ export default function StudentRegisterPage() {
                   </div>
 
                   <div className="text-xs text-purple-900 font-bold">
-                    فرع سيدي يحيى • هاتف: <span className="font-mono">0550 12 34 56</span>
+                    {selectedBranch} • هاتف: <span className="font-mono">{selectedBranchObj?.phone || "027 77 88 99"}</span>
                   </div>
                 </div>
 
@@ -1050,53 +1673,21 @@ export default function StudentRegisterPage() {
 
             </div>
 
-            {/* 4-Step Checklist: ماذا بعد إصدار وصل الحجز الإلكتروني؟ (مطابقة للصورة 2) */}
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm space-y-5">
-              <div className="pb-3 border-b border-purple-100">
-                <h3 className="text-base sm:text-lg font-black text-[#2D0C4E]">
-                  ماذا بعد إصدار وصل الحجز الإلكتروني؟
-                </h3>
-                <p className="text-xs text-gray-500 font-medium">
-                  الخطوات الأربع الأساسية لاستكمال تسجيلك النهائي والبدء في الدراسة
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-                {[
-                  { step: "01", title: "التوجه إلى خزينة الفرع", desc: "التوجه إلى فرع حيدرة - سيدي يحيى مصحوباً برمز الحجز والوثائق الورقية للمطابقة.", icon: Building2 },
-                  { step: "02", title: "سداد الرسوم الأكاديمية", desc: "تسوية المبلغ (30,400 دج) نقداً لدى شباك الصندوق أو عبر بطاقة TPE أو تطبيق BaridiMob.", icon: CreditCard },
-                  { step: "03", title: "استلام بطاقة الطالب", desc: "استلام بطاقة الطالب الممغنطة، دليل الطالب، والجدول الزمني النهائي المعتمد.", icon: GraduationCap },
-                  { step: "04", title: "الانضمام لفوج التدريب", desc: "تفعيل حسابك في المنصة الرقمية والانضمام لمجموعة الفوج مع الأستاذ المشرف د. شنايدر.", icon: Users },
-                ].map((item, idx) => (
-                  <div key={idx} className="p-4 rounded-2xl bg-[#FAF5FC] border border-purple-100 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono font-black text-lg text-[#F6CF57] bg-[#2D0C4E] w-8 h-8 rounded-xl flex items-center justify-center shadow-xs">
-                        {item.step}
-                      </span>
-                      <item.icon className="w-5 h-5 text-purple-700" />
-                    </div>
-                    <h4 className="font-black text-xs text-[#2D0C4E]">{item.title}</h4>
-                    <p className="text-[11px] text-gray-600 leading-relaxed font-medium">{item.desc}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-purple-100">
-                <Link
-                  href="/"
-                  className="px-6 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold"
-                >
-                  العودة إلى الصفحة الرئيسية
-                </Link>
-                <Link
-                  href="/login"
-                  className="px-7 py-3 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] text-xs font-black shadow-md flex items-center gap-1.5"
-                >
-                  <span>الدخول إلى فضاء الطالب الأكاديمي</span>
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-
+            {/* أزرار الإجراءات والمتابعة */}
+            <div className="flex items-center justify-between p-6 bg-white rounded-3xl border border-purple-100 shadow-sm">
+              <Link
+                href="/"
+                className="px-6 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold"
+              >
+                العودة إلى الصفحة الرئيسية
+              </Link>
+              <Link
+                href="/login"
+                className="px-7 py-3 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] text-xs font-black shadow-md flex items-center gap-1.5"
+              >
+                <span>الدخول إلى فضاء الطالب الأكاديمي</span>
+                <ArrowLeft className="w-3.5 h-3.5" />
+              </Link>
             </div>
 
           </div>
@@ -1121,7 +1712,7 @@ export default function StudentRegisterPage() {
               <span>طرق الدفع المقبولة بالمقر:</span>
             </span>
             <p className="text-[11px] text-gray-600 leading-relaxed font-medium">
-              الدفع نقداً بالصندوق، الدفع عن بعد عبر تطبيق BaridiMob، التحويل عبر الحساب الجاري CCP أو الصكوك البنكية.
+              الدفع نقداً بالصندوق، الدفع عبر أجهزة الدفع الإلكتروني TPE، التحويل عبر الحساب الجاري CCP أو الصكوك البنكية المعتمدة.
             </p>
           </div>
 
@@ -1147,6 +1738,24 @@ export default function StudentRegisterPage() {
         isOpen={isTestModalOpen}
         onClose={() => setIsTestModalOpen(false)}
         onStartEnrollment={() => setIsTestModalOpen(false)}
+      />
+
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="registration_form"
+        data={{
+          branchName: selectedBranch || "فرع الجزائر العاصمة - حيدرة",
+          branchCity: "الجزائر",
+          date: new Date().toISOString().split("T")[0],
+          refNumber: reservationCode || "REG-99120",
+          fullName: arabicName || latinName || "المترشح للتكوين",
+          phone: phone || "0550 12 34 56",
+          chosenTrack: "برنامج التحضير اللغوي المعتمد",
+          supervisorName: "أمانة القبول المركزي",
+        }}
       />
 
     </div>

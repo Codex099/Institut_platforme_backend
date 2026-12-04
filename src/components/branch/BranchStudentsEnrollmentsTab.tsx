@@ -2,6 +2,8 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
+import { downloadCSV } from "@/lib/exportExcel";
 import { 
   Users, 
   Search, 
@@ -68,6 +70,15 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<EnrollmentItem | null>(null);
   const [receiptItem, setReceiptItem] = useState<EnrollmentItem | null>(null);
+  const [printModalConfig, setPrintModalConfig] = useState<{
+    isOpen: boolean;
+    templateType: PrintTemplateType;
+    data: any;
+  }>({
+    isOpen: false,
+    templateType: "group_roster",
+    data: null,
+  });
 
   // Add Form state (Image 4)
   const [matricule, setMatricule] = useState("");
@@ -384,8 +395,49 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
           {/* Excel Export */}
           <button
             type="button"
-            onClick={() => showToast("جاري تصدير جدول الاشتراكات بصيغة Excel...")}
-            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer"
+            onClick={() => {
+              const headers = [
+                "#",
+                "رقم التسجيل (Matricule)",
+                "اسم ولقب الطالب",
+                "المستوى الدراسي",
+                "الفوج الدراسي",
+                "المسار والمقرر",
+                "الأستاذ المشرف",
+                "المبلغ المستحق (دج)",
+                "المبلغ المسدد (دج)",
+                "طريقة الدفع",
+                "حالة التسديد",
+                "حالة الملف",
+                "تاريخ التسجيل",
+                "هاتف الطالب",
+                "هاتف الولي",
+                "العنوان"
+              ];
+              const rows = filtered.map((item, idx) => [
+                idx + 1,
+                item.matricule,
+                item.full_name,
+                item.school_level,
+                item.group_code,
+                item.track_name,
+                item.teacher_name,
+                item.fee_amount,
+                item.paid_amount,
+                item.payment_method === "baridimob" ? "بريدي موب" : item.payment_method === "card" ? "بطاقة بنكية" : "نقداً",
+                item.payment_status === "paid" ? "مسدد بالكامل" : "معلق / غير مسدد",
+                item.status === "active" ? "نشط" : "غير نشط",
+                item.formatted_date,
+                item.student_phone,
+                item.parent_phone,
+                item.address
+              ]);
+              const dateStr = new Date().toISOString().slice(0, 10);
+              downloadCSV(`قائمة_تسجيلات_طلبة_${branch?.name || "الفرع"}_${dateStr}.csv`, headers, rows);
+              showToast("تم تنزيل ملف Excel بنجاح! 📊");
+            }}
+            className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer active:scale-95 transition-all"
+            title="تنزيل جدول الاشتراكات مباشرة بصيغة Excel"
           >
             <FileSpreadsheet className="w-3.5 h-3.5" />
             <span>Excel</span>
@@ -394,11 +446,36 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
           {/* Print */}
           <button
             type="button"
-            onClick={() => window.print()}
+            onClick={() => {
+              setPrintModalConfig({
+                isOpen: true,
+                templateType: "group_roster",
+                data: {
+                  branchName: branch?.name || "فرع الشلف - الشطية",
+                  branchCity: branch?.city || "الشلف",
+                  date: new Date().toISOString().split("T")[0],
+                  groupCode: selectedGroup === "ALL" ? "جميع الأفواج" : selectedGroup,
+                  subjectName: selectedGroup === "ALL" ? "القائمة العامة للتسجيلات المعتمدة" : (dbSlots.find(s => s.group_code === selectedGroup)?.subject_name || "تطوير المهارات اللغوية"),
+                  teacherName: dbSlots.find(s => s.group_code === selectedGroup)?.teacher_name || "هيئة التدريس المعتمدة",
+                  roomName: "القاعات الأكاديمية",
+                  students: filtered.map((enr: EnrollmentItem, idx: number) => ({
+                    order: idx + 1,
+                    matricule: enr.matricule,
+                    name: enr.full_name,
+                    phone: enr.student_phone || enr.parent_phone || "—",
+                    schoolLevel: enr.school_level || "ثانوي",
+                    registrationDate: enr.formatted_date || new Date().toISOString().split("T")[0],
+                    paidAmount: enr.paid_amount,
+                    paymentStatus: enr.payment_status === "paid" ? "مسدد بالكامل" : enr.payment_status === "partial" ? "تسديد جزئي" : "معلق / غير مسدد",
+                  })),
+                  supervisorName: branch?.director_name || "مدير الفرع",
+                }
+              });
+            }}
             className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-black flex items-center gap-1.5 shadow-xs cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
-            <span>Imprimer</span>
+            <span>طباعة القائمة A4</span>
           </button>
         </div>
       </div>
@@ -935,16 +1012,44 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
             <div className="flex items-center justify-end gap-2.5 pt-2">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] text-[#F6CF57] font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer"
+                onClick={() => {
+                  if (!receiptItem) return;
+                  setPrintModalConfig({
+                    isOpen: true,
+                    templateType: "student_receipt",
+                    data: {
+                      branchName: branch?.name || "فرع الشلف - الشطية",
+                      branchCity: branch?.city || "الشلف",
+                      receiptNumber: `REC-${receiptItem.id.toString().padStart(5, "0")}`,
+                      date: receiptItem.formatted_date || new Date().toISOString().split("T")[0],
+                      studentName: receiptItem.full_name,
+                      studentMatricule: receiptItem.matricule,
+                      trackName: receiptItem.track_name,
+                      groupCode: receiptItem.group_code,
+                      feeAmount: receiptItem.fee_amount,
+                      paidAmount: receiptItem.paid_amount || receiptItem.fee_amount,
+                      paymentMethod: receiptItem.payment_method === "baridimob" ? "بريدي موب (BaridiMob)" : receiptItem.payment_method === "card" ? "بطاقة CIB / بنكية" : "نقداً (Espèce)",
+                      cashierName: branch?.director_name || "أمين الصندوق والتحصيل",
+                    }
+                  });
+                }}
+                className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] text-[#F6CF57] font-black text-xs flex items-center gap-1.5 shadow-md cursor-pointer hover:bg-[#431475] transition-all"
               >
                 <Printer className="w-4 h-4" />
-                <span>طباعة الوصل الحراري</span>
+                <span>طباعة الوصل الرسمي A4</span>
               </button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={printModalConfig.isOpen}
+        onClose={() => setPrintModalConfig(prev => ({ ...prev, isOpen: false }))}
+        templateType={printModalConfig.templateType}
+        data={printModalConfig.data}
+      />
 
     </div>
   );

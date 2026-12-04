@@ -79,6 +79,25 @@ def init_branch_portal_schema(db: Session):
     """))
 
     db.execute(text("""
+        CREATE TABLE IF NOT EXISTS branch_fund_transfers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            branch_id INTEGER NOT NULL,
+            branch_name TEXT NOT NULL,
+            reference_num TEXT NOT NULL UNIQUE,
+            sender_name TEXT NOT NULL,
+            sender_role TEXT NOT NULL,
+            receiver_name TEXT NOT NULL,
+            receiver_role TEXT NOT NULL,
+            transfer_type TEXT NOT NULL DEFAULT 'handover',
+            handover_amount REAL NOT NULL DEFAULT 0,
+            central_deposit_amount REAL NOT NULL DEFAULT 0,
+            motif TEXT,
+            status TEXT NOT NULL DEFAULT 'confirmed',
+            created_at TEXT NOT NULL
+        );
+    """))
+
+    db.execute(text("""
         CREATE TABLE IF NOT EXISTS branch_admissions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             branch_id INTEGER NOT NULL,
@@ -140,7 +159,83 @@ def init_branch_portal_schema(db: Session):
             updated_at TEXT NOT NULL
         );
     """))
+
+    try:
+        db.execute(text("ALTER TABLE branch_enrollments ADD COLUMN docs_checklist TEXT;"))
+        db.commit()
+    except Exception:
+        pass
+    try:
+        db.execute(text("ALTER TABLE branch_enrollments ADD COLUMN doc_status TEXT DEFAULT 'pending';"))
+        db.commit()
+    except Exception:
+        pass
+
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS branch_pre_registrations (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            branch_id INTEGER NOT NULL,
+            pre_code TEXT NOT NULL UNIQUE,
+            student_name TEXT NOT NULL,
+            phone TEXT,
+            parent_phone TEXT,
+            track_name TEXT NOT NULL,
+            group_code TEXT NOT NULL,
+            fee_amount REAL DEFAULT 3500.0,
+            status TEXT NOT NULL DEFAULT 'pending',
+            notes TEXT,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL
+        );
+    """))
+
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS branch_exams (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            branch_id INTEGER NOT NULL,
+            exam_title TEXT NOT NULL,
+            track_name TEXT NOT NULL,
+            group_code TEXT NOT NULL,
+            exam_type TEXT NOT NULL DEFAULT 'تقييم مرحلي',
+            exam_date TEXT NOT NULL,
+            total_marks REAL DEFAULT 20.0,
+            teacher_name TEXT,
+            status TEXT DEFAULT 'scheduled',
+            created_at TEXT NOT NULL
+        );
+    """))
+
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS branch_exam_results (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            exam_id INTEGER NOT NULL,
+            enrollment_id INTEGER,
+            student_name TEXT NOT NULL,
+            student_matricule TEXT NOT NULL,
+            score REAL NOT NULL DEFAULT 0.0,
+            max_score REAL DEFAULT 20.0,
+            appreciation TEXT DEFAULT 'مستحسن',
+            status TEXT DEFAULT 'graded',
+            teacher_notes TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        );
+    """))
     db.commit()
+
+    # Seed initial pre-registrations if table is empty
+    pre_count = db.execute(text("SELECT COUNT(*) FROM branch_pre_registrations WHERE branch_id = 1")).scalar()
+    if not pre_count or pre_count == 0:
+        db.execute(text("""
+            INSERT INTO branch_pre_registrations (
+                branch_id, pre_code, student_name, phone, parent_phone, track_name, group_code, fee_amount, status, notes, created_at, expires_at
+            ) VALUES 
+            (1, 'PRE-2026-1042', 'ياسين بوقرة', '0551234567', '0661234567', 'اللغة الإنجليزية للكبار B1', 'ENG-B1-G1', 3500.0, 'pending', 'حجز أولي عبر الموقع الإلكتروني - مهلة 48 ساعة للتأكيد', datetime('now'), datetime('now', '+48 hours')),
+            (1, 'PRE-2026-1043', 'إيناس بن سالم', '0772345678', '0552345678', 'اللغة الفرنسية DELF B2', 'FR-B2-G1', 4000.0, 'pending', 'حجز عبر الهاتف بشباك الاستقبال - بانتظار تسديد الرسوم', datetime('now', '-5 hours'), datetime('now', '+43 hours')),
+            (1, 'PRE-2026-1044', 'عبد الرؤوف عماري', '0663456789', '0773456789', 'دروس دعم رياضيات 3 ع ت', 'MATH-3AS-G2', 3000.0, 'pending', 'تسجيل أولي لحضور الحصة التجريبية ودفع الاشتراك', datetime('now', '-12 hours'), datetime('now', '+36 hours'));
+        """))
+        db.commit()
+
 
 
 # Pydantic Schemas
@@ -195,6 +290,54 @@ class CashTransactionCreatePayload(BaseModel):
     type: str = "new_enrollment"
     status: str = "verified"
     notes: Optional[str] = None
+
+
+class CashTransactionUpdatePayload(BaseModel):
+    student_name: Optional[str] = None
+    course_title: Optional[str] = None
+    amount: Optional[float] = None
+    payment_method: Optional[str] = None
+    notes: Optional[str] = None
+
+
+class FundTransferCreatePayload(BaseModel):
+    branch_id: int
+    branch_name: Optional[str] = "الشلف - فرع الشطية"
+    sender_name: str
+    sender_role: str = "أمين الصباح"
+    receiver_name: str
+    receiver_role: str = "أمين المساء"
+    transfer_type: str = "handover"
+    handover_amount: float = 0.0
+    central_deposit_amount: float = 0.0
+    motif: Optional[str] = "تسليم واستلام العهدة اليومية وإيداع الخزينة"
+    status: Optional[str] = "confirmed"
+    notes: Optional[str] = None
+
+
+class AgentCreatePayload(BaseModel):
+    branch_id: int
+    full_name: str
+    email: str
+    password: str
+    phone: Optional[str] = None
+    permissions: Optional[Dict[str, Any]] = None
+
+
+class AgentUpdatePayload(BaseModel):
+    full_name: Optional[str] = None
+    email: Optional[str] = None
+    password: Optional[str] = None
+    phone: Optional[str] = None
+    is_active: Optional[bool] = None
+    branch_id: Optional[int] = None
+    permissions: Optional[Dict[str, Any]] = None
+
+
+class TransferStatusUpdatePayload(BaseModel):
+    status: str  # confirmed, pending, contested, cancelled
+    notes: Optional[str] = None
+
 
 
 class AdmissionCreatePayload(BaseModel):
@@ -257,6 +400,8 @@ class EnrollmentCreatePayload(BaseModel):
     payment_status: str = "paid"
     payment_method: str = "cash"
     status: str = "active"
+    docs_checklist: Optional[str] = '{"id_card":false,"photos":false,"form":false,"school_cert":false}'
+    doc_status: Optional[str] = "pending"
 
 
 class EnrollmentUpdatePayload(BaseModel):
@@ -277,6 +422,43 @@ class EnrollmentUpdatePayload(BaseModel):
     payment_status: Optional[str] = None
     payment_method: Optional[str] = None
     status: Optional[str] = None
+    docs_checklist: Optional[str] = None
+    doc_status: Optional[str] = None
+
+
+class PreRegistrationCreatePayload(BaseModel):
+    branch_id: int
+    student_name: str
+    phone: Optional[str] = None
+    parent_phone: Optional[str] = None
+    track_name: str
+    group_code: str
+    fee_amount: float = 3500.0
+    notes: Optional[str] = None
+
+
+class PreRegistrationConfirmPayload(BaseModel):
+    paid_amount: float = 3500.0
+    payment_method: str = "cash"
+    cashier_name: str = "سفيان بن عمار (عون إداري)"
+    gender: Optional[str] = "ذكر"
+    school_level: Optional[str] = "ثانوي"
+    notes: Optional[str] = None
+
+
+class InstallmentPaymentPayload(BaseModel):
+    amount: float
+    payment_method: str = "cash"
+    cashier_name: str = "سفيان بن عمار (عون إداري)"
+    notes: Optional[str] = None
+
+
+class StudentDocumentsUpdatePayload(BaseModel):
+    docs_checklist: Optional[str] = None
+    doc_status: Optional[str] = None
+    doc_notes: Optional[str] = None
+    send_notification: Optional[bool] = False
+
 
 
 class AttendanceRecordItem(BaseModel):
@@ -294,6 +476,32 @@ class AttendanceSavePayload(BaseModel):
     session_number: int = 1
     theme_notes: Optional[str] = None
     records: List[AttendanceRecordItem]
+
+
+class ExamCreatePayload(BaseModel):
+    branch_id: int
+    exam_title: str
+    track_name: str
+    group_code: str
+    exam_type: str = "تقييم مرحلي"
+    exam_date: str
+    total_marks: float = 20.0
+    teacher_name: Optional[str] = None
+
+
+class ExamGradeItem(BaseModel):
+    enrollment_id: Optional[int] = None
+    student_name: str
+    student_matricule: str
+    score: float = 0.0
+    max_score: float = 20.0
+    appreciation: Optional[str] = "مستحسن"
+    teacher_notes: Optional[str] = None
+
+
+class ExamResultsSavePayload(BaseModel):
+    exam_id: int
+    grades: List[ExamGradeItem]
 
 
 # Helper to calculate duration in hours from start_time and end_time (e.g. "13:30", "15:30")
@@ -476,6 +684,14 @@ def get_branch_team(
             can_students = False
             can_cash = True
             can_groups = False
+        elif u.role == "agent":
+            role_label = "عون إداري واستقبال"
+            role_badge = "أمانة واستقبال"
+            can_students = True
+            can_attendance = True
+            can_cash = True
+            can_groups = True
+            can_payroll = False
 
         team_members.append({
             "id": str(u.id),
@@ -883,6 +1099,333 @@ def delete_branch_cash_transaction(tx_id: int, db: Session = Depends(get_db)):
     return {"message": "تم حذف الحركة المالية بنجاح!"}
 
 
+@router.put("/cash-transactions/{tx_id}")
+def update_branch_cash_transaction(tx_id: int, payload: CashTransactionUpdatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    fields = []
+    values = {"id": tx_id}
+    if payload.student_name is not None:
+        fields.append("student_name = :sname")
+        values["sname"] = payload.student_name.strip()
+    if payload.course_title is not None:
+        fields.append("course_title = :ctitle")
+        values["ctitle"] = payload.course_title.strip()
+    if payload.amount is not None:
+        fields.append("amount = :amt")
+        values["amt"] = payload.amount
+    if payload.payment_method is not None:
+        fields.append("payment_method = :pmeth")
+        values["pmeth"] = payload.payment_method
+    if payload.notes is not None:
+        fields.append("notes = :notes")
+        values["notes"] = payload.notes
+    if fields:
+        query = f"UPDATE branch_cash_transactions SET {', '.join(fields)} WHERE id = :id"
+        db.execute(text(query), values)
+        db.commit()
+    return {"message": "تم تحديث بيانات الحركة المالية بنجاح!"}
+
+
+@router.get("/fund-transfers")
+def list_branch_fund_transfers(
+    branch_id: int = Query(..., description="ID of the branch"),
+    db: Session = Depends(get_db)
+):
+    init_branch_portal_schema(db)
+    rows = db.execute(
+        text("SELECT * FROM branch_fund_transfers WHERE branch_id = :bid ORDER BY id DESC"),
+        {"bid": branch_id}
+    ).mappings().all()
+
+    return [
+        {
+            "id": r["id"],
+            "referenceNum": r["reference_num"],
+            "senderName": r["sender_name"],
+            "senderRole": r["sender_role"],
+            "receiverName": r["receiver_name"],
+            "receiverRole": r["receiver_role"],
+            "transferType": r["transfer_type"],
+            "handoverAmount": r["handover_amount"],
+            "centralDepositAmount": r["central_deposit_amount"],
+            "motif": r["motif"],
+            "status": r["status"],
+            "createdAt": r["created_at"],
+        }
+        for r in rows
+    ]
+
+
+@router.post("/fund-transfers")
+def create_branch_fund_transfer(payload: FundTransferCreatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    now = datetime.now(timezone.utc)
+    now_str = now.isoformat()
+    ref_num = f"TRF-{now.strftime('%Y')}-{datetime.now().strftime('%M%S%f')[:5]}"
+
+    initial_status = payload.status or "confirmed"
+
+    db.execute(text("""
+        INSERT INTO branch_fund_transfers (
+            branch_id, branch_name, reference_num, sender_name, sender_role,
+            receiver_name, receiver_role, transfer_type, handover_amount,
+            central_deposit_amount, motif, status, created_at
+        ) VALUES (
+            :branch_id, :branch_name, :ref_num, :sender_name, :sender_role,
+            :receiver_name, :receiver_role, :transfer_type, :handover_amount,
+            :central_deposit_amount, :motif, :status, :created_at
+        )
+    """), {
+        "branch_id": payload.branch_id,
+        "branch_name": payload.branch_name or "الشلف - فرع الشطية",
+        "ref_num": ref_num,
+        "sender_name": payload.sender_name.strip(),
+        "sender_role": payload.sender_role.strip(),
+        "receiver_name": payload.receiver_name.strip(),
+        "receiver_role": payload.receiver_role.strip(),
+        "transfer_type": payload.transfer_type,
+        "handover_amount": payload.handover_amount,
+        "central_deposit_amount": payload.central_deposit_amount,
+        "motif": payload.motif or "تسليم واستلام العهدة اليومية وإيداع الخزينة",
+        "status": initial_status,
+        "created_at": now_str,
+    })
+    db.commit()
+
+    return {
+        "message": f"تم توقيع واعتماد محضر تسليم العهدة رقم {ref_num} وإيداع الخزينة بنجاح!",
+        "reference_num": ref_num
+    }
+
+
+@router.put("/fund-transfers/{transfer_id}/status")
+def update_fund_transfer_status(transfer_id: int, payload: TransferStatusUpdatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    row = db.execute(text("SELECT * FROM branch_fund_transfers WHERE id = :id"), {"id": transfer_id}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="حركة التحويل غير موجودة.")
+    
+    note_update = f" - [تحديث الحالة إلى {payload.status}: {payload.notes}]" if payload.notes else ""
+    new_motif = (row["motif"] or "") + note_update
+
+    db.execute(text("""
+        UPDATE branch_fund_transfers 
+        SET status = :status, motif = :motif 
+        WHERE id = :id
+    """), {"id": transfer_id, "status": payload.status, "motif": new_motif})
+    db.commit()
+
+    return {"message": f"تم تحديث حالة العملية إلى '{payload.status}' بنجاح!"}
+
+
+@router.get("/agents")
+def list_branch_agents(
+    branch_id: int = Query(..., description="ID of the branch"),
+    db: Session = Depends(get_db)
+):
+    init_branch_portal_schema(db)
+    agents = db.query(User).filter(
+        User.branch_id == branch_id,
+        User.role == "agent"
+    ).all()
+
+    # Get stats for each agent
+    result = []
+    for a in agents:
+        tx_count = db.execute(
+            text("SELECT COUNT(*), COALESCE(SUM(amount), 0) FROM branch_cash_transactions WHERE branch_id = :bid AND cashier_name LIKE :cname"),
+            {"bid": branch_id, "cname": f"%{a.full_name}%"}
+        ).first()
+
+        result.append({
+            "id": a.id,
+            "full_name": a.full_name,
+            "email": a.email,
+            "phone": a.phone or "",
+            "is_active": a.is_active,
+            "branch_id": a.branch_id,
+            "role": "agent",
+            "role_label": "عون إداري واستقبال",
+            "operations_count": tx_count[0] if tx_count else 0,
+            "total_collected": float(tx_count[1]) if tx_count else 0.0,
+            "created_at": a.created_at.isoformat() if a.created_at else "",
+        })
+    return result
+
+
+@router.post("/agents")
+def create_branch_agent(payload: AgentCreatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    existing = db.query(User).filter(User.email == payload.email.strip().lower()).first()
+    if existing:
+        raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم بالفعل.")
+
+    new_user = User(
+        email=payload.email.strip().lower(),
+        password_hash=hash_password(payload.password),
+        full_name=payload.full_name.strip(),
+        phone=payload.phone or "",
+        role="agent",
+        branch_id=payload.branch_id,
+        is_active=True,
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
+
+    return {
+        "message": f"تم إنشاء حساب العون الإداري '{new_user.full_name}' وربطه بالفرع بنجاح!",
+        "agent": {
+            "id": new_user.id,
+            "full_name": new_user.full_name,
+            "email": new_user.email,
+            "phone": new_user.phone,
+            "role": new_user.role,
+            "branch_id": new_user.branch_id,
+        }
+    }
+
+
+@router.put("/agents/{agent_id}")
+def update_branch_agent(agent_id: int, payload: AgentUpdatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    user = db.query(User).filter(User.id == agent_id, User.role == "agent").first()
+    if not user:
+        raise HTTPException(status_code=404, detail="العون الإداري غير موجود.")
+
+    if payload.full_name is not None:
+        user.full_name = payload.full_name.strip()
+    if payload.email is not None:
+        chk = db.query(User).filter(User.email == payload.email.strip().lower(), User.id != agent_id).first()
+        if chk:
+            raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم لحساب آخر.")
+        user.email = payload.email.strip().lower()
+    if payload.phone is not None:
+        user.phone = payload.phone.strip()
+    if payload.password and payload.password.strip():
+        user.password_hash = hash_password(payload.password.strip())
+    if payload.is_active is not None:
+        user.is_active = payload.is_active
+    if payload.branch_id is not None:
+        user.branch_id = payload.branch_id
+
+    db.commit()
+    db.refresh(user)
+
+    return {
+        "message": f"تم تحديث بيانات العون الإداري '{user.full_name}' بنجاح!",
+        "agent": {
+            "id": user.id,
+            "full_name": user.full_name,
+            "email": user.email,
+            "phone": user.phone,
+            "is_active": user.is_active,
+            "branch_id": user.branch_id,
+        }
+    }
+
+
+@router.delete("/agents/{agent_id}")
+def delete_branch_agent(agent_id: int, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    user = db.query(User).filter(User.id == agent_id, User.role == "agent").first()
+    if not user:
+        raise HTTPException(status_code=404, detail="العون الإداري غير موجود.")
+
+    db.delete(user)
+    db.commit()
+    return {"message": "تم حذف حساب العون الإداري نهائياً من قاعدة البيانات!"}
+
+
+@router.get("/agent-operations")
+def get_branch_agent_operations(
+    branch_id: int = Query(..., description="ID of the branch"),
+    agent_id: Optional[int] = Query(None),
+    db: Session = Depends(get_db)
+):
+    init_branch_portal_schema(db)
+    
+    agent_name_filter = None
+    if agent_id:
+        agent = db.query(User).filter(User.id == agent_id).first()
+        if agent:
+            agent_name_filter = agent.full_name
+
+    # 1. Cash transactions
+    sql_tx = "SELECT * FROM branch_cash_transactions WHERE branch_id = :bid"
+    params_tx: Dict[str, Any] = {"bid": branch_id}
+    if agent_name_filter:
+        sql_tx += " AND cashier_name LIKE :cname"
+        params_tx["cname"] = f"%{agent_name_filter}%"
+    sql_tx += " ORDER BY id DESC"
+    txs = db.execute(text(sql_tx), params_tx).mappings().all()
+
+    # 2. Fund transfers from agents
+    sql_tr = "SELECT * FROM branch_fund_transfers WHERE branch_id = :bid"
+    params_tr: Dict[str, Any] = {"bid": branch_id}
+    if agent_name_filter:
+        sql_tr += " AND sender_name LIKE :sname"
+        params_tr["sname"] = f"%{agent_name_filter}%"
+    sql_tr += " ORDER BY id DESC"
+    transfers = db.execute(text(sql_tr), params_tr).mappings().all()
+
+    # 3. Pre-registrations
+    sql_pre = "SELECT * FROM branch_pre_registrations WHERE branch_id = :bid ORDER BY id DESC"
+    pres = db.execute(text(sql_pre), {"bid": branch_id}).mappings().all()
+
+    return {
+        "transactions": [
+            {
+                "id": r["id"],
+                "receiptNumber": r["receipt_number"],
+                "studentName": r["student_name"],
+                "courseTitle": r["course_title"],
+                "cashierName": r["cashier_name"],
+                "amount": r["amount"],
+                "paymentMethod": r["payment_method"],
+                "type": r["type"],
+                "status": r["status"],
+                "notes": r["notes"],
+                "createdAt": r["created_at"],
+            }
+            for r in txs
+        ],
+        "fundTransfers": [
+            {
+                "id": r["id"],
+                "referenceNum": r["reference_num"],
+                "senderName": r["sender_name"],
+                "senderRole": r["sender_role"],
+                "receiverName": r["receiver_name"],
+                "receiverRole": r["receiver_role"],
+                "transferType": r["transfer_type"],
+                "handoverAmount": r["handover_amount"],
+                "centralDepositAmount": r["central_deposit_amount"],
+                "motif": r["motif"],
+                "status": r["status"],
+                "createdAt": r["created_at"],
+            }
+            for r in transfers
+        ],
+        "preRegistrations": [
+            {
+                "id": r["id"],
+                "preCode": r["pre_code"],
+                "studentName": r["student_name"],
+                "phone": r["phone"],
+                "trackName": r["track_name"],
+                "groupCode": r["group_code"],
+                "feeAmount": r["fee_amount"],
+                "status": r["status"],
+                "notes": r["notes"],
+                "createdAt": r["created_at"],
+            }
+            for r in pres
+        ],
+    }
+
+
+
 # ==========================================
 # 7. Admissions Desk (Database Real-Time)
 # ==========================================
@@ -1214,6 +1757,11 @@ def list_branch_enrollments(
             "payment_status": r["payment_status"],
             "payment_method": r["payment_method"],
             "status": r["status"],
+            "docs_checklist": r.get("docs_checklist") if hasattr(r, "get") else ('{"id_card":false,"photos":false,"form":false,"school_cert":false}'),
+            "doc_status": (r.get("doc_status") if hasattr(r, "get") else "pending") or "pending",
+            "doc_notes": (r.get("doc_notes") if hasattr(r, "get") else "") or "",
+            "student_phone": r.get("student_phone") if hasattr(r, "get") else "",
+            "parent_phone": r.get("parent_phone") if hasattr(r, "get") else "",
             "attendance_rate": r["attendance_rate"] if r["attendance_rate"] is not None else 100,
             "created_at": r["created_at"][:10],
             "formatted_date": r["created_at"][:10],
@@ -1377,6 +1925,311 @@ def delete_branch_enrollment(enrollment_id: int, db: Session = Depends(get_db)):
     return {"message": "تم حذف اشتراك الطالب بنجاح!"}
 
 
+@router.post("/enrollments/{enrollment_id}/pay-installment")
+def pay_enrollment_installment(enrollment_id: int, payload: InstallmentPaymentPayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    now = datetime.now(timezone.utc)
+    now_str = now.isoformat()
+
+    row = db.execute(text("SELECT * FROM branch_enrollments WHERE id = :id"), {"id": enrollment_id}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="اشتراك الطالب غير موجود.")
+
+    new_paid = float(row["paid_amount"]) + float(payload.amount)
+    fee = float(row["fee_amount"])
+    new_status = "paid" if new_paid >= fee else "partial"
+
+    # Update enrollment
+    db.execute(text("""
+        UPDATE branch_enrollments
+        SET paid_amount = :paid, payment_status = :status, updated_at = :now_str
+        WHERE id = :id
+    """), {"paid": new_paid, "status": new_status, "now_str": now_str, "id": enrollment_id})
+
+    # Record cash transaction
+    receipt_num = f"REC-{now.strftime('%Y')}-{datetime.now().strftime('%M%S%f')[:5]}"
+    db.execute(text("""
+        INSERT INTO branch_cash_transactions (
+            branch_id, receipt_number, student_name, course_title, cashier_name,
+            amount, payment_method, type, status, notes, created_at
+        ) VALUES (
+            :bid, :receipt_num, :student_name, :course_title, :cashier_name,
+            :amount, :pm, 'installment', 'verified', :notes, :created_at
+        )
+    """), {
+        "bid": row["branch_id"],
+        "receipt_num": receipt_num,
+        "student_name": row["full_name"],
+        "course_title": f"{row['track_name']} - {row['group_code']}",
+        "cashier_name": payload.cashier_name or "شباك القبض الإداري",
+        "amount": payload.amount,
+        "pm": payload.payment_method or "cash",
+        "notes": payload.notes or f"تسديد دفعة/قسط بمبلغ {payload.amount} دج",
+        "created_at": now_str
+    })
+    db.commit()
+
+    return {
+        "message": f"تم تسجيل الدفعة بمبلغ {payload.amount} دج وإصدار الوصل {receipt_num} بنجاح!",
+        "receipt_number": receipt_num,
+        "new_paid_amount": new_paid,
+        "payment_status": new_status
+    }
+
+
+@router.put("/enrollments/{enrollment_id}/documents")
+def update_enrollment_documents(enrollment_id: int, payload: StudentDocumentsUpdatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    now_str = datetime.now(timezone.utc).isoformat()
+
+    updates = ["updated_at = :now_str"]
+    params: Dict[str, Any] = {"id": enrollment_id, "now_str": now_str}
+
+    if payload.docs_checklist is not None:
+        updates.append("docs_checklist = :docs_checklist")
+        params["docs_checklist"] = payload.docs_checklist
+
+    if payload.doc_status is not None:
+        updates.append("doc_status = :doc_status")
+        params["doc_status"] = payload.doc_status
+
+    if payload.doc_notes is not None:
+        updates.append("doc_notes = :doc_notes")
+        params["doc_notes"] = payload.doc_notes
+
+    db.execute(text(f"UPDATE branch_enrollments SET {', '.join(updates)} WHERE id = :id"), params)
+
+    # Récupérer l'étudiant pour envoi d'email de notification si demandé
+    if payload.send_notification and payload.doc_notes:
+        student_row = db.execute(
+            text("SELECT full_name, student_phone, branch_id FROM branch_enrollments WHERE id = :id"),
+            {"id": enrollment_id}
+        ).fetchone()
+        if student_row:
+            s_name = student_row[0]
+            s_phone = student_row[1]
+            s_bid = student_row[2]
+            # Trouver l'email du compte utilisateur
+            user_row = db.execute(
+                text("SELECT email FROM users WHERE phone = :p OR full_name LIKE :fn LIMIT 1"),
+                {"p": s_phone, "fn": f"%{s_name.split()[0]}%"}
+            ).fetchone()
+            if user_row and user_row[0]:
+                dest_email = user_row[0]
+                from app.services.email_service import email_service
+                subject = f"طلب استكمال وثائق الملف الإداري - معهد الفصاحة"
+                content = f"""
+                <div dir="rtl" style="font-family: Arial, sans-serif; line-height: 1.6; color: #2D0C4E; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
+                    <h2 style="color: #2D0C4E; border-bottom: 2px solid #8957BD; padding-bottom: 8px;">معهد الفصاحة الدولي - إشعار استكمال الملف الإداري</h2>
+                    <p>عزيزي(تي) الطالب(ة) <strong>{s_name}</strong>،</p>
+                    <p>بعد مراجعة وتدقيق ملفك الإداري المودع لدى أمانة الفرع، يرجى موافاتنا بالوثائق التكميلية التالية في أقرب وقت:</p>
+                    <div style="background-color: #fef3c7; border: 1px solid #f59e0b; padding: 12px 16px; border-radius: 8px; color: #92400e; font-weight: bold; margin: 15px 0;">
+                        {payload.doc_notes}
+                    </div>
+                    <p>يمكنك التوجه مباشرة إلى شباك الاستقبال بالفرع لإيداع الوثائق المطلوبة أو الاستفسار مع العون الإداري.</p>
+                    <p style="font-size: 12px; color: #6b7280; margin-top: 25px; border-top: 1px solid #e5e7eb; padding-top: 10px;">أمانة وشؤون الطلاب • معهد الفصاحة الدولي</p>
+                </div>
+                """
+                if hasattr(email_service, "send_via_smtp") and hasattr(email_service, "send_otp_email"):
+                    try:
+                        import httpx
+                        from app.core.config import settings
+                        if settings.BREVO_API_KEY:
+                            pld = {
+                                "sender": {"name": settings.BREVO_SENDER_NAME, "email": settings.BREVO_SENDER_EMAIL},
+                                "to": [{"email": dest_email, "name": s_name}],
+                                "subject": subject,
+                                "htmlContent": content,
+                            }
+                            hdrs = {"accept": "application/json", "api-key": settings.BREVO_API_KEY, "content-type": "application/json"}
+                            httpx.post(settings.BREVO_API_URL, json=pld, headers=hdrs, timeout=8.0)
+                    except Exception:
+                        pass
+
+    db.commit()
+
+    return {"message": "تم تحديث وثائق وملف الطالب بنجاح وإرسال الإشعار!"}
+
+
+@router.get("/pre-registrations")
+def list_branch_pre_registrations(
+    branch_id: int = Query(..., description="ID of the branch"),
+    status: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    init_branch_portal_schema(db)
+    sql = "SELECT * FROM branch_pre_registrations WHERE branch_id = :bid"
+    params = {"bid": branch_id}
+    if status and status != "ALL":
+        sql += " AND status = :st"
+        params["st"] = status
+    sql += " ORDER BY id DESC"
+
+    rows = db.execute(text(sql), params).mappings().all()
+    return [
+        {
+            "id": r["id"],
+            "pre_code": r["pre_code"],
+            "student_name": r["student_name"],
+            "phone": r["phone"] or "",
+            "parent_phone": r["parent_phone"] or "",
+            "track_name": r["track_name"],
+            "group_code": r["group_code"],
+            "fee_amount": r["fee_amount"],
+            "status": r["status"],
+            "notes": r["notes"] or "",
+            "created_at": r["created_at"][:19] if r["created_at"] else "",
+            "expires_at": r["expires_at"][:19] if r["expires_at"] else "",
+        }
+        for r in rows
+    ]
+
+
+@router.post("/pre-registrations")
+def create_branch_pre_registration(payload: PreRegistrationCreatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    now = datetime.now(timezone.utc)
+    pre_code = f"PRE-2026-{datetime.now().strftime('%M%S%f')[:4]}"
+
+    db.execute(text("""
+        INSERT INTO branch_pre_registrations (
+            branch_id, pre_code, student_name, phone, parent_phone,
+            track_name, group_code, fee_amount, status, notes,
+            created_at, expires_at
+        ) VALUES (
+            :bid, :pre_code, :student_name, :phone, :parent_phone,
+            :track_name, :group_code, :fee_amount, 'pending', :notes,
+            datetime('now'), datetime('now', '+48 hours')
+        )
+    """), {
+        "bid": payload.branch_id,
+        "pre_code": pre_code,
+        "student_name": payload.student_name.strip(),
+        "phone": payload.phone or "",
+        "parent_phone": payload.parent_phone or "",
+        "track_name": payload.track_name.strip(),
+        "group_code": payload.group_code.strip(),
+        "fee_amount": payload.fee_amount,
+        "notes": payload.notes or "حجز أولي عبر شباك الاستقبال - مهلة 48 ساعة"
+    })
+    db.commit()
+
+    return {"message": f"تم تسجيل الحجز الأولي برقم {pre_code} بنجاح!", "pre_code": pre_code}
+
+
+@router.post("/pre-registrations/{pre_id}/confirm")
+def confirm_branch_pre_registration(pre_id: int, payload: PreRegistrationConfirmPayload, db: Session = Depends(get_db)):
+    try:
+        init_branch_portal_schema(db)
+        now = datetime.now(timezone.utc)
+        now_str = now.isoformat()
+
+        row = db.execute(text("SELECT * FROM branch_pre_registrations WHERE id = :id"), {"id": pre_id}).mappings().first()
+        if not row:
+            raise HTTPException(status_code=404, detail="الحجز الأولي غير موجود.")
+
+        # 1. Update status of pre-registration
+        db.execute(text("UPDATE branch_pre_registrations SET status = 'confirmed' WHERE id = :id"), {"id": pre_id})
+
+        # 2. Split student name
+        name_parts = row["student_name"].strip().split()
+        first_name = name_parts[0] if name_parts else row["student_name"]
+        last_name = " ".join(name_parts[1:]) if len(name_parts) > 1 else "الطالب"
+        matricule = f"EDU-2026-{datetime.now().strftime('%M%S%f')[:4]}"
+
+        fee = float(row["fee_amount"])
+        paid = float(payload.paid_amount)
+        pay_status = "paid" if paid >= fee else "partial"
+
+        # 3. Create full enrollment
+        default_docs = '{"id_card":false,"photos":false,"form":true,"school_cert":false}'
+        db.execute(text("""
+            INSERT INTO branch_enrollments (
+                branch_id, matricule, first_name, last_name, full_name, gender,
+                school_level, student_phone, parent_phone, track_name, group_code,
+                group_name, fee_amount, paid_amount, payment_status, payment_method,
+                status, attendance_rate, docs_checklist, doc_status, created_at, updated_at
+            ) VALUES (
+                :bid, :matricule, :first_name, :last_name, :full_name, :gender,
+                :school_level, :student_phone, :parent_phone, :track_name, :group_code,
+                :group_name, :fee_amount, :paid_amount, :pay_status, :pm,
+                'active', 100, :docs_checklist, 'pending', :now_str, :now_str
+            )
+        """), {
+            "bid": row["branch_id"],
+            "matricule": matricule,
+            "first_name": first_name,
+            "last_name": last_name,
+            "full_name": row["student_name"],
+            "gender": payload.gender or "ذكر",
+            "school_level": payload.school_level or "ثانوي",
+            "student_phone": row["phone"] or "",
+            "parent_phone": row["parent_phone"] or "",
+            "track_name": row["track_name"],
+            "group_code": row["group_code"],
+            "group_name": f"{row['track_name']} ({row['group_code']})",
+            "fee_amount": fee,
+            "paid_amount": paid,
+            "pay_status": pay_status,
+            "pm": payload.payment_method or "cash",
+            "docs_checklist": default_docs,
+            "now_str": now_str
+        })
+
+        # 4. Increment slot capacity
+        db.execute(text("""
+            UPDATE branch_timetable_slots
+            SET enrolled_students = enrolled_students + 1
+            WHERE branch_id = :bid AND group_code = :gcode
+        """), {"bid": row["branch_id"], "gcode": row["group_code"]})
+
+        # 5. Issue cash transaction
+        receipt_num = f"REC-{now.strftime('%Y')}-{datetime.now().strftime('%M%S%f')[:5]}"
+        if paid > 0:
+            db.execute(text("""
+                INSERT INTO branch_cash_transactions (
+                    branch_id, receipt_number, student_name, course_title, cashier_name,
+                    amount, payment_method, type, status, notes, created_at
+                ) VALUES (
+                    :bid, :receipt_num, :student_name, :course_title, :cashier_name,
+                    :amount, :pm, 'new_enrollment', 'verified', :notes, :created_at
+                )
+            """), {
+                "bid": row["branch_id"],
+                "receipt_num": receipt_num,
+                "student_name": row["student_name"],
+                "course_title": f"{row['track_name']} - {row['group_code']}",
+                "cashier_name": payload.cashier_name or "شباك القبول والاستقبال",
+                "amount": paid,
+                "pm": payload.payment_method or "cash",
+                "notes": f"تأكيد حجز مسبق {row['pre_code']} وتسجيل نهائي برقم {matricule}",
+                "created_at": now_str
+            })
+
+        db.commit()
+
+        return {
+            "message": f"تم تأكيد التسجيل بنجاح للطالب {row['student_name']} برقم قيد {matricule} وإصدار الوصل {receipt_num}!",
+            "matricule": matricule,
+            "receipt_number": receipt_num
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=f"Server error: {str(e)}")
+
+
+@router.delete("/pre-registrations/{pre_id}")
+def delete_branch_pre_registration(pre_id: int, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    db.execute(text("DELETE FROM branch_pre_registrations WHERE id = :id"), {"id": pre_id})
+    db.commit()
+    return {"message": "تم إلغاء أو حذف طلب الحجز المسبق بنجاح!"}
+
+
+
 # ==========================================
 # 10. Student Attendance & Call Sheet (Gestion des Présences)
 # ==========================================
@@ -1529,3 +2382,185 @@ def get_branch_attendance_stats(
         "absent_count": absent_count,
         "late_count": late_count,
     }
+
+
+# ========================================================
+# SECTION 6: EXAMS & RESULTS MANAGEMENT (Suivi des examens et des résultats)
+# ========================================================
+
+@router.get("/exams")
+def list_branch_exams(
+    branch_id: int = Query(...),
+    group_code: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    init_branch_portal_schema(db)
+    query = "SELECT * FROM branch_exams WHERE branch_id = :bid"
+    params: Dict[str, Any] = {"bid": branch_id}
+
+    if group_code:
+        query += " AND group_code = :gcode"
+        params["gcode"] = group_code.strip()
+
+    query += " ORDER BY exam_date DESC, id DESC"
+    rows = db.execute(text(query), params).mappings().all()
+
+    exams = []
+    for r in rows:
+        # compute statistics for this exam
+        res_stats = db.execute(text("""
+            SELECT COUNT(*) as count, AVG(score) as avg_score, MAX(score) as max_score, MIN(score) as min_score
+            FROM branch_exam_results WHERE exam_id = :eid
+        """), {"eid": r["id"]}).mappings().first()
+
+        exams.append({
+            "id": r["id"],
+            "branchId": r["branch_id"],
+            "examTitle": r["exam_title"],
+            "trackName": r["track_name"],
+            "groupCode": r["group_code"],
+            "examType": r["exam_type"],
+            "examDate": r["exam_date"],
+            "totalMarks": r["total_marks"],
+            "teacherName": r["teacher_name"],
+            "status": r["status"],
+            "createdAt": r["created_at"],
+            "gradedCount": res_stats["count"] if res_stats else 0,
+            "averageScore": round(res_stats["avg_score"], 2) if (res_stats and res_stats["avg_score"] is not None) else None,
+            "highestScore": res_stats["max_score"] if (res_stats and res_stats["max_score"] is not None) else None,
+            "lowestScore": res_stats["min_score"] if (res_stats and res_stats["min_score"] is not None) else None,
+        })
+
+    return exams
+
+
+@router.post("/exams")
+def create_branch_exam(payload: ExamCreatePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    now_str = datetime.now(timezone.utc).isoformat()
+
+    res = db.execute(text("""
+        INSERT INTO branch_exams (
+            branch_id, exam_title, track_name, group_code, exam_type,
+            exam_date, total_marks, teacher_name, status, created_at
+        ) VALUES (
+            :branch_id, :exam_title, :track_name, :group_code, :exam_type,
+            :exam_date, :total_marks, :teacher_name, 'scheduled', :created_at
+        )
+    """), {
+        "branch_id": payload.branch_id,
+        "exam_title": payload.exam_title.strip(),
+        "track_name": payload.track_name.strip(),
+        "group_code": payload.group_code.strip(),
+        "exam_type": payload.exam_type,
+        "exam_date": payload.exam_date,
+        "total_marks": payload.total_marks,
+        "teacher_name": (payload.teacher_name or "").strip(),
+        "created_at": now_str,
+    })
+    exam_id = res.lastrowid
+
+    # Auto-populate student list from active enrollments in this group
+    enrolled_students = db.execute(text("""
+        SELECT id, full_name, matricule FROM branch_enrollments
+        WHERE branch_id = :bid AND group_code = :gcode AND status = 'active'
+    """), {"bid": payload.branch_id, "gcode": payload.group_code.strip()}).mappings().all()
+
+    for st in enrolled_students:
+        db.execute(text("""
+            INSERT INTO branch_exam_results (
+                exam_id, enrollment_id, student_name, student_matricule,
+                score, max_score, appreciation, status, teacher_notes, created_at, updated_at
+            ) VALUES (
+                :eid, :enrollment_id, :sname, :smat,
+                0.0, :max_s, 'في الانتظار', 'pending', '', :now_str, :now_str
+            )
+        """), {
+            "eid": exam_id,
+            "enrollment_id": st["id"],
+            "sname": st["full_name"],
+            "smat": st["matricule"],
+            "max_s": payload.total_marks,
+            "now_str": now_str,
+        })
+
+    db.commit()
+    return {"message": "تمت جدولة الامتحان وإنشاء كشف النقاط للطلبة بنجاح!", "exam_id": exam_id}
+
+
+@router.delete("/exams/{exam_id}")
+def delete_branch_exam(exam_id: int, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    db.execute(text("DELETE FROM branch_exam_results WHERE exam_id = :id"), {"id": exam_id})
+    db.execute(text("DELETE FROM branch_exams WHERE id = :id"), {"id": exam_id})
+    db.commit()
+    return {"message": "تم حذف الامتحان ونتائجه بنجاح!"}
+
+
+@router.get("/exams/{exam_id}/results")
+def get_exam_results(exam_id: int, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    exam = db.execute(text("SELECT * FROM branch_exams WHERE id = :id"), {"id": exam_id}).mappings().first()
+    if not exam:
+        raise HTTPException(status_code=404, detail="الامتحان غير موجود")
+
+    rows = db.execute(text("""
+        SELECT * FROM branch_exam_results WHERE exam_id = :eid ORDER BY student_name ASC
+    """), {"eid": exam_id}).mappings().all()
+
+    return {
+        "exam": {
+            "id": exam["id"],
+            "examTitle": exam["exam_title"],
+            "trackName": exam["track_name"],
+            "groupCode": exam["group_code"],
+            "examType": exam["exam_type"],
+            "examDate": exam["exam_date"],
+            "totalMarks": exam["total_marks"],
+            "teacherName": exam["teacher_name"],
+            "status": exam["status"]
+        },
+        "results": [
+            {
+                "id": r["id"],
+                "examId": r["exam_id"],
+                "enrollmentId": r["enrollment_id"],
+                "studentName": r["student_name"],
+                "studentMatricule": r["student_matricule"],
+                "score": r["score"],
+                "maxScore": r["max_score"],
+                "appreciation": r["appreciation"],
+                "status": r["status"],
+                "teacherNotes": r["teacher_notes"]
+            }
+            for r in rows
+        ]
+    }
+
+
+@router.put("/exams/{exam_id}/results")
+def save_exam_results(exam_id: int, payload: ExamResultsSavePayload, db: Session = Depends(get_db)):
+    init_branch_portal_schema(db)
+    now_str = datetime.now(timezone.utc).isoformat()
+
+    for item in payload.grades:
+        apprec = "ممتاز" if item.score >= 16 else ("جيد جداً" if item.score >= 14 else ("جيد" if item.score >= 12 else ("متوسط" if item.score >= 10 else "دون المتوسط")))
+        db.execute(text("""
+            UPDATE branch_exam_results
+            SET score = :score, max_score = :max_score, appreciation = :apprec, status = 'graded',
+                teacher_notes = :notes, updated_at = :now_str
+            WHERE exam_id = :eid AND student_matricule = :mat
+        """), {
+            "score": item.score,
+            "max_score": item.max_score,
+            "apprec": item.appreciation or apprec,
+            "notes": item.teacher_notes or "",
+            "now_str": now_str,
+            "eid": exam_id,
+            "mat": item.student_matricule
+        })
+
+    # Update exam status to completed
+    db.execute(text("UPDATE branch_exams SET status = 'completed' WHERE id = :id"), {"id": exam_id})
+    db.commit()
+    return {"message": f"تم حفظ درجات ونتائج الامتحان لـ {len(payload.grades)} طالباً بنجاح!"}

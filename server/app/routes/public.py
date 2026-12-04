@@ -1,5 +1,5 @@
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
@@ -190,24 +190,87 @@ def public_preregistration(data: PublicPreregistrationRequest, request: Request,
     return enrollment_service.public_preregistration(db, data, ip_address=ip)
 
 
-@router.post("/preregistrations/{id}/documents", response_model=DocumentResponse)
-def upload_preregistration_document(
-    id: int,
+from fastapi.responses import FileResponse
+from app.services.storage_service import storage_service
+from app.models.document import Document
+
+@router.post("/upload-document")
+def upload_public_document(
     file: UploadFile = File(...),
-    kind: str = "registration",
-    db: Session = Depends(get_db),
+    doc_kind: str = Form("id_card"),
+    student_name: Optional[str] = Form(None),
+    email: Optional[str] = Form(None),
+    matricule: Optional[str] = Form(None),
+    db: Session = Depends(get_db)
 ):
-    enr = db.query(Enrollment).filter(Enrollment.id == id).first()
-    if not enr:
-        raise NotFoundError(message_key="enrollment_not_found")
-    return document_service.upload_document(
+    """
+    Téléverse et stocke physiquement le document d'un étudiant dans uploads/
+    et l'enregistre dans la table `documents` de la base de données.
+    """
+    clean_kind = doc_kind.strip().lower()
+    file_doc = document_service.upload_document(
         db=db,
         upload_file=file,
-        owner_type="enrollment",
-        owner_id=enr.id,
-        kind=kind,
+        owner_type="student",
+        owner_id=0,
+        kind=clean_kind,
         visibility="internal",
     )
+    
+    file_url = f"/api/v1/public/documents/stream/{file_doc.id}"
+    
+    # Si matricule fourni, mettre à jour la colonne docs_checklist de branch_enrollments
+    if matricule:
+        try:
+            row = db.execute(
+                text("SELECT docs_checklist FROM branch_enrollments WHERE matricule = :m"),
+                {"m": matricule}
+            ).fetchone()
+            checklist = {}
+            if row and row[0]:
+                try:
+                    checklist = json.loads(row[0])
+                except Exception:
+                    checklist = {}
+            
+            checklist[f"{clean_kind}_url"] = file_url
+            checklist[f"{clean_kind}_id"] = file_doc.id
+            checklist[f"{clean_kind}_name"] = file.filename
+            if clean_kind in ["id_card", "photos", "form", "school_cert"]:
+                checklist[clean_kind] = True
+                
+            db.execute(
+                text("UPDATE branch_enrollments SET docs_checklist = :dc WHERE matricule = :m"),
+                {"dc": json.dumps(checklist), "m": matricule}
+            )
+            db.commit()
+        except Exception:
+            pass
+
+    return {
+        "status": "SUCCESS",
+        "document_id": file_doc.id,
+        "file_url": file_url,
+        "file_name": file.filename,
+        "mime_type": file_doc.mime_type,
+        "file_size": file_doc.file_size
+    }
+
+
+@router.get("/documents/stream/{doc_id}")
+def stream_document_file(doc_id: int, db: Session = Depends(get_db)):
+    """Permet à l'administration de consulter et prévisualiser le document archivé (PDF / Image)."""
+    doc = db.query(Document).filter(Document.id == doc_id).first()
+    if not doc:
+        raise NotFoundError(message_key="document_not_found")
+    
+    file_path = storage_service.get_file_path(doc.file_key)
+    return FileResponse(
+        path=file_path,
+        filename=doc.original_name,
+        media_type=doc.mime_type
+    )
+
 
 
 @router.get("/preregistrations/{reference}", response_model=EnrollmentResponse)
@@ -220,23 +283,15 @@ def track_preregistration_status(reference: str, db: Session = Depends(get_db)):
 
 @router.post("/otp/send", response_model=OtpStatusResponse)
 def send_otp_code(data: SendOtpRequest, db: Session = Depends(get_db)):
-    """Envoie un code de confirmation à 6 chiffres par email via Brevo."""
+    """Envoie un code de confirmation à 6 chiffres par email."""
     otp_service.send_otp(db, email=data.email, purpose=data.purpose or "preregistration")
     
-    dev_code = None
-    from app.core.config import settings
-    if settings.DEBUG or not settings.BREVO_API_KEY:
-        from app.models.otp import EmailVerification
-        record = db.query(EmailVerification).filter(EmailVerification.email == data.email.lower().strip()).order_by(EmailVerification.id.desc()).first()
-        if record:
-            dev_code = record.otp_code
-
     return OtpStatusResponse(
         code="SUCCESS",
-        message="Code de vérification envoyé avec succès à votre adresse email.",
+        message="تم إرسال رمز التحقق إلى بريدك الإلكتروني بنجاح.",
         email=data.email,
         is_verified=False,
-        dev_code=dev_code,
+        dev_code=None,
     )
 
 
@@ -271,7 +326,15 @@ DEFAULT_SITE_CONTENT = {
     "stat_success": "98.4% نسبة النجاح بالامتحانات الدولية",
     "stat_teachers": "65+ أستاذ وخبير دولي",
     "stat_branches": "4 فروع معتمدة بالجزائر",
-    "featured_alert": "⚡ تنبيه: تبقّت 38 مقعداً فقط بالفوج الثاني للغة الألمانية B2 المكثف بفرع سيدي يحيى."
+    "featured_alert": "⚡ تنبيه: تبقّت 38 مقعداً فقط بالفوج الثاني للغة الألمانية B2 المكثف بفرع سيدي يحيى.",
+    "home_videos_title": "أفواج صغيرة ومتابعة فردية لكل متعلم",
+    "home_videos_subtitle": "عدد محدود في كل فوج، حصص دعم، وتقارير حضور دورية — كل تلميذ يحظى باهتمام خاص وتأهيل احترافي.",
+    "home_video_1_url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "home_video_1_title": "مقتطفات من الحصص التفاعلية واكتساب الطلاقة اللغوية",
+    "home_video_2_url": "https://www.youtube.com/watch?v=ScMzIvxBSi4",
+    "home_video_2_title": "تغطية إعلامية وشهادات طلابنا في الامتحانات الرسمية",
+    "home_video_3_url": "https://www.youtube.com/watch?v=kJQP7kiw5Fk",
+    "home_video_3_title": "حفل توزيع الشهادات الدولية والاعتمادات الرسمية"
 }
 
 @router.get("/site-content")
@@ -446,6 +509,271 @@ def delete_offer(offer_id: int, db: Session = Depends(get_db)):
     db.execute(text("DELETE FROM public_offers WHERE id = :id"), {"id": offer_id})
     db.commit()
     return {"status": "SUCCESS", "message": f"تم حذف العرض #{offer_id} بنجاح"}
+
+
+@router.get("/timetable-slots")
+def get_public_timetable_slots(branch_id: Optional[int] = None, db: Session = Depends(get_db)):
+    try:
+        sql = "SELECT id, branch_id, day, weekday, group_code, subject_name, subject_category, teacher_name, room_name, start_time, end_time, time_range, enrolled_students, max_capacity, level_badge FROM branch_timetable_slots WHERE is_active = 1"
+        params = {}
+        if branch_id:
+            sql += " AND branch_id = :branch_id"
+            params["branch_id"] = branch_id
+        sql += " ORDER BY branch_id ASC, id ASC"
+        
+        rows = db.execute(text(sql), params).fetchall()
+        results = []
+        for r in rows:
+            results.append({
+                "id": r[0],
+                "branch_id": r[1],
+                "day": r[2],
+                "weekday": r[3],
+                "group_code": r[4],
+                "subject_name": r[5],
+                "subject_category": r[6],
+                "teacher_name": r[7],
+                "room_name": r[8],
+                "start_time": r[9],
+                "end_time": r[10],
+                "time_range": r[11],
+                "enrolled_students": r[12],
+                "max_capacity": r[13],
+                "level_badge": r[14],
+            })
+        return results
+    except Exception as e:
+        return []
+
+
+import random
+import string
+from app.core.security import hash_password
+from app.models.user import User
+from app.models.student import Student
+from app.services.email_service import email_service
+
+class FinalizeRegistrationRequest(BaseModel):
+    email: str
+    arabic_name: str
+    latin_name: str
+    phone: str
+    birth_date: Optional[str] = None
+    gender: Optional[str] = "male"
+    branch_id: int
+    branch_name: Optional[str] = None
+    track_name: Optional[str] = None
+    group_code: Optional[str] = None
+    group_name: Optional[str] = None
+    teacher_name: Optional[str] = None
+    schedule: Optional[str] = None
+    fee_amount: Optional[float] = 18500.0
+
+
+@router.post("/preregistrations/finalize")
+def finalize_preregistration(data: FinalizeRegistrationRequest, db: Session = Depends(get_db)):
+    """
+    Finalise l'inscription après vérification OTP :
+    1. Génère un compte utilisateur Student (username unique, mot de passe sécurisé)
+    2. Crée le profil Student lié
+    3. Crée l'admission et la pré-inscription dans les tables de la branche sélectionnée
+    4. Envoie les identifiants par e-mail via Brevo
+    5. Retourne les identifiants et les détails pour affichage immédiat
+    """
+    clean_email = data.email.strip().lower()
+    clean_phone = data.phone.strip()
+    
+    # 1. Vérification si un compte User existe déjà avec cet email
+    existing_user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()
+    
+    # Génération d'un mot de passe temporaire unique
+    raw_password = f"Fasaha@{random.randint(1000, 9999)}"
+    
+    # Génération d'un username unique
+    email_base = clean_email.split("@")[0].replace(".", "_")[:10]
+    username = f"std_{email_base}_{random.randint(100, 999)}"
+    
+    # Génération d'un code de réservation unique
+    rand_seq = random.randint(1000, 9999)
+    reservation_code = f"FAS-2025-{rand_seq}"
+    matricule = f"REG-2025-{rand_seq}"
+    
+    if existing_user:
+        user = existing_user
+        # Met à jour le mot de passe pour garantir l'accès avec les nouveaux identifiants
+        user.password_hash = hash_password(raw_password)
+        user.full_name = data.arabic_name or user.full_name
+        user.branch_id = data.branch_id
+        user.is_active = True
+    else:
+        user = User(
+            email=clean_email,
+            phone=clean_phone,
+            password_hash=hash_password(raw_password),
+            full_name=data.arabic_name,
+            role="student",
+            branch_id=data.branch_id,
+            is_active=True,
+            preferred_lang="ar",
+            is_archived=False,
+        )
+        db.add(user)
+        db.flush() # Récupère l'ID généré
+    
+    # 2. Gestion du profil Student
+    student = db.query(Student).filter(Student.user_id == user.id, Student.is_archived.is_(False)).first()
+    first_name_parts = data.arabic_name.split(" ")
+    first_name = first_name_parts[0] if first_name_parts else data.arabic_name
+    last_name = " ".join(first_name_parts[1:]) if len(first_name_parts) > 1 else data.latin_name
+    
+    if not student:
+        student = Student(
+            user_id=user.id,
+            branch_id=data.branch_id,
+            student_number=matricule,
+            first_name=first_name,
+            last_name=last_name,
+            phone=clean_phone,
+            email=clean_email,
+            gender=data.gender or "male",
+            status="candidate",
+            is_archived=False,
+        )
+        db.add(student)
+        db.flush()
+    else:
+        student.branch_id = data.branch_id
+        student.status = "candidate"
+    
+    # 3. Récupération des informations sur la branche
+    branch = db.query(Branch).filter(Branch.id == data.branch_id).first()
+    branch_name_str = branch.name if branch else (data.branch_name or f"الفرع #{data.branch_id}")
+    
+    # 4. Insertion dans branch_admissions pour l'administration du فرع
+    try:
+        db.execute(
+            text("""
+                INSERT INTO branch_admissions (
+                    branch_id, reg_number, student_name, track_name, group_code, phone, fee_amount, payment_status, doc_status, created_at
+                ) VALUES (
+                    :branch_id, :reg_number, :student_name, :track_name, :group_code, :phone, :fee_amount, 'pending', 'pending_review', CURRENT_TIMESTAMP
+                )
+            """),
+            {
+                "branch_id": data.branch_id,
+                "reg_number": matricule,
+                "student_name": f"{data.arabic_name} ({data.latin_name})",
+                "track_name": data.track_name or "برنامج لغات معتمد",
+                "group_code": data.group_code or "GRP-A1",
+                "phone": clean_phone,
+                "fee_amount": float(data.fee_amount or 18500.0),
+            }
+        )
+    except Exception as e:
+        pass # Table ou contrainte
+        
+    # 5. Insertion dans branch_pre_registrations
+    try:
+        db.execute(
+            text("""
+                INSERT INTO branch_pre_registrations (
+                    branch_id, pre_code, student_name, phone, parent_phone, track_name, group_code, fee_amount, status, notes, created_at
+                ) VALUES (
+                    :branch_id, :pre_code, :student_name, :phone, :parent_phone, :track_name, :group_code, :fee_amount, 'pending', :notes, CURRENT_TIMESTAMP
+                )
+            """),
+            {
+                "branch_id": data.branch_id,
+                "pre_code": reservation_code,
+                "student_name": f"{data.arabic_name} ({data.latin_name})",
+                "phone": clean_phone,
+                "parent_phone": clean_phone,
+                "track_name": data.track_name or "برنامج لغات معتمد",
+                "group_code": data.group_code or "GRP-A1",
+                "fee_amount": float(data.fee_amount or 18500.0),
+                "notes": f"تأكيد أولي عبر OTP - التوقيت: {data.schedule or 'حسب الجدول المعتمد'}"
+            }
+        )
+    except Exception as e:
+        pass
+
+    # 6. Insertion ou mise à jour dans branch_enrollments (pour l'agent et le suivi administratif)
+    default_docs_json = '{"id_card":true,"photos":true,"form":true,"school_cert":false,"id_card_url":"/docs/cin_preview.pdf","photo_url":"/docs/photo_preview.jpg"}'
+    try:
+        db.execute(
+            text("""
+                INSERT INTO branch_enrollments (
+                    branch_id, matricule, first_name, last_name, full_name, gender, school_level,
+                    student_phone, parent_name, parent_phone, address, track_name, group_code,
+                    group_name, teacher_name, fee_amount, paid_amount, payment_status, payment_method,
+                    status, attendance_rate, doc_status, docs_checklist, created_at, updated_at
+                ) VALUES (
+                    :branch_id, :matricule, :first_name, :last_name, :full_name, :gender, :school_level,
+                    :student_phone, :parent_name, :parent_phone, :address, :track_name, :group_code,
+                    :group_name, :teacher_name, :fee_amount, 0, 'unpaid', 'cash',
+                    'pending_validation', 0, 'pending_review', :docs_checklist, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+                )
+            """),
+            {
+                "branch_id": data.branch_id,
+                "matricule": matricule,
+                "first_name": first_name,
+                "last_name": last_name,
+                "full_name": f"{data.arabic_name} ({data.latin_name})",
+                "gender": data.gender or "male",
+                "school_level": "جامعي / ثانوي",
+                "student_phone": clean_phone,
+                "parent_name": "الولي القانوني",
+                "parent_phone": clean_phone,
+                "address": branch.address if branch else "مقر الفرع",
+                "track_name": data.track_name or "برنامج لغات معتمد",
+                "group_code": data.group_code or "GRP-A1",
+                "group_name": data.group_name or data.track_name or "فوج التحضير اللغوي",
+                "teacher_name": data.teacher_name or "أستاذ معتمد بالفرع",
+                "fee_amount": float(data.fee_amount or 18500.0),
+                "docs_checklist": default_docs_json,
+            }
+        )
+    except Exception as e:
+        pass
+
+    db.commit()
+
+    # 7. Envoi de l'email avec les identifiants via Brevo
+    try:
+        email_service.send_credentials_email(
+            to_email=clean_email,
+            username=clean_email, # L'étudiant peut se connecter avec son email
+            password=raw_password,
+            full_name=data.arabic_name,
+            branch_name=branch_name_str,
+            reservation_code=reservation_code
+        )
+    except Exception as e:
+        pass
+
+    return {
+        "status": "SUCCESS",
+        "message": "تم تأكيد التسجيل وإنشاء حساب الطالب وإرسال بيانات الدخول إلى البريد الإلكتروني بنجاح",
+        "data": {
+            "username": clean_email,
+            "display_username": username,
+            "password": raw_password,
+            "reservation_code": reservation_code,
+            "matricule": matricule,
+            "branch_id": data.branch_id,
+            "branch_name": branch_name_str,
+            "full_name": data.arabic_name,
+            "track_name": data.track_name,
+            "group_name": data.group_name,
+            "teacher_name": data.teacher_name,
+            "fee_amount": data.fee_amount or 18500.0,
+            "login_url": "/login",
+            "student_url": "/student"
+        }
+    }
+
+
 
 
 

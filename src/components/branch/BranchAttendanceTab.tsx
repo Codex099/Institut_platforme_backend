@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { 
   ClipboardCheck, 
   Calendar, 
@@ -59,6 +60,7 @@ export const BranchAttendanceTab: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   // Group slots
   const [dbSlots, setDbSlots] = useState<Array<{
@@ -353,9 +355,9 @@ export const BranchAttendanceTab: React.FC = () => {
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={() => setIsPrintModalOpen(true)}
               className="p-2.5 rounded-xl border border-gray-200 hover:bg-gray-100 text-gray-700 cursor-pointer"
-              title="طباعة"
+              title="طباعة ورقة المناداة A4"
             >
               <Printer className="w-4 h-4" />
             </button>
@@ -694,6 +696,34 @@ export const BranchAttendanceTab: React.FC = () => {
           </table>
         </div>
       </div>
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="attendance"
+        data={{
+          branchName: branch?.name || "فرع الشلف - الشطية",
+          branchCity: branch?.city || "الشلف",
+          date: sessionDate,
+          groupCode: currentSlot?.group_code || selectedGroupCode || "Fouj",
+          subjectName: currentSlot?.subject_name || "اللغة الإنجليزية",
+          teacherName: currentSlot?.teacher_name || "أستاذ المادة",
+          roomName: currentSlot?.room_name || "قاعة 01",
+          timeRange: currentSlot?.time_range || "09:00 - 11:00",
+          sessionNumber: sessionNumber,
+          themeNotes: themeNotes,
+          students: students.map((s, idx) => ({
+            order: idx + 1,
+            matricule: s.student_matricule,
+            name: s.student_name,
+            phone: s.student_phone || "—",
+            status: s.status,
+            notes: s.remarks,
+          })),
+          supervisorName: userName || "مدير الفرع",
+        }}
+      />
 
     </div>
   );

@@ -107,11 +107,20 @@ export interface SiteContent {
   certs_title?: string;
   certs_subtitle?: string;
   certs_list?: CertificationItem[];
+  // Home Media Videos Section
+  home_videos_title?: string;
+  home_videos_subtitle?: string;
+  home_video_1_url?: string;
+  home_video_1_title?: string;
+  home_video_2_url?: string;
+  home_video_2_title?: string;
+  home_video_3_url?: string;
+  home_video_3_title?: string;
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
-  institute_name: "معهد الفصاحة الدولي للغات الحية والترجمة",
-  institute_slogan: "المرجع الأكاديمي الوطني الرائد في تعليم اللغات والتحضير للشهادات الدولية المعتمدة",
+  institute_name: "المعهد الدولي لتعليم اللغات",
+  institute_slogan: "المرجع الأكاديمي الوطني في تعليم اللغات",
   ticker_text: "📢 التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!",
   phone: "0550 12 34 56",
   whatsapp: "0550 12 34 56",
@@ -126,11 +135,20 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   stat_teachers: "65+ أستاذ وخبير دولي",
   stat_branches: "4 فروع معتمدة بالجزائر",
   featured_alert: "⚡ تنبيه: تبقّت 38 مقعداً فقط بالفوج الثاني للغة الألمانية B2 المكثف بفرع سيدي يحيى.",
-  footer_desc: "المرجع الأكاديمي الوطني الرائد في تعليم اللغات والتحضير للشهادات الدولية المعتمدة. برامج مكثفة، شهادات دولية معترف بها رسمياً، وكادر تدريسي معتمد دولياً لفتح آفاق الدراسة والهجرة والعمل الاحترافي.",
-  footer_copyright: "© 2025 معهد الفصاحة الدولي للغات الحية والترجمة. جميع الحقوق محفوظة.",
+  footer_desc: "المرجع الأكاديمي الوطني في تعليم اللغات والتحضير للشهادات الدولية المعتمدة. برامج مكثفة، شهادات دولية معترف بها رسمياً، وكادر تدريسي معتمد دولياً لفتح آفاق الدراسة والهجرة والعمل الاحترافي.",
+  footer_copyright: "© 2025 المعهد الدولي لتعليم اللغات. جميع الحقوق محفوظة.",
   certs_title: "دبلومات وشهادات لغوية دولية معتمدة تفتح لك آفاق العالم",
   certs_subtitle: "برامج تحضير وتأهيل رسمي مطابقة لأعلى المعايير الأوروبية (CEFR)، معتمدة لدى السفارات، الجامعات العالمية، ومصالح الهجرة في كندا، بريطانيا، ألمانيا، وفرنسا.",
   certs_list: DEFAULT_CERTS_LIST,
+  // Default 3 videos for home showcase
+  home_videos_title: "أفواج صغيرة ومتابعة فردية لكل متعلم",
+  home_videos_subtitle: "عدد محدود في كل فوج، حصص دعم، وتقارير حضور دورية — كل تلميذ يحظى باهتمام خاص وتأهيل احترافي.",
+  home_video_1_url: "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+  home_video_1_title: "مقتطفات من الحصص التفاعلية واكتساب الطلاقة اللغوية",
+  home_video_2_url: "https://www.youtube.com/watch?v=ScMzIvxBSi4",
+  home_video_2_title: "تغطية إعلامية وشهادات طلابنا في الامتحانات الرسمية",
+  home_video_3_url: "https://www.youtube.com/watch?v=kJQP7kiw5Fk",
+  home_video_3_title: "حفل توزيع الشهادات الدولية والاعتمادات الرسمية",
 };
 
 let cachedContent: SiteContent | null = null;

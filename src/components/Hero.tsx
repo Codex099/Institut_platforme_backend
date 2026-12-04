@@ -53,7 +53,7 @@ export const Hero: React.FC<HeroProps> = ({
             </p>
 
             {/* أزرار الحجز والاختبار */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-10">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-10 hero-cta-group">
               {/* زر سجل الآن الأصفر: يأخذ الطالب إلى صفحة /register */}
               <Link
                 href="/register"

@@ -87,12 +87,18 @@ export default function LoginPage() {
         if (meData.role === "super_admin") {
           targetPath = "/admin";
           roleLabel = "المدير العام (Big Boss)";
+        } else if (meData.role === "student") {
+          targetPath = "/student";
+          roleLabel = "فضاء الطالب الأكاديمي";
         } else if (meData.role === "branch_director") {
           targetPath = "/branch";
           roleLabel = "مدير الفرع المعتمد";
         } else if (meData.role === "supervisor" || meData.role === "branch_supervisor") {
           targetPath = "/branch";
           roleLabel = "المشرف الإداري للفرع";
+        } else if (meData.role === "agent" || meData.role === "administrative_agent" || meData.role === "receptionist") {
+          targetPath = "/agent";
+          roleLabel = "العون الإداري (شباك الاستقبال)";
         } else if (meData.role === "teacher") {
           targetPath = "/teacher";
           roleLabel = "الأستاذ المحاضر";
@@ -102,6 +108,12 @@ export default function LoginPage() {
         if (loginUser === "admin" || loginUser.includes("admin")) {
           targetPath = "/admin";
           roleLabel = "المدير العام (Big Boss)";
+        } else if (loginUser.startsWith("std_") || loginUser.includes("student")) {
+          targetPath = "/student";
+          roleLabel = "فضاء الطالب الأكاديمي";
+        } else if (loginUser.includes("agent") || loginUser.includes("reception") || loginUser.includes("accueil")) {
+          targetPath = "/agent";
+          roleLabel = "العون الإداري (شباك الاستقبال)";
         } else if (loginUser === "director" || loginUser.includes("director")) {
           targetPath = "/branch";
           roleLabel = "مدير الفرع المشرف";
@@ -217,6 +229,41 @@ export default function LoginPage() {
                 <input type="checkbox" defaultChecked className="rounded text-[#2D0C4E] focus:ring-0" />
                 <span>تذكر تسجيل دخولي على هذا الجهاز</span>
               </label>
+            </div>
+
+            {/* Quick Login Role Selectors */}
+            <div className="pt-2 border-t border-purple-50">
+              <span className="text-[11px] font-bold text-gray-500 block mb-2">الدخول السريع حسب الرتبة والصلاحيات:</span>
+              <div className="grid grid-cols-2 gap-2 text-xs">
+                <button
+                  type="button"
+                  onClick={() => { setIdentifier("mohamed_2006@fasaha.dz"); setPassword("director123"); }}
+                  className="p-2 rounded-xl border border-purple-200 bg-purple-50/70 hover:bg-purple-100 text-[#2D0C4E] font-bold text-right cursor-pointer text-[11px] transition-all"
+                >
+                  🏢 مدير الفرع (الشلف)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIdentifier("agent@fasaha.dz"); setPassword("agent123"); }}
+                  className="p-2 rounded-xl border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100 text-emerald-900 font-bold text-right cursor-pointer text-[11px] transition-all"
+                >
+                  🛎️ عون الاستقبال (Acceuil)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIdentifier("amine@fasaha.dz"); setPassword("teacher123"); }}
+                  className="p-2 rounded-xl border border-sky-200 bg-sky-50/70 hover:bg-sky-100 text-sky-900 font-bold text-right cursor-pointer text-[11px] transition-all"
+                >
+                  👨‍🏫 فضاء الأستاذ (Enseignant)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setIdentifier("admin@fasaha.dz"); setPassword("admin123"); }}
+                  className="p-2 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-900 font-bold text-right cursor-pointer text-[11px] transition-all"
+                >
+                  👑 المدير العام (Big Boss)
+                </button>
+              </div>
             </div>
 
             <button

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { 
   GraduationCap, 
   Wallet, 
@@ -85,6 +86,8 @@ export const BranchAdmissionsTab: React.FC = () => {
   const [sendWhatsApp, setSendWhatsApp] = useState(true);
   const [printThermal, setPrintThermal] = useState(true);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [printReceiptData, setPrintReceiptData] = useState<any>(null);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -141,6 +144,22 @@ export const BranchAdmissionsTab: React.FC = () => {
 
   const handleConfirmPaymentAndIssueReceipt = () => {
     if (!selectedStudentForCashier) return;
+    const rData = {
+      branchName: branch?.name || "فرع الشلف - الشطية",
+      branchCity: branch?.city || "الشلف",
+      receiptNumber: `REC-${(selectedStudentForCashier.id || "001").toString().padStart(5, "0")}`,
+      date: new Date().toISOString().split("T")[0],
+      studentName: selectedStudentForCashier.studentName,
+      studentMatricule: selectedStudentForCashier.regNumber,
+      trackName: selectedStudentForCashier.trackName,
+      groupCode: selectedStudentForCashier.groupCode,
+      feeAmount: netPrice,
+      paidAmount: netPrice,
+      paymentMethod: paymentMethod === "baridimob" ? "بريدي موب (BaridiMob)" : paymentMethod === "card" ? "بطاقة CIB / بنكية" : "نقداً (Espèce)",
+      cashierName: userName || "أمين الصندوق والتحصيل",
+    };
+    setPrintReceiptData(rData);
+    setIsPrintModalOpen(true);
     showToast(`تم تثبيت تحصيل مبلغ ${netPrice.toLocaleString()} دج بنجاح وإصدار الوصل المالي المعتمد!`);
     setQueue(prev => prev.map(item => {
       if (item.id === selectedStudentForCashier.id) {
@@ -721,6 +740,31 @@ export const BranchAdmissionsTab: React.FC = () => {
 
                         <button
                           type="button"
+                          onClick={() => {
+                            setPrintReceiptData({
+                              branchName: branch?.name || "فرع الشلف - الشطية",
+                              branchCity: branch?.city || "الشلف",
+                              receiptNumber: `REC-${(item.id || "001").toString().padStart(5, "0")}`,
+                              date: new Date().toISOString().split("T")[0],
+                              studentName: item.studentName,
+                              studentMatricule: item.regNumber,
+                              trackName: item.trackName,
+                              groupCode: item.groupCode,
+                              feeAmount: item.feeAmount,
+                              paidAmount: item.paymentStatus === "paid" ? item.feeAmount : 0,
+                              paymentMethod: "نقداً (Espèce)",
+                              cashierName: userName || "أمين الصندوق والتحصيل",
+                            });
+                            setIsPrintModalOpen(true);
+                          }}
+                          className="p-1.5 rounded-xl border border-blue-200 text-blue-700 hover:bg-blue-50 transition-colors cursor-pointer"
+                          title="طباعة وصل السداد A4"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => openEditStudent(item)}
                           className="p-1.5 rounded-xl border border-purple-200 text-[#2D0C4E] hover:bg-purple-50 transition-colors cursor-pointer"
                           title="تعديل بيانات التسجيل"
@@ -1074,6 +1118,15 @@ export const BranchAdmissionsTab: React.FC = () => {
           </div>
         </div>
       )}
+
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="student_receipt"
+        data={printReceiptData}
+      />
 
     </div>
   );

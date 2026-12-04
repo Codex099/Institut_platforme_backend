@@ -10,6 +10,7 @@ export interface CashTransaction {
   id: string;
   receiptNumber: string;
   time: string;
+  date?: string;
   type: "new_enrollment" | "installment" | "full_payment" | "refund";
   typeLabel: string;
   studentName: string;
@@ -19,6 +20,7 @@ export interface CashTransaction {
   paymentMethod: "cash" | "baridimob" | "check";
   paymentMethodLabel: string;
   status: "verified" | "pending";
+  notes?: string;
 }
 
 export interface UserPermissionRow {

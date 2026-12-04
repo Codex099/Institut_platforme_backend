@@ -15,6 +15,8 @@ import { BranchSettingsTab } from "@/components/branch/BranchSettingsTab";
 import { BranchTeacherAccountsTab } from "@/components/branch/BranchTeacherAccountsTab";
 import { BranchStudentsEnrollmentsTab } from "@/components/branch/BranchStudentsEnrollmentsTab";
 import { BranchAttendanceTab } from "@/components/branch/BranchAttendanceTab";
+import { BranchExamsTab } from "@/components/branch/BranchExamsTab";
+import { BranchAgentsTab } from "@/components/branch/BranchAgentsTab";
 import { AddGroupModal } from "@/components/branch/AddGroupModal";
 
 function BranchPortalContent() {
@@ -25,7 +27,7 @@ function BranchPortalContent() {
 
   useEffect(() => {
     const tabParam = searchParams.get("tab") as BranchTab;
-    if (tabParam && ["overview", "rooms", "registrations", "groups", "sessions", "subjects_colors", "students_enrollments", "student_attendance", "teachers", "teacher_accounts", "cash", "reports", "settings"].includes(tabParam)) {
+    if (tabParam && ["overview", "rooms", "registrations", "groups", "sessions", "subjects_colors", "students_enrollments", "student_attendance", "exams", "agents", "teachers", "teacher_accounts", "cash", "reports", "settings"].includes(tabParam)) {
       setActiveTab(tabParam);
     }
   }, [searchParams]);
@@ -77,6 +79,14 @@ function BranchPortalContent() {
 
           {activeTab === "student_attendance" && (
             <BranchAttendanceTab />
+          )}
+
+          {activeTab === "exams" && (
+            <BranchExamsTab />
+          )}
+
+          {activeTab === "agents" && (
+            <BranchAgentsTab />
           )}
 
           {activeTab === "cash" && (

@@ -24,6 +24,7 @@ import {
   UrgentDecision 
 } from "@/lib/portal-data";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 
 interface RoomItem {
   id: number;
@@ -38,6 +39,7 @@ export const BranchDashboard: React.FC = () => {
   const { branch, stats, roleLabel, branchId, userName } = useBranchContext();
   const [decisions, setDecisions] = useState<UrgentDecision[]>(BRANCH_URGENT_DECISIONS);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   const [roomsList, setRoomsList] = useState<RoomItem[]>([]);
   const [reportsData, setReportsData] = useState<{
@@ -331,7 +333,7 @@ export const BranchDashboard: React.FC = () => {
 
               <button
                 type="button"
-                onClick={() => window.print()}
+                onClick={() => setIsPrintModalOpen(true)}
                 className="px-3.5 py-2.5 rounded-xl border border-purple-200 text-[#2D0C4E] hover:bg-purple-50 text-xs font-bold transition-colors cursor-pointer"
               >
                 سحب الكشف PDF
@@ -406,6 +408,28 @@ export const BranchDashboard: React.FC = () => {
         </div>
 
       </div>
+
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="cash_closing"
+        data={{
+          branchName: branch?.name || "فرع الشلف - الشطية",
+          branchCity: branch?.city || "الشلف",
+          date: new Date().toISOString().split("T")[0],
+          initialBalance: 50000,
+          totalIncome: reportsData?.revenue?.total || 142000,
+          totalExpense: 12000,
+          finalBalance: (50000 + (reportsData?.revenue?.total || 142000)) - 12000,
+          transactions: [
+            { created_at: new Date().toISOString(), type: "income", title: "مقبوضات الاشتراكات والدورات اليومية", payment_method: "نقداً / بريدي موب", amount: reportsData?.revenue?.total || 142000 },
+            { created_at: new Date().toISOString(), type: "expense", title: "مصاريف تشغيلية ولوجستية للفرع", payment_method: "نقداً", amount: 12000 },
+          ],
+          supervisorName: userName || "مدير الفرع",
+        }}
+      />
 
     </div>
   );

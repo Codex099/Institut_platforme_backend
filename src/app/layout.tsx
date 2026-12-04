@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Cairo } from "next/font/google";
 import "./globals.css";
+import { GoogleTranslateScript } from "@/components/GoogleTranslateScript";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
@@ -22,6 +23,7 @@ export default function RootLayout({
   return (
     <html lang="ar" dir="rtl" className={cairo.variable} suppressHydrationWarning data-scroll-behavior="smooth">
       <body className="font-sans antialiased bg-[#FAF8FC] text-gray-900 min-h-screen flex flex-col" suppressHydrationWarning>
+        <GoogleTranslateScript />
         {children}
       </body>
     </html>

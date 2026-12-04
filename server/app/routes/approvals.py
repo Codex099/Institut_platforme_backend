@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional
 import json
 import uuid
 import re
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import text
@@ -12,6 +12,7 @@ from app.db.session import get_db
 from app.core.security import hash_password
 from app.models.user import User
 from app.models.branch import Branch
+from app.models.teacher import Teacher
 
 router = APIRouter(prefix="/approvals", tags=["Sensitive Approvals & Director Privileges"])
 
@@ -21,6 +22,18 @@ from app.models.setting import Setting
 def init_approvals_schema(db: Session):
     try:
         db.execute(text("ALTER TABLE branches ADD COLUMN google_maps_url TEXT;"))
+        db.commit()
+    except Exception:
+        pass
+
+    try:
+        db.execute(text("ALTER TABLE approval_requests ADD COLUMN target_entity_type TEXT;"))
+        db.commit()
+    except Exception:
+        pass
+
+    try:
+        db.execute(text("ALTER TABLE approval_requests ADD COLUMN target_entity_id TEXT;"))
         db.commit()
     except Exception:
         pass
@@ -38,6 +51,8 @@ def init_approvals_schema(db: Session):
             review_note TEXT,
             reviewed_by TEXT,
             reviewed_at TEXT,
+            target_entity_type TEXT,
+            target_entity_id TEXT,
             created_at TEXT NOT NULL
         );
     """))
@@ -128,6 +143,8 @@ class CreateApprovalRequest(BaseModel):
     target_item: str
     details: Optional[str] = ""
     reason: str
+    target_entity_type: Optional[str] = None
+    target_entity_id: Optional[str] = None
 
 class ReviewApprovalRequest(BaseModel):
     status: str # "approved" or "rejected"
@@ -177,8 +194,8 @@ def create_approval(data: CreateApprovalRequest, db: Session = Depends(get_db)):
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     db.execute(
         text("""
-            INSERT INTO approval_requests (action_type, branch_name, requested_by, target_item, details, reason, status, created_at)
-            VALUES (:action_type, :branch_name, :requested_by, :target_item, :details, :reason, 'pending', :created_at)
+            INSERT INTO approval_requests (action_type, branch_name, requested_by, target_item, details, reason, status, target_entity_type, target_entity_id, created_at)
+            VALUES (:action_type, :branch_name, :requested_by, :target_item, :details, :reason, 'pending', :target_entity_type, :target_entity_id, :created_at)
         """),
         {
             "action_type": data.action_type,
@@ -187,6 +204,8 @@ def create_approval(data: CreateApprovalRequest, db: Session = Depends(get_db)):
             "target_item": data.target_item,
             "details": data.details or "",
             "reason": data.reason,
+            "target_entity_type": data.target_entity_type,
+            "target_entity_id": str(data.target_entity_id) if data.target_entity_id else None,
             "created_at": now_str,
         }
     )
@@ -195,8 +214,11 @@ def create_approval(data: CreateApprovalRequest, db: Session = Depends(get_db)):
 
 @router.put("/{req_id}/action")
 def review_approval(req_id: int, data: ReviewApprovalRequest, db: Session = Depends(get_db)):
+    import re
     init_approvals_schema(db)
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    
+    # 1. Update approval request row
     db.execute(
         text("""
             UPDATE approval_requests 
@@ -211,8 +233,75 @@ def review_approval(req_id: int, data: ReviewApprovalRequest, db: Session = Depe
             "reviewed_at": now_str,
         }
     )
+
+    # 2. If approved, execute real database deletion
+    if data.status == "approved":
+        appr = db.execute(
+            text("SELECT action_type, target_item, details, target_entity_type, target_entity_id FROM approval_requests WHERE id = :id"),
+            {"id": req_id}
+        ).mappings().first()
+
+        if appr:
+            action_type = appr.get("action_type") or ""
+            target_item = appr.get("target_item") or ""
+            details = appr.get("details") or ""
+            target_entity_type = appr.get("target_entity_type") or ""
+            target_entity_id = appr.get("target_entity_id") or ""
+            combined_text = f"{action_type} {target_item} {details}"
+
+            # Direct entity matching if provided
+            if target_entity_type == "cash_transaction" and target_entity_id:
+                try:
+                    db.execute(text("DELETE FROM branch_cash_transactions WHERE id = :id OR receipt_number = :rec"), {"id": int(target_entity_id) if target_entity_id.isdigit() else -1, "rec": target_entity_id})
+                except Exception:
+                    pass
+            elif target_entity_type == "admission" and target_entity_id:
+                try:
+                    db.execute(text("DELETE FROM branch_admissions WHERE id = :id"), {"id": int(target_entity_id)})
+                except Exception:
+                    pass
+            elif target_entity_type == "enrollment" and target_entity_id:
+                try:
+                    db.execute(text("DELETE FROM branch_enrollments WHERE id = :id OR matricule = :m"), {"id": int(target_entity_id) if target_entity_id.isdigit() else -1, "m": target_entity_id})
+                except Exception:
+                    pass
+
+            # Smart regex matching for cash transactions
+            if any(k in action_type for k in ["حركة مالية", "وصل", "قبض", "صندوق"]):
+                rec_match = re.search(r"(REC-[A-Za-z0-9-]+)", combined_text)
+                tx_id_match = re.search(r"\[TX_ID:(\d+)\]", combined_text)
+                if tx_id_match:
+                    db.execute(text("DELETE FROM branch_cash_transactions WHERE id = :id"), {"id": int(tx_id_match.group(1))})
+                elif rec_match:
+                    db.execute(text("DELETE FROM branch_cash_transactions WHERE receipt_number = :rec"), {"rec": rec_match.group(1)})
+                else:
+                    st_match = re.search(r"للطالب\s+([^\s]+(?:\s+[^\s]+)*?)\s+بمبلغ", target_item)
+                    if st_match:
+                        db.execute(text("DELETE FROM branch_cash_transactions WHERE student_name LIKE :sname"), {"sname": f"%{st_match.group(1).strip()}%"})
+
+            # Smart regex matching for student admissions/enrollments
+            if any(k in action_type for k in ["تسجيل طالب", "حذف تسجيل", "استرجاع الرسوم", "إلغاء اشتراك"]):
+                adm_id_match = re.search(r"\[ADMISSION_ID:(\d+)\]", combined_text)
+                enr_id_match = re.search(r"\[ENROLLMENT_ID:(\d+)\]", combined_text)
+                mat_match = re.search(r"(EDU-[A-Za-z0-9-]+)", combined_text)
+                
+                if adm_id_match:
+                    db.execute(text("DELETE FROM branch_admissions WHERE id = :id"), {"id": int(adm_id_match.group(1))})
+                if enr_id_match:
+                    db.execute(text("DELETE FROM branch_enrollments WHERE id = :id"), {"id": int(enr_id_match.group(1))})
+                if mat_match:
+                    mat_val = mat_match.group(1)
+                    db.execute(text("DELETE FROM branch_enrollments WHERE matricule = :m"), {"m": mat_val})
+                    db.execute(text("DELETE FROM branch_admissions WHERE student_name IN (SELECT full_name FROM branch_enrollments WHERE matricule = :m)"), {"m": mat_val})
+                
+                st_match = re.search(r"الطالب\s+([^\(\-]+)", target_item)
+                if st_match:
+                    s_clean = st_match.group(1).strip()
+                    db.execute(text("DELETE FROM branch_admissions WHERE student_name = :s"), {"s": s_clean})
+                    db.execute(text("DELETE FROM branch_enrollments WHERE full_name = :s"), {"s": s_clean})
+
     db.commit()
-    return {"status": "SUCCESS", "message": f"تم تحديث حالة الطلب إلى: {data.status}"}
+    return {"status": "SUCCESS", "message": f"تم اعتماد وتنفيذ العملية الحساسة بنجاح وحذف القيد من قاعدة البيانات." if data.status == "approved" else "تم رفض العملية الحساسة."}
 
 # Director Privileges
 @router.get("/directors/privileges")
@@ -571,6 +660,38 @@ def list_branches_all(db: Session = Depends(get_db)):
     for idx, b in enumerate(branches):
         dir_name = b.director.full_name if b.director else "لم يُحدد بعد"
         img = b.image_url if b.image_url else default_images[idx % len(default_images)]
+
+        # Live counts for this branch
+        student_count = db.execute(
+            text("SELECT COUNT(*) FROM branch_enrollments WHERE branch_id = :bid"),
+            {"bid": b.id}
+        ).scalar() or 0
+
+        groups_count = db.execute(
+            text("SELECT COUNT(DISTINCT group_code) FROM branch_timetable_slots WHERE branch_id = :bid"),
+            {"bid": b.id}
+        ).scalar() or 0
+
+        revenue = db.execute(
+            text("SELECT COALESCE(SUM(amount), 0) FROM branch_cash_transactions WHERE branch_id = :bid"),
+            {"bid": b.id}
+        ).scalar() or 0.0
+
+        teachers_count = db.execute(
+            text("SELECT COUNT(*) FROM teachers WHERE branch_id = :bid AND is_archived = 0"),
+            {"bid": b.id}
+        ).scalar() or 0
+
+        agents_count = db.execute(
+            text("SELECT COUNT(*) FROM users WHERE branch_id = :bid AND role = 'agent'"),
+            {"bid": b.id}
+        ).scalar() or 0
+
+        pre_count = db.execute(
+            text("SELECT COUNT(*) FROM branch_pre_registrations WHERE branch_id = :bid AND status = 'pending'"),
+            {"bid": b.id}
+        ).scalar() or 0
+
         results.append({
             "id": b.id,
             "name": b.name,
@@ -581,7 +702,13 @@ def list_branches_all(db: Session = Depends(get_db)):
             "director_id": b.director_id,
             "director": dir_name,
             "capacity": "500 مقعد",
-            "vault": "0.00 دج",
+            "vault": f"{float(revenue):,.2f} دج",
+            "revenue": float(revenue),
+            "students_count": int(student_count),
+            "groups_count": int(groups_count),
+            "teachers_count": int(teachers_count),
+            "agents_count": int(agents_count),
+            "pending_pre_count": int(pre_count),
             "image_url": img,
             "google_maps_url": getattr(b, "google_maps_url", "") or "",
             "is_active": b.is_active,
@@ -1000,4 +1127,136 @@ def delete_testimonial(t_id: int, db: Session = Depends(get_db)):
     db.execute(text("DELETE FROM testimonials WHERE id = :id"), {"id": t_id})
     db.commit()
     return {"status": "SUCCESS", "message": "تم حذف رأي الطالب بنجاح"}
+
+
+# === Central Big Boss Stats & Comprehensive Network Oversight ===
+@router.get("/central-overview")
+def get_central_overview(db: Session = Depends(get_db)):
+    init_approvals_schema(db)
+
+    # 1. Branches count
+    total_branches = db.query(Branch).filter(Branch.is_archived.is_(False)).count()
+
+    # 2. Total students enrolled across network
+    total_students = db.execute(text("SELECT COUNT(*) FROM branch_enrollments")).scalar() or 0
+    today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    new_inscriptions_today = db.execute(
+        text("SELECT COUNT(*) FROM branch_enrollments WHERE created_at LIKE :today"),
+        {"today": f"{today_str}%"}
+    ).scalar() or 0
+
+    # 3. Pending pre-registrations
+    pending_pre = db.execute(
+        text("SELECT COUNT(*) FROM branch_pre_registrations WHERE status = 'pending'")
+    ).scalar() or 0
+
+    # 4. Total teachers & agents
+    total_teachers = db.query(Teacher).filter(Teacher.is_archived.is_(False)).count()
+    total_agents = db.query(User).filter(User.role == "agent").count()
+    total_directors = db.query(User).filter(User.role.in_(["branch_director", "director"])).count()
+
+    # 5. Active groups
+    active_groups = db.execute(
+        text("SELECT COUNT(DISTINCT group_code) FROM branch_timetable_slots")
+    ).scalar() or 0
+
+    # 6. Global receipts, cash & debts
+    total_revenue = db.execute(
+        text("SELECT COALESCE(SUM(amount), 0) FROM branch_cash_transactions")
+    ).scalar() or 0.0
+
+    today_revenue = db.execute(
+        text("SELECT COALESCE(SUM(amount), 0) FROM branch_cash_transactions WHERE created_at LIKE :today"),
+        {"today": f"{today_str}%"}
+    ).scalar() or 0.0
+
+    total_debts = db.execute(
+        text("SELECT COALESCE(SUM(fee_amount - paid_amount), 0) FROM branch_enrollments WHERE paid_amount < fee_amount")
+    ).scalar() or 0.0
+
+    total_unpaid_count = db.execute(
+        text("SELECT COUNT(*) FROM branch_enrollments WHERE paid_amount < fee_amount")
+    ).scalar() or 0
+
+    # 7. Total Fund Transfers
+    total_transfers_count = db.execute(text("SELECT COUNT(*) FROM branch_fund_transfers")).scalar() or 0
+    total_transfers_amount = db.execute(
+        text("SELECT COALESCE(SUM(handover_amount), 0) FROM branch_fund_transfers WHERE status = 'confirmed'")
+    ).scalar() or 0.0
+
+    # 8. Pending Approvals
+    pending_approvals = db.execute(
+        text("SELECT COUNT(*) FROM approval_requests WHERE status = 'pending'")
+    ).scalar() or 0
+
+    return {
+        "total_branches": total_branches,
+        "total_students": total_students,
+        "new_inscriptions_today": new_inscriptions_today,
+        "pending_preinscriptions": pending_pre,
+        "total_teachers": total_teachers,
+        "total_agents": total_agents,
+        "total_directors": total_directors,
+        "active_groups": active_groups,
+        "total_revenue": float(total_revenue),
+        "today_revenue": float(today_revenue),
+        "total_debts": float(total_debts),
+        "total_unpaid_count": total_unpaid_count,
+        "total_transfers_count": total_transfers_count,
+        "total_transfers_amount": float(total_transfers_amount),
+        "pending_approvals": pending_approvals,
+    }
+
+
+@router.get("/central-transfers")
+def list_central_fund_transfers(db: Session = Depends(get_db)):
+    init_approvals_schema(db)
+    rows = db.execute(
+        text("SELECT * FROM branch_fund_transfers ORDER BY id DESC")
+    ).mappings().all()
+
+    return [
+        {
+            "id": r["id"],
+            "branchId": r["branch_id"],
+            "branchName": r["branch_name"],
+            "referenceNum": r["reference_num"],
+            "senderName": r["sender_name"],
+            "senderRole": r["sender_role"],
+            "receiverName": r["receiver_name"],
+            "receiverRole": r["receiver_role"],
+            "transferType": r["transfer_type"],
+            "handoverAmount": r["handover_amount"],
+            "centralDepositAmount": r["central_deposit_amount"],
+            "motif": r["motif"],
+            "status": r["status"],
+            "createdAt": r["created_at"],
+        }
+        for r in rows
+    ]
+
+
+@router.put("/central-transfers/{transfer_id}/status")
+def update_central_transfer_status(
+    transfer_id: int, 
+    status: str = Query(..., description="confirmed | pending | contested | cancelled"),
+    notes: Optional[str] = Query(None),
+    db: Session = Depends(get_db)
+):
+    init_approvals_schema(db)
+    row = db.execute(text("SELECT * FROM branch_fund_transfers WHERE id = :id"), {"id": transfer_id}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="حركة التحويل المالي غير موجودة.")
+
+    note_msg = f" - [قرار الإدارة المركزية: {status} - {notes}]" if notes else f" - [قرار الإدارة المركزية: {status}]"
+    new_motif = (row["motif"] or "") + note_msg
+
+    db.execute(
+        text("UPDATE branch_fund_transfers SET status = :st, motif = :m WHERE id = :id"),
+        {"id": transfer_id, "st": status, "m": new_motif}
+    )
+    db.commit()
+
+    return {"status": "SUCCESS", "message": f"تم تحديث حالة محضر التحويل إلى '{status}' بنجاح!"}
+
 

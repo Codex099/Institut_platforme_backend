@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Plus, Calendar, FileText, Building2, ChevronDown, Sparkles } from "lucide-react";
+import { Plus, Calendar, FileText, Building2, ChevronDown, Sparkles, LogOut } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
 
 interface BranchTopBarProps {
@@ -69,6 +69,20 @@ export const BranchTopBar: React.FC<BranchTopBarProps> = ({
         >
           <Plus className="w-4 h-4 text-[#F6CF57]" />
           <span>فتح فوج جديد</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            if (confirm("هل ترغب فعلاً في تسجيل الخروج؟")) {
+              localStorage.clear();
+              window.location.href = "/login";
+            }
+          }}
+          className="p-2 rounded-full border border-rose-200 text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+          title="تسجيل الخروج"
+        >
+          <LogOut className="w-4 h-4" />
         </button>
       </div>
 

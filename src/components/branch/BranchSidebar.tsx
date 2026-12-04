@@ -18,7 +18,9 @@ import {
   KeyRound,
   Sparkles,
   ClipboardCheck,
-  Users
+  Users,
+  GraduationCap,
+  LogOut
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
 
@@ -30,6 +32,8 @@ export type BranchTab =
   | "subjects_colors"
   | "students_enrollments"
   | "student_attendance"
+  | "exams"
+  | "agents"
   | "teachers" 
   | "teacher_accounts"
   | "cash" 
@@ -71,6 +75,8 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
     { id: "subjects_colors", label: isEN ? "Subject Colors & Themes" : "ألوان وتصنيفات المواد", icon: Palette, badge: "ألوان 🎨" },
     { id: "students_enrollments", label: isEN ? "Student Group Inscriptions" : "تسجيلات واشتراكات الطلبة", icon: Users, badge: "الطلبة 👥" },
     { id: "student_attendance", label: isEN ? "Student Attendance Sheets" : "إدارة الحضور والغياب للطلبة", icon: ClipboardCheck, badge: "مناداة 📋" },
+    { id: "exams", label: isEN ? "Exams & Results Tracking" : "متابعة الامتحانات والنتائج", icon: GraduationCap, badge: "امتحانات 🎓" },
+    { id: "agents", label: isEN ? "Branch Reception & Agents" : "أعوان الاستقبال والعمليات", icon: Users2, badge: "الاستقبال 🛎️" },
     { id: "registrations", label: isEN ? "Admissions Desk & Tuition" : "شباك القبول والتحصيل المالي", icon: Receipt },
     { id: "cash", label: isEN ? "Daily Cash Register" : "رصد تحصيل الصندوق اليومي", icon: WalletCards },
     { id: "teacher_accounts", label: isEN ? "Faculty Accounts & Credentials" : "حسابات الأساتذة وكلمات المرور", icon: KeyRound, badge: isEN ? "New 🔑" : "جديد 🔑" },
@@ -153,20 +159,34 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
 
         <div className="space-y-1 pt-1">
           <Link
-            href="/teacher"
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-900 bg-purple-100/60 hover:bg-purple-200/70 transition-colors"
-          >
-            <span>بوابة الأستاذ</span>
-            <ExternalLink className="w-3.5 h-3.5 text-purple-700" />
-          </Link>
-
-          <Link
             href="/"
             className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
           >
             <span>الصفحة الرئيسية للمعهد</span>
             <Building2 className="w-3.5 h-3.5 text-gray-400" />
           </Link>
+
+          <Link
+            href="/agent"
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-colors"
+          >
+            <span>شباك الاستقبال (Espace Agent)</span>
+            <ExternalLink className="w-3.5 h-3.5 text-purple-600" />
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              if (confirm("هل ترغب فعلاً في تسجيل الخروج من فضاء الفرع؟")) {
+                localStorage.clear();
+                window.location.href = "/login";
+              }
+            }}
+            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+          >
+            <span>تسجيل الخروج</span>
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
         </div>
       </div>
 

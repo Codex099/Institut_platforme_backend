@@ -90,3 +90,16 @@ def suspend_user(
 ):
     return user_service.suspend_user(db, id, data.is_active, actor_id=int(current_user["sub"]))
 
+
+@router.delete("/{id}", response_model=StatusResponse)
+def delete_user(
+    id: int,
+    current_user: dict = Depends(require_permission("users", Action.DELETE_ARCHIVE)),
+    db: Session = Depends(get_db),
+):
+    user = user_service.get_by_id(db, id)
+    db.delete(user)
+    db.commit()
+    return StatusResponse(code="SUCCESS", message="User deleted successfully.")
+
+

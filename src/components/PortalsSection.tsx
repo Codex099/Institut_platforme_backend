@@ -134,7 +134,7 @@ export const PortalsSection: React.FC<PortalsSectionProps> = ({ currentLang }) =
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />
-                  <span>رصد تحصيل الصندوق والسيولة النقدية اليومية (Espèce & BaridiMob)</span>
+                  <span>رصد تحصيل الصندوق والسيولة النقدية اليومية والتحويلات</span>
                 </li>
                 <li className="flex items-center gap-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-purple-600" />

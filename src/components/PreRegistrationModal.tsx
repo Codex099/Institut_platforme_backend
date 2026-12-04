@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import { X, CheckCircle2, Clock, AlertCircle, Upload, Printer, ArrowLeft, KeyRound, Loader2 } from "lucide-react";
+import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { BRANCHES_DATA, COURSES_DATA, GROUPS_DATA } from "@/lib/mock-data";
 import { Course } from "@/types/database";
 import { apiClient, ApiBranch, ApiGroupAvailability } from "@/lib/api-client";
@@ -43,6 +44,7 @@ export const PreRegistrationModal: React.FC<PreRegistrationModalProps> = ({
 
   const [errorMsg, setErrorMsg] = useState("");
   const [referenceCode, setReferenceCode] = useState<string>("");
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [reservedUntil, setReservedUntil] = useState<string>("");
 
   // Load branches on open
@@ -603,7 +605,7 @@ export const PreRegistrationModal: React.FC<PreRegistrationModalProps> = ({
 
               <div className="flex items-center justify-center gap-3 pt-2">
                 <button
-                  onClick={() => window.print()}
+                  onClick={() => setIsPrintModalOpen(true)}
                   className="px-5 py-2.5 rounded-full border border-[#2D0C4E] text-[#2D0C4E] text-xs font-bold flex items-center gap-2 hover:bg-purple-50 cursor-pointer"
                 >
                   <Printer className="w-4 h-4" />
@@ -652,6 +654,24 @@ export const PreRegistrationModal: React.FC<PreRegistrationModalProps> = ({
         )}
 
       </div>
+
+      {/* Universal Institutional A4 Print Document */}
+      <UniversalPrintModal
+        isOpen={isPrintModalOpen}
+        onClose={() => setIsPrintModalOpen(false)}
+        templateType="registration_form"
+        data={{
+          branchName: backendBranches.find(b => b.id === selectedBranchId)?.name || "فرع الجزائر العاصمة - حيدرة",
+          branchCity: backendBranches.find(b => b.id === selectedBranchId)?.city || "الجزائر",
+          date: new Date().toISOString().split("T")[0],
+          refNumber: referenceCode || "PRE-884210",
+          fullName: fullName || "طالب معهد الفصاحة",
+          phone: phone || "0550 00 00 00",
+          chosenTrack: "برنامج التكوين اللغوي المعتمد",
+          supervisorName: "مصلحة التسجيل الإلكتروني",
+        }}
+      />
+
     </div>
   );
 };
