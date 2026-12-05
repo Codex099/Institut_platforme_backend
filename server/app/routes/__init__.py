@@ -35,11 +35,13 @@ from app.routes.settings import router as settings_router
 from app.routes.approvals import router as approvals_router
 from app.routes.branch_portal import router as branch_portal_router
 from app.routes.teacher_portal import router as teacher_portal_router
+from app.routes.inscription import router as inscription_router
 
 api_router = APIRouter()
 
 api_router.include_router(auth_router)
 api_router.include_router(public_router)
+api_router.include_router(inscription_router)
 api_router.include_router(branches_router)
 api_router.include_router(branch_portal_router)
 api_router.include_router(teacher_portal_router)

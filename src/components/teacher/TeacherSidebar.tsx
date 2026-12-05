@@ -15,6 +15,7 @@ import {
   ExternalLink,
   LogOut
 } from "lucide-react";
+import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
 
 export type TeacherTab = 
   | "dashboard" 
@@ -97,7 +98,42 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   ];
 
   return (
-    <aside className="w-64 sm:w-72 bg-[#FAF5FC] border-l border-purple-100 flex flex-col justify-between shrink-0 h-screen sticky top-0 py-6 px-4 select-none">
+    <>
+      <PortalMobileDrawer
+        title="المعهد الدولي لتعليم اللغات"
+        subtitle={`${teacherName} • بوابة الأساتذة`}
+        menuItems={menuItems}
+        activeTab={activeTab}
+        onSelectTab={(id) => setActiveTab(id as TeacherTab)}
+        quickTabIds={["dashboard", "attendance", "groups", "payroll"]}
+        dir={isEN ? "ltr" : "rtl"}
+        footerContent={
+          <div className="space-y-1.5">
+            <Link
+              href="/"
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-700 hover:bg-purple-100"
+            >
+              <span>العودة للرئيسية</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm("هل ترغب فعلاً في تسجيل الخروج من بوابة الأستاذ؟")) {
+                  localStorage.clear();
+                  window.location.href = "/login";
+                }
+              }}
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              <span>تسجيل الخروج</span>
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        }
+      />
+
+      <aside className="hidden lg:flex w-72 bg-[#FAF5FC] border-l border-purple-100 flex-col justify-between shrink-0 h-screen sticky top-0 py-6 px-4 select-none">
       
       {/* 1. شعار المعهد */}
       <div>
@@ -195,5 +231,6 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
       </div>
 
     </aside>
+    </>
   );
 };

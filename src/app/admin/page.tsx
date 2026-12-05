@@ -58,6 +58,8 @@ import {
 import { downloadCSV } from "@/lib/exportExcel";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
 import { CertificationItem, DEFAULT_CERTS_LIST } from "@/lib/useSiteContent";
+import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
+import { AdminInscriptionTab } from "@/components/admin/AdminInscriptionTab";
 
 export type AdminTab = 
   | "overview" 
@@ -67,6 +69,7 @@ export type AdminTab =
   | "approvals"
   | "cms" 
   | "courses" 
+  | "inscription"
   | "filters"
   | "finance" 
   | "audit"
@@ -1631,6 +1634,7 @@ function AdminPortalContent() {
     { id: "approvals", label: isEN ? "Sensitive Operations" : "العمليات الحساسة المعلقة", icon: ShieldAlert, badge: pendingApprovalsCount > 0 ? (isEN ? `${pendingApprovalsCount} req` : `${pendingApprovalsCount} طلب`) : undefined },
     { id: "cms", label: isEN ? "Website CMS Editor" : "محرر محتوى الموقع (CMS)", icon: FileEdit, badge: "WordPress" },
     { id: "courses", label: isEN ? "Courses & Pricing" : "البرامج وعروض الأسعار", icon: Layers, badge: `${offers.length} ${isEN ? "offers" : "دورة"}` },
+    { id: "inscription", label: isEN ? "Inscription Catalog & QR" : "كتالوج التسجيل والأسعار والملفات", icon: BookOpen, badge: "Live" },
     { id: "filters", label: isEN ? "Filters & Categories" : "إدارة الفلاتر والتخصصات", icon: Filter, badge: isEN ? "Live" : "حي" },
     { id: "finance", label: isEN ? "Treasury & Liquidity" : "الخزينة العامة والسيولة", icon: WalletCards },
     { id: "audit", label: isEN ? "Audit Logs & Security" : "سجل العمليات والأمان", icon: ShieldCheck },
@@ -1648,8 +1652,40 @@ function AdminPortalContent() {
         </div>
       )}
 
-      {/* 1. Sidebar */}
-      <aside className={`w-full lg:w-72 bg-[#1E0836] text-white p-5 lg:p-6 shrink-0 flex flex-col justify-between ${isEN ? "border-r" : "border-l"} border-white/10 select-none`}>
+      {/* Mobile & Tablet Drawer + Bottom Bar (<1024px) */}
+      <PortalMobileDrawer
+        title={isEN ? "General Director" : "المدير العام"}
+        subtitle={isEN ? "International Language Institute" : "المعهد الدولي لتعليم اللغات • الإدارة المركزية"}
+        menuItems={adminNavItems}
+        activeTab={activeTab}
+        onSelectTab={(id) => setActiveTab(id as AdminTab)}
+        quickTabIds={["overview", "branches", "courses", "finance"]}
+        dir={isEN ? "ltr" : "rtl"}
+        darkTheme
+        footerContent={
+          <div className="space-y-2">
+            <Link
+              href="/"
+              target="_blank"
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs text-purple-200 hover:bg-white/10"
+            >
+              <span>{isEN ? "Preview Public Site" : "معاينة الموقع"}</span>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full min-h-[44px] flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-rose-300 hover:bg-rose-950/40 cursor-pointer"
+            >
+              <LogOut className="w-4 h-4" />
+              <span>{isEN ? "Sign Out" : "تسجيل الخروج"}</span>
+            </button>
+          </div>
+        }
+      />
+
+      {/* 1. Desktop Sidebar */}
+      <aside className={`hidden lg:flex w-72 bg-[#1E0836] text-white p-6 shrink-0 flex-col justify-between ${isEN ? "border-r" : "border-l"} border-white/10 select-none h-screen sticky top-0 overflow-y-auto`}>
         <div className="space-y-6">
           <div className="flex items-center gap-3 pb-5 border-b border-white/10">
             <div className="w-11 h-11 rounded-2xl bg-[#F6CF57] text-[#2D0C4E] flex items-center justify-center shadow-lg font-black text-lg">
@@ -1658,9 +1694,9 @@ function AdminPortalContent() {
             <div>
               <div className="flex items-center gap-1.5">
                 <h1 className="text-base font-black text-white leading-tight">{isEN ? "General Director" : "المدير العام"}</h1>
-                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#F6CF57] text-[#2D0C4E] font-black">Big Boss</span>
+                <span className="text-[9px] px-1.5 py-0.5 rounded bg-[#F6CF57] text-[#2D0C4E] font-black">Admin</span>
               </div>
-              <p className="text-[11px] font-bold text-purple-300">{isEN ? "Al-Fasaha International • Central Admin" : "معهد الفصاحة الدولي • الإدارة المركزية"}</p>
+              <p className="text-[11px] font-bold text-purple-300">{isEN ? "International Language Institute" : "المعهد الدولي لتعليم اللغات"}</p>
             </div>
           </div>
 
@@ -4178,6 +4214,11 @@ function AdminPortalContent() {
               )}
 
             </div>
+          )}
+
+          {/* TAB: REAL-TIME INSCRIPTION CATALOG, GROUPS, PRICE PLANS & DOCUMENTS */}
+          {activeTab === "inscription" && (
+            <AdminInscriptionTab branches={branches} onToast={showToast} />
           )}
 
           {/* TAB 7: COURSES (مرتبطة بقاعدة بيانات العروض) */}

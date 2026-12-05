@@ -3,161 +3,143 @@
 import React from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, ShieldCheck, Trophy, HelpCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, ShieldCheck, Trophy, Building2, Globe } from "lucide-react";
 import { Lang, I18N_DATA } from "@/lib/i18n";
 import { useSiteContent } from "@/lib/useSiteContent";
 
 interface HeroProps {
   currentLang: Lang;
-  onOpenRegisterModal: () => void;
-  onOpenTestModal: () => void;
+  onOpenRegisterModal?: () => void;
+  onOpenTestModal?: () => void;
 }
 
-export const Hero: React.FC<HeroProps> = ({
-  currentLang,
-  onOpenRegisterModal,
-  onOpenTestModal,
-}) => {
-  const t = I18N_DATA[currentLang];
+export const Hero: React.FC<HeroProps> = ({ currentLang }) => {
+  const t = I18N_DATA[currentLang] || I18N_DATA.ar;
   const cms = useSiteContent();
   const isRTL = t.dir === "rtl";
 
-  return (
-    <section className="relative overflow-hidden pt-8 pb-14 md:pt-12 md:pb-20 bg-gradient-to-b from-[#FAF7FC] via-white to-[#FAF7FC]">
-      {/* دوائر خلفية خفيفة */}
-      <div className="absolute top-10 right-0 -mr-20 w-96 h-96 rounded-full bg-purple-100/40 blur-3xl -z-10" />
-      <div className="absolute bottom-0 left-0 -ml-20 w-80 h-80 rounded-full bg-amber-100/40 blur-3xl -z-10" />
+  const ArrowIcon = isRTL ? ArrowLeft : ArrowRight;
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
-          
-          {/* العمود 1 في DOM: النصوص والشارات */}
-          {/* في العربية RTL: يظهر تلقائياً على اليمين (مطابق للصورة 1) */}
-          {/* في الإنجليزية LTR: يظهر تلقائياً على اليسار */}
-          <div className="lg:col-span-7 flex flex-col justify-center">
-            
-            {/* شارة الاعتماد الرسمي */}
-            <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-[#FBF0D0] text-[#7A5300] text-xs sm:text-sm font-bold border border-[#F4E3AD] mb-5 w-fit shadow-2xs">
-              <ShieldCheck className="w-4 h-4 text-[#C28B00]" />
+  return (
+    <section className="relative overflow-hidden pt-6 pb-12 sm:pt-10 sm:pb-16 lg:pt-14 lg:pb-24 bg-gradient-to-b from-[#FAF8FC] via-white to-[#F4EFFA]/50">
+      {/* Subtle ambient glow */}
+      <div className="absolute -top-24 end-0 w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-purple-200/30 blur-3xl pointer-events-none" />
+      <div className="absolute -bottom-24 start-0 w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-[#F5C443]/20 blur-3xl pointer-events-none" />
+
+      <div className="relative max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
+          {/* Text & CTAs */}
+          <div className="lg:col-span-7 flex flex-col justify-center text-start">
+            {/* Accreditation pill */}
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#FEF7DF] text-[#7A5300] text-xs font-bold border border-amber-200/80 mb-5 w-fit shadow-2xs">
+              <ShieldCheck className="w-4 h-4 text-[#C28B00] shrink-0" />
               <span>{currentLang === "ar" ? cms.hero_badge : t.hero.accreditation}</span>
             </div>
 
-            {/* العنوان الرئيسي العريض */}
-            <h1 className="text-3xl sm:text-4xl md:text-5xl lg:text-[46px] font-black text-[#2D0C4E] leading-[1.28] tracking-tight mb-5">
+            {/* Headline */}
+            <h1 className="text-2xl sm:text-4xl lg:text-[46px] font-black text-[#1F0B36] leading-[1.28] tracking-tight mb-4 sm:mb-5">
               {currentLang === "ar" ? cms.hero_title : t.hero.title}
             </h1>
 
-            {/* الفقرة الوصفية */}
-            <p className="text-base sm:text-lg text-[#553E6A] font-medium leading-relaxed mb-8 max-w-2xl">
+            {/* Subtitle */}
+            <p className="text-sm sm:text-base lg:text-lg text-[#5B4670] font-medium leading-relaxed mb-7 sm:mb-8 max-w-2xl">
               {currentLang === "ar" ? cms.hero_subtitle : t.hero.subtitle}
             </p>
 
-            {/* أزرار الحجز والاختبار */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 mb-10 hero-cta-group">
-              {/* زر سجل الآن الأصفر: يأخذ الطالب إلى صفحة /register */}
+            {/* Dual Registration CTAs (Présentiel & Online) */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 mb-9">
               <Link
-                href="/register"
-                className="inline-flex items-center justify-center gap-3 px-8 py-4 rounded-full bg-[#F6CF57] hover:bg-[#E5B430] text-[#2D0C4E] font-black text-base shadow-lg hover:shadow-xl hover:scale-[1.02] active:scale-95 transition-all cursor-pointer"
+                href="/register?mode=presentiel"
+                className="min-h-[52px] inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl sm:rounded-full bg-[#F5C443] hover:bg-[#E4B230] text-[#1F0B36] font-black text-sm sm:text-base shadow-[0_8px_24px_-4px_rgba(245,196,67,0.5)] hover:shadow-xl active:scale-[0.98] transition-all"
               >
-                <span>{currentLang === "ar" ? cms.hero_primary_btn : t.hero.cta_register}</span>
-                {isRTL ? <ArrowLeft className="w-5 h-5" /> : <ArrowRight className="w-5 h-5" />}
+                <Building2 className="w-5 h-5 shrink-0" />
+                <span>{t.hero.cta_presentiel}</span>
+                <ArrowIcon className="w-4 h-4 shrink-0" />
               </Link>
 
-              {/* زر اختبار تحديد المستوى البنفسجي */}
-              <button
-                onClick={onOpenTestModal}
-                className="inline-flex items-center justify-center gap-2.5 px-6 py-4 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-white font-bold text-sm sm:text-base shadow-md hover:shadow-lg hover:scale-[1.02] active:scale-95 transition-all cursor-pointer"
+              <Link
+                href="/register?mode=online"
+                className="min-h-[52px] inline-flex items-center justify-center gap-2.5 px-7 py-3.5 rounded-2xl sm:rounded-full bg-[#2D0C4E] hover:bg-[#431670] text-white font-bold text-sm sm:text-base shadow-md hover:shadow-xl active:scale-[0.98] transition-all"
               >
-                <HelpCircle className="w-5 h-5 text-[#F6CF57]" />
-                <span>{t.hero.cta_test}</span>
-              </button>
+                <Globe className="w-5 h-5 text-[#F5C443] shrink-0" />
+                <span>{t.hero.cta_online}</span>
+                <ArrowIcon className="w-4 h-4 shrink-0 text-[#F5C443]" />
+              </Link>
             </div>
 
-            {/* شراكات أكاديمية ديبلوماسية */}
-            <div className="pt-6 border-t border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            {/* Partners strip */}
+            <div className="pt-5 border-t border-purple-100/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <h4 className="text-xs sm:text-sm font-black text-[#2D0C4E]">
+                <h4 className="text-xs sm:text-sm font-black text-[#1F0B36]">
                   {t.hero.diplomatic_partners}
                 </h4>
-                <p className="text-[11px] sm:text-xs text-[#7B6691] font-medium mt-0.5">
+                <p className="text-[11px] sm:text-xs text-[#7C6A90] font-medium mt-0.5">
                   {t.hero.diplomatic_sub}
                 </p>
               </div>
 
-              {/* شارات المراكز المعتمدة */}
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="px-3 py-1 rounded-md bg-[#2D0C4E] text-[#F6CF57] font-black text-xs tracking-wider shadow-2xs">
-                  DELE
-                </span>
-                <span className="px-3 py-1 rounded-md bg-[#2D0C4E] text-white font-black text-xs tracking-wider shadow-2xs">
-                  TCF
-                </span>
-                <span className="px-3 py-1 rounded-md bg-[#2D0C4E] text-[#F6CF57] font-black text-xs tracking-wider shadow-2xs">
-                  DELF
-                </span>
-                <span className="px-3 py-1 rounded-md bg-[#2D0C4E] text-white font-black text-xs tracking-wider shadow-2xs">
-                  Goethe
-                </span>
-                <span className="px-3 py-1 rounded-md bg-[#2D0C4E] text-[#F6CF57] font-black text-xs tracking-wider shadow-2xs">
-                  IELTS
-                </span>
+                {["DELE", "TCF", "DELF", "Goethe", "IELTS"].map((badge, i) => (
+                  <span
+                    key={badge}
+                    className={`px-3 py-1 rounded-lg font-black text-xs tracking-wider shadow-2xs ${
+                      i % 2 === 0
+                        ? "bg-[#2D0C4E] text-[#F5C443]"
+                        : "bg-[#F4EFFA] text-[#2D0C4E] border border-purple-200"
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                ))}
               </div>
             </div>
-
           </div>
 
-          {/* العمود 2 في DOM: الصورة وبطاقة نسبة النجاح */}
-          {/* في العربية RTL: يظهر تلقائياً على اليسار (مطابق للصورة 1) */}
-          {/* في الإنجليزية LTR: يظهر تلقائياً على اليمين */}
+          {/* Visual Card */}
           <div className="lg:col-span-5 flex justify-center">
-            <div className="relative w-full max-w-md lg:max-w-none">
-              {/* إطار الصورة */}
-              <div className="relative rounded-3xl p-2.5 bg-gradient-to-br from-[#E2CEF7] via-[#F4EBFC] to-[#DCC3F5] shadow-2xl transition-transform hover:scale-[1.01]">
-                <div className="relative w-full h-[360px] sm:h-[420px] md:h-[480px] rounded-[22px] overflow-hidden bg-purple-900">
+            <div className="relative w-full max-w-md lg:max-w-none pb-6 sm:pb-0">
+              <div className="relative rounded-3xl p-2 bg-gradient-to-br from-[#E6D6F8] via-[#F7F1FC] to-[#DFC8F6] shadow-[0_18px_45px_-12px_rgba(45,12,78,0.22)]">
+                <div className="relative w-full h-[260px] sm:h-[380px] lg:h-[460px] rounded-[20px] overflow-hidden bg-[#2D0C4E]">
                   <Image
                     src="https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1000&q=80"
-                    alt="Dar El Fassaha Students and Teachers"
+                    alt="Institute learning campus"
                     fill
+                    sizes="(max-width: 640px) 92vw, (max-width: 1024px) 448px, 42vw"
                     className="object-cover object-center"
                     priority
                   />
-                  <div className="absolute inset-0 bg-gradient-to-t from-[#2D0C4E]/60 via-transparent to-black/10" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-[#1E0836]/70 via-transparent to-black/10" />
                 </div>
 
-                {/* البطاقة العائمة أسفل الصورة (دورة الربيع 2025 + 98.4%) */}
-                <div className="absolute -bottom-5 left-4 right-4 sm:left-6 sm:right-6 bg-white/95 backdrop-blur-md rounded-2xl p-4 shadow-xl border border-purple-100 flex items-center justify-between gap-4">
-                  
-                  {/* يسار البطاقة في RTL: النسبة والكأس */}
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-[#F6CF57] text-[#2D0C4E] flex items-center justify-center shadow-md">
+                {/* Floating Stat Bar */}
+                <div className="relative sm:absolute sm:-bottom-5 sm:inset-x-6 -mt-6 mx-3 sm:mx-0 bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 shadow-xl border border-purple-100 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-[#F5C443] text-[#1F0B36] flex items-center justify-center shadow-sm shrink-0">
                       <Trophy className="w-5 h-5" />
                     </div>
-                    <div className="flex flex-col text-start">
-                      <span className="text-xl sm:text-2xl font-black text-[#2D0C4E] leading-none">
+                    <div className="min-w-0 text-start">
+                      <span className="text-lg sm:text-2xl font-black text-[#1F0B36] leading-none block">
                         98.4%
                       </span>
-                      <span className="text-[10px] text-gray-500 font-semibold">
+                      <span className="text-[10px] sm:text-[11px] text-[#7C6A90] font-semibold block truncate">
                         {t.hero.success_rate_label}
                       </span>
                     </div>
                   </div>
 
-                  {/* يمين البطاقة في RTL: اسم الدورة ومقاعد محدودة */}
-                  <div className="flex flex-col text-end">
-                    <span className="text-xs sm:text-sm font-black text-[#2D0C4E]">
+                  <div className="text-end shrink-0">
+                    <span className="text-xs sm:text-sm font-black text-[#2D0C4E] block">
                       {t.hero.spring_intake}
                     </span>
-                    <span className="text-[11px] font-bold text-rose-600 flex items-center justify-end gap-1 mt-0.5">
+                    <span className="text-[11px] font-bold text-rose-600 inline-flex items-center gap-1 mt-0.5">
                       <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
                       {t.hero.limited_seats}
                     </span>
                   </div>
-
                 </div>
               </div>
             </div>
           </div>
-
         </div>
       </div>
     </section>

@@ -92,7 +92,7 @@ function TeacherPortalContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFBFE] flex flex-row-reverse text-right" dir="rtl">
+    <div className="min-h-screen bg-[#FDFBFE] flex flex-col lg:flex-row-reverse text-right" dir="rtl">
       
       {/* 1. القائمة الجانبية للأستاذ على اليمين */}
       <TeacherSidebar 
@@ -115,7 +115,7 @@ function TeacherPortalContent() {
         />
 
         {/* جسم الصفحة المتغير حسب التبويب - متناسق ومتمركز في الوسط لجميع الشاشات */}
-        <main className="p-4 sm:p-6 lg:p-8 overflow-y-auto w-full max-w-[1600px] mx-auto">
+        <main className="p-4 sm:p-6 lg:p-8 pb-24 sm:pb-8 overflow-y-auto w-full max-w-[1600px] mx-auto">
           {activeTab === "dashboard" && (
             <TeacherDashboardTab 
               onGoToAttendance={() => setActiveTab("attendance")}

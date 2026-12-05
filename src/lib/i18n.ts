@@ -1,8 +1,8 @@
 // =======================================================================
-// ARABIC & ENGLISH LOCALIZATION (NO FRENCH)
+// MULTILINGUAL LOCALIZATION: ARABIC (RTL) + FRENCH (LTR) + ENGLISH (LTR)
 // =======================================================================
 
-export type Lang = "ar" | "en";
+export type Lang = "ar" | "fr" | "en";
 
 export interface LangStrings {
   dir: "rtl" | "ltr";
@@ -18,15 +18,20 @@ export interface LangStrings {
     certifications: string;
     testimonials: string;
     contact: string;
-    level_test: string;
+    online_register: string;
+    presentiel_register: string;
+    online_short: string;
+    presentiel_short: string;
+    login: string;
     register_now: string;
   };
   hero: {
     accreditation: string;
     title: string;
     subtitle: string;
+    cta_online: string;
+    cta_presentiel: string;
     cta_register: string;
-    cta_test: string;
     spring_intake: string;
     limited_seats: string;
     success_rate_label: string;
@@ -56,11 +61,6 @@ export interface LangStrings {
     title: string;
     subtitle: string;
     filter_all: string;
-    filter_en: string;
-    filter_fr: string;
-    filter_de: string;
-    filter_es: string;
-    filter_tr_it: string;
     fee_label: string;
     enroll_btn: string;
     currency: string;
@@ -79,24 +79,6 @@ export interface LangStrings {
     tag: string;
     title: string;
     subtitle: string;
-  };
-  form_section: {
-    tag: string;
-    title: string;
-    subtitle: string;
-    duration: string;
-    report: string;
-    card_title: string;
-    name_label: string;
-    name_ph: string;
-    phone_label: string;
-    phone_ph: string;
-    course_label: string;
-    course_ph: string;
-    branch_label: string;
-    branch_ph: string;
-    submit_btn: string;
-    note: string;
   };
   footer: {
     desc: string;
@@ -117,220 +99,301 @@ export interface LangStrings {
 export const I18N_DATA: Record<Lang, LangStrings> = {
   ar: {
     dir: "rtl",
-    hotline: "هاتف: +213 552 22 51 50",
-    notice: "التسجيلات مفتوحة لدورة الربيع 2025 - خصم 20% للطلبة والمهنيين | الجزائر العاصمة، وهران، قسنطينة",
+    hotline: "+213 550 12 34 56",
+    notice: "التسجيلات مفتوحة لدورة اللغات والدعم المدرسي — حضوري وأونلاين بمقاعد محدودة!",
     brand_title: "المعهد الدولي لتعليم اللغات",
     brand_sub: "المرجع الأكاديمي الوطني في تعليم اللغات",
     nav: {
       home: "الرئيسية",
-      courses: "دورات اللغات",
-      branches: "فروعنا بالجزائر",
-      faculty: "هيئة التدريس",
-      certifications: "شهادات معتمدة",
-      testimonials: "آراء الطلاب",
+      courses: "البرامج",
+      branches: "الفروع",
+      faculty: "الأساتذة",
+      certifications: "الشهادات",
+      testimonials: "الآراء",
       contact: "اتصل بنا",
-      level_test: "اختبار تحديد المستوى",
+      online_register: "التسجيل أونلاين",
+      presentiel_register: "التسجيل الحضوري",
+      online_short: "أونلاين",
+      presentiel_short: "حضوري",
+      login: "دخول المنصة",
       register_now: "سجل الآن",
     },
     hero: {
-      accreditation: "معتمد رسمياً من وزارة التكوين المهني ومراكز الامتحانات الدولية",
-      title: "بوابتك نحو العالم: إتقان اللغات العالمية بأعلى المعايير الأكاديمية في الجزائر",
-      subtitle: "معهد الفصاحة الدولي يمنحك تجربة تعليمية رائدة مع مدربين ناطقين أصليين، ومناهج معتمدة دولياً (IELTS, TOEFL, DELF, DELE, Goethe). انضم لأكثر من 15,000 خريج عبر فروعنا في الجزائر العاصمة، وهران، وقسنطينة.",
-      cta_register: "سجل الآن في دورات 2025",
-      cta_test: "احجز اختبار تحديد المستوى المجاني",
-      spring_intake: "دورة الربيع 2025",
+      accreditation: "معتمد رسمياً من مراكز الامتحانات الدولية",
+      title: "بوابتك نحو إتقان اللغات العالمية والتفوق الدراسي",
+      subtitle:
+        "تجربة تعليمية متكاملة تجمع بين الحضور الميداني في فروعنا والتكوين التفاعلي عن بُعد (Online) مع أساتذة معتمدين ومناهج دولية معترف بها.",
+      cta_online: "التسجيل أونلاين (عن بُعد)",
+      cta_presentiel: "التسجيل الحضوري (بالمعهد)",
+      cta_register: "ابدأ التسجيل الآن",
+      spring_intake: "التسجيلات مفتوحة",
       limited_seats: "مقاعد محدودة",
-      success_rate_label: "نسبة النجاح في الامتحانات الرسمية الدولية",
-      diplomatic_partners: "شراكات أكاديمية ديبلوماسية",
-      diplomatic_sub: "تحت إشراف مراكز الاعتماد الأوروبية والأمريكية المعتمدة في الجزائر",
+      success_rate_label: "نسبة النجاح في الامتحانات الدولية",
+      diplomatic_partners: "شراكات واعتمادات دولية",
+      diplomatic_sub: "تحضير رسمي لاجتياز الشهادات الأوروبية والأمريكية المعتمدة",
     },
     stats: {
       students_count: "+15,000",
-      students_label: "طالباً وخريجاً ناجحاً",
-      students_sub: "في المسارات الجامعية والمهنية والهجرة الأكاديمية",
-      students_tag: "توسع وطني",
+      students_label: "طالب وخريج متميز",
+      students_sub: "في المسارات اللغوية والأكاديمية والمهنية",
+      students_tag: "ثقة متواصلة",
       teachers_count: "+45",
-      teachers_label: "أستاذاً ناطقاً أصلياً ومعتمداً",
+      teachers_label: "أستاذ ومؤطر معتمد",
       teachers_sub: "حاصلون على شهادات CELTA و DELTA ودكتوراه في اللغويات",
-      teachers_tag: "كفاءة معتمدة",
+      teachers_tag: "كفاءة دولية",
       languages_count: "8",
-      languages_label: "لغات حية بمستويات CEFR",
-      languages_sub: "تدرج أكاديمي من المبتدئ (A1) حتى الطلاقة التامة (C2)",
-      languages_tag: "الإطار الأوروبي",
+      languages_label: "لغات حية ومواد دعم",
+      languages_sub: "تدرج أكاديمي من المستوى التأسيسي (A1) إلى الإتقان (C2)",
+      languages_tag: "معايير CEFR",
       success_count: "98.4%",
       success_label: "نسبة النجاح الرسمية",
       success_sub: "في اختبارات DELF و IELTS و TOEFL و Goethe",
       success_tag: "نتائج قياسية",
     },
     courses_section: {
-      tag: "التأهيل اللغوي الأكاديمي الدولي",
-      title: "برامجنا اللغوية المعتمدة لدورة 2025",
-      subtitle: "مناهج تفاعلية تلبي احتياجات الطلبة الجزائريين، الإطارات الدبلوماسية، والمهنيين مع شهادات تحضيرية رسمية.",
-      filter_all: "الكل (6)",
-      filter_en: "الإنجليزية للأعمال والأكاديمي",
-      filter_fr: "الفرنسية الرسمية DELF/DALF",
-      filter_de: "الألمانية للدراسة في ألمانيا",
-      filter_es: "الإسبانية",
-      filter_tr_it: "التركية والإيطالية",
-      fee_label: "تكلفة الدورة",
-      enroll_btn: "التحاق بالدورة",
+      tag: "البرامج والتكوينات المعتمدة",
+      title: "مساراتنا اللغوية والأكاديمية",
+      subtitle: "برامج حضورية وأونلاين مصممة بعناية للطلبة والتلاميذ والمهنيين بإشراف خبراء مختصين.",
+      filter_all: "الكل",
+      fee_label: "تكلفة التكوين",
+      enroll_btn: "حجز مقعد",
       currency: "دج",
     },
     branches_section: {
-      tag: "مواقعنا الإستراتيجية",
-      title: "مراكزنا في الجزائر العاصمة، وهران، وقسنطينة",
-      subtitle: "بنية تحتية راقية مجهزة بأحدث قاعات التفاعل الذكي، المخابر الصوتية، ومكتبات الوسائط المتعددة لضمان بيئة تعليمية عالمية.",
+      tag: "فروعنا المعتمدة",
+      title: "مراكزنا المجهزة للتكوين الحضوري",
+      subtitle: "قاعات ذكية وأفواج مصغرة ومخابر صوتية تضمن لك أفضل بيئة للتعلم والتواصل المباشر.",
     },
     faculty_section: {
       tag: "الكفاءات الأكاديمية",
-      title: "هيئة تدريسية دولية من الناطقين الأصليين",
-      subtitle: "أساتذة معتمدون من جامعات أكسفورد، كامبريدج، السوربون، ومعهد غوته، يحملون خبرات عريضة في التوجيه الفردي.",
+      title: "هيئة تدريسية دولية متخصصة",
+      subtitle: "نخبة من الأساتذة المعتمدين ذوي الخبرة الميدانية في التأطير اللغوي والتحضير للامتحانات.",
     },
     testimonials_section: {
-      tag: "قصص نجاح من الجزائر",
-      title: "ماذا يقول طلابنا وخريجونا؟",
-      subtitle: "شهادات موثقة من طلاب حققوا طموحاتهم في أكبر الجامعات والمؤسسات الدولية عبر فروعنا.",
-    },
-    form_section: {
-      tag: "تقييم مجاني فوري",
-      title: "احجز موعدك أو ابدأ اختبار تحديد المستوى المجاني الآن",
-      subtitle: "اختر لغتك المستهدفة وأقرب فرع إليك للحصول على استشارة أكاديمية مخصصة واختبار قياس كفاءة دقيق خلال 15 دقيقة فقط، بإشراف خبرائنا.",
-      duration: "مدة الاختبار: 15 دقيقة",
-      report: "تقرير أداء تفصيلي معتمد",
-      card_title: "استمارة التسجيل والاستشارة الفورية",
-      name_label: "الاسم الكامل",
-      name_ph: "أدخل اسمك الكريم",
-      phone_label: "رقم الهاتف (الجزائر)",
-      phone_ph: "05 / 06 / 07 XX XX XX",
-      course_label: "اللغة المراد تعلمها",
-      course_ph: "اختر اللغة...",
-      branch_label: "الفرع الأقرب إليك",
-      branch_ph: "اختر الفرع...",
-      submit_btn: "ابدأ التقييم واحجز مقعدك",
-      note: "* التسجيل يضمن لك جلسة استشارية وتحديد مستوى مجاني دون أي التزام مسبق",
+      tag: "تجارب طلابنا",
+      title: "ماذا يقول طلبتنا وخريجونا؟",
+      subtitle: "آراء حقيقية لمتعلمين حققوا أهدافهم الدراسية والمهنية عبر برامجنا الحضورية وعن بُعد.",
     },
     footer: {
-      desc: "صرح أكاديمي ديبلوماسي معتمد لتدريس اللغات الأجنبية والمعايير الدولية بالجمهورية الجزائرية الديمقراطية الشعبية.",
+      desc: "المعهد الدولي لتعليم اللغات — صرح أكاديمي رائد لتعليم اللغات الحية ودروس الدعم وفق المعايير الدولية.",
       accreditations_title: "الاعتمادات الدولية",
-      branches_title: "فروع المعهد بالجزائر",
-      links_title: "روابط تهمك",
-      newsletter_title: "النشرة الإخبارية الأكاديمية",
-      newsletter_desc: "اشترك لتلقي إتاحة الدورات، مواعيد اختبارات الاعتماد، والورش الدبلوماسية.",
-      newsletter_ph: "عنوان بريدك الإلكتروني",
-      newsletter_btn: "الانضمام للنشرة",
-      copyright: "© 2025 دار الفصاحة المعهد الدولي للغات الحية. جميع الحقوق محفوظة للجمهورية الجزائرية.",
+      branches_title: "فروع المعهد",
+      links_title: "روابط سريعة",
+      newsletter_title: "النشرة الأكاديمية",
+      newsletter_desc: "اشترك لتصلك مواعيد الدورات الجديدة وفتح الأفواج.",
+      newsletter_ph: "أدخل بريدك الإلكتروني",
+      newsletter_btn: "اشتراك",
+      copyright: "© 2026 المعهد الدولي لتعليم اللغات. جميع الحقوق محفوظة.",
       terms: "الشروط والأحكام",
       privacy: "سياسة الخصوصية",
       academic_acc: "الاعتماد الأكاديمي",
     },
   },
+  fr: {
+    dir: "ltr",
+    hotline: "+213 550 12 34 56",
+    notice: "Inscriptions ouvertes en Présentiel & Online — Langues vivantes & Cours de soutien (places limitées) !",
+    brand_title: "Institut International des Langues",
+    brand_sub: "Référence académique nationale en enseignement des langues",
+    nav: {
+      home: "Accueil",
+      courses: "Formations",
+      branches: "Centres",
+      faculty: "Enseignants",
+      certifications: "Certifications",
+      testimonials: "Avis",
+      contact: "Contact",
+      online_register: "Inscription Online",
+      presentiel_register: "Inscription Présentiel",
+      online_short: "Online",
+      presentiel_short: "Présentiel",
+      login: "Espace Membre",
+      register_now: "S'inscrire",
+    },
+    hero: {
+      accreditation: "Agréé pour la préparation aux certifications internationales",
+      title: "Votre passerelle vers la maîtrise des langues et la réussite scolaire",
+      subtitle:
+        "Une formation d'excellence en présentiel dans nos centres ou en ligne (Online) avec des enseignants certifiés et des programmes reconnus à l'international.",
+      cta_online: "Inscription Online (À distance)",
+      cta_presentiel: "Inscription Présentiel (En centre)",
+      cta_register: "Commencer l'inscription",
+      spring_intake: "Inscriptions ouvertes",
+      limited_seats: "Places limitées",
+      success_rate_label: "Taux de réussite aux examens officiels",
+      diplomatic_partners: "Partenariats & Certifications Internationales",
+      diplomatic_sub: "Préparation officielle aux diplômes européens et internationaux",
+    },
+    stats: {
+      students_count: "+15 000",
+      students_label: "Étudiants & Lauréats",
+      students_sub: "En langues vivantes et soutien scolaire",
+      students_tag: "Confiance durable",
+      teachers_count: "+45",
+      teachers_label: "Formateurs Certifiés",
+      teachers_sub: "Titulaires de certifications CELTA, DELTA et doctorats",
+      teachers_tag: "Expertise reconnue",
+      languages_count: "8",
+      languages_label: "Langues & Matières",
+      languages_sub: "Du niveau débutant (A1) à la maîtrise (C2)",
+      languages_tag: "Cadre CECRL",
+      success_count: "98,4%",
+      success_label: "Taux de réussite officiel",
+      success_sub: "Aux examens DELF, IELTS, TOEFL et Goethe",
+      success_tag: "Résultats prouvés",
+    },
+    courses_section: {
+      tag: "Programmes & Formations",
+      title: "Nos parcours linguistiques et académiques",
+      subtitle: "Des cours en présentiel et en ligne adaptés aux élèves, étudiants et professionnels.",
+      filter_all: "Tout",
+      fee_label: "Tarif de formation",
+      enroll_btn: "Réserver une place",
+      currency: "DA",
+    },
+    branches_section: {
+      tag: "Nos Centres Agréés",
+      title: "Nos campus dédiés aux cours en présentiel",
+      subtitle: "Salles interactives, petits groupes et encadrement personnalisé pour un apprentissage optimal.",
+    },
+    faculty_section: {
+      tag: "Corps Enseignant",
+      title: "Une équipe pédagogique internationale",
+      subtitle: "Des professeurs expérimentés dans l'enseignement des langues et la préparation aux examens.",
+    },
+    testimonials_section: {
+      tag: "Témoignages",
+      title: "Ce que disent nos apprenants",
+      subtitle: "Retours authentiques d'étudiants ayant atteint leurs objectifs académiques et professionnels.",
+    },
+    footer: {
+      desc: "Institut International des Langues — Établissement d'excellence pour les langues vivantes et le soutien scolaire.",
+      accreditations_title: "Accréditations Internationales",
+      branches_title: "Nos Centres",
+      links_title: "Liens Rapides",
+      newsletter_title: "Newsletter Académique",
+      newsletter_desc: "Recevez les dates de rentrée et disponibilités des groupes.",
+      newsletter_ph: "Votre adresse e-mail",
+      newsletter_btn: "S'abonner",
+      copyright: "© 2026 Institut International des Langues. Tous droits réservés.",
+      terms: "Conditions d'utilisation",
+      privacy: "Confidentialité",
+      academic_acc: "Accréditation",
+    },
+  },
   en: {
     dir: "ltr",
-    hotline: "Phone: +213 21 00 00 00",
-    notice: "Spring 2025 admissions open - 20% discount for students & professionals | Algiers, Oran, Constantine",
-    brand_title: "Dar El Fassaha",
-    brand_sub: "International Institute of Living Languages",
+    hotline: "+213 550 12 34 56",
+    notice: "Online & In-Person Registrations Open — Languages & Academic Support (limited seats)!",
+    brand_title: "International Language Institute",
+    brand_sub: "The National Academic Reference in Language Education",
     nav: {
       home: "Home",
-      courses: "Language Courses",
-      branches: "Our Campuses",
+      courses: "Programs",
+      branches: "Campuses",
       faculty: "Faculty",
       certifications: "Certifications",
-      testimonials: "Student Reviews",
-      contact: "Contact Us",
-      level_test: "Placement Test",
+      testimonials: "Reviews",
+      contact: "Contact",
+      online_register: "Online Registration",
+      presentiel_register: "In-Person Registration",
+      online_short: "Online",
+      presentiel_short: "In-Person",
+      login: "Portal Login",
       register_now: "Register Now",
     },
     hero: {
-      accreditation: "Officially accredited by Ministry of Vocational Training & International Exam Centers",
-      title: "Your Gateway to the World: Mastering Global Languages to the Highest Academic Standards in Algeria",
-      subtitle: "Dar El Fassaha delivers an exceptional learning journey with native certified lecturers and globally recognized programs (IELTS, TOEFL, DELF, DELE, Goethe). Join over 15,000 alumni across our branches in Algiers, Oran, and Constantine.",
-      cta_register: "Enroll in 2025 Sessions",
-      cta_test: "Book Free Placement Assessment",
-      spring_intake: "Spring Intake 2025",
+      accreditation: "Accredited preparation for international language certifications",
+      title: "Your Gateway to Global Languages and Academic Excellence",
+      subtitle:
+        "A seamless learning experience combining modern in-person campuses and live interactive Online tracks led by certified instructors.",
+      cta_online: "Online Registration",
+      cta_presentiel: "In-Person (Présentiel)",
+      cta_register: "Start Registration",
+      spring_intake: "Enrollment Open",
       limited_seats: "Limited Capacity",
-      success_rate_label: "Official Exam Pass Rate across Centers",
-      diplomatic_partners: "Academic & Diplomatic Partnerships",
-      diplomatic_sub: "Supervised by accredited European and American certification bodies in Algeria",
+      success_rate_label: "Official International Exam Pass Rate",
+      diplomatic_partners: "International Accreditations",
+      diplomatic_sub: "Official preparation for European and international diplomas",
     },
     stats: {
       students_count: "+15,000",
       students_label: "Successful Students & Alumni",
-      students_sub: "In academic, professional, and migration journeys",
-      students_tag: "National Expansion",
+      students_sub: "Across languages and academic support tracks",
+      students_tag: "Trusted Quality",
       teachers_count: "+45",
-      teachers_label: "Certified Native Instructors",
-      teachers_sub: "CELTA, DELTA, and Ph.D. holders in Applied Linguistics",
-      teachers_tag: "Proven Quality",
+      teachers_label: "Certified Instructors",
+      teachers_sub: "CELTA, DELTA, and applied linguistics specialists",
+      teachers_tag: "Proven Expertise",
       languages_count: "8",
-      languages_label: "Living Languages (CEFR)",
+      languages_label: "Languages & Subjects",
       languages_sub: "From Beginner (A1) to Full Mastery (C2)",
-      languages_tag: "European Framework",
+      languages_tag: "CEFR Framework",
       success_count: "98.4%",
       success_label: "Official Pass Rate",
       success_sub: "In DELF, IELTS, TOEFL, and Goethe exams",
-      success_tag: "Benchmark Results",
+      success_tag: "Top Results",
     },
     courses_section: {
-      tag: "International Academic Qualification",
-      title: "Our Accredited Language Programs – 2025 Intake",
-      subtitle: "Interactive curricula meeting the needs of Algerian university students, diplomats, and professionals.",
-      filter_all: "All (6)",
-      filter_en: "Business & Academic English",
-      filter_fr: "Official French DELF/DALF",
-      filter_de: "German for Study & Work",
-      filter_es: "Spanish",
-      filter_tr_it: "Turkish & Italian",
-      fee_label: "Course Tuition",
-      enroll_btn: "Join Course",
+      tag: "Accredited Curricula",
+      title: "Our Language & Academic Programs",
+      subtitle: "In-person and online tracks designed for students, pupils, and working professionals.",
+      filter_all: "All",
+      fee_label: "Tuition",
+      enroll_btn: "Reserve Seat",
       currency: "DZD",
     },
     branches_section: {
-      tag: "Strategic Locations",
-      title: "Our Campuses in Algiers, Oran, and Constantine",
-      subtitle: "State-of-the-art infrastructure equipped with smart interactive boards, audio labs, and multimedia centers.",
+      tag: "Our Campuses",
+      title: "Modern Centers for In-Person Learning",
+      subtitle: "Smart classrooms, small groups, and dedicated academic mentoring.",
     },
     faculty_section: {
-      tag: "Academic Excellence",
-      title: "International Faculty of Native Instructors",
-      subtitle: "Certified academics from Oxford, Cambridge, Sorbonne, and Goethe-Institut providing personalized mentoring.",
+      tag: "Academic Team",
+      title: "Certified International Faculty",
+      subtitle: "Experienced instructors specialized in language fluency and exam coaching.",
     },
     testimonials_section: {
-      tag: "Success Stories from Algeria",
-      title: "What Our Students & Alumni Say",
-      subtitle: "Verified testimonials from graduates who reached international universities and organizations.",
-    },
-    form_section: {
-      tag: "Instant Free Evaluation",
-      title: "Book Your Appointment or Start Your Free Placement Test Now",
-      subtitle: "Select your target language and nearest campus for a personalized diagnostic test in 15 minutes.",
-      duration: "Test Duration: 15 mins",
-      report: "Certified Performance Diagnostic",
-      card_title: "Quick Registration & Consultation Form",
-      name_label: "Full Name",
-      name_ph: "Enter your full name",
-      phone_label: "Phone Number (Algeria)",
-      phone_ph: "05 / 06 / 07 XX XX XX",
-      course_label: "Target Language",
-      course_ph: "Select language...",
-      branch_label: "Nearest Campus",
-      branch_ph: "Select campus...",
-      submit_btn: "Start Assessment & Hold Seat",
-      note: "* Pre-registration includes a free academic consultation and level test without prior commitment",
+      tag: "Student Stories",
+      title: "What Our Students Say",
+      subtitle: "Verified feedback from learners across our in-person and online cohorts.",
     },
     footer: {
-      desc: "Premier diplomatic and academic institute for teaching living languages in the People's Democratic Republic of Algeria.",
+      desc: "International Language Institute — Academic excellence in living languages and school support.",
       accreditations_title: "International Accreditations",
-      branches_title: "Our Campuses in Algeria",
-      links_title: "Useful Links",
+      branches_title: "Our Campuses",
+      links_title: "Quick Links",
       newsletter_title: "Academic Newsletter",
-      newsletter_desc: "Subscribe to receive course openings, certification dates, and diplomatic workshops.",
+      newsletter_desc: "Get notified about upcoming intakes and available groups.",
       newsletter_ph: "Enter your email address",
       newsletter_btn: "Subscribe",
-      copyright: "© 2025 Dar El Fassaha - International Institute of Living Languages. All rights reserved.",
+      copyright: "© 2026 International Language Institute. All rights reserved.",
       terms: "Terms & Conditions",
       privacy: "Privacy Policy",
-      academic_acc: "Academic Accreditation",
+      academic_acc: "Accreditation",
     },
   },
 };
+
+export function applyDocumentLanguage(lang: Lang) {
+  if (typeof document !== "undefined") {
+    const dir = lang === "ar" ? "rtl" : "ltr";
+    document.documentElement.lang = lang;
+    document.documentElement.dir = dir;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      localStorage.setItem("user_selected_lang", lang);
+      window.dispatchEvent(new CustomEvent("site_lang_changed", { detail: lang }));
+    } catch {}
+  }
+}
+
+export function getStoredLanguage(): Lang {
+  if (typeof window === "undefined") return "ar";
+  try {
+    const saved = localStorage.getItem("user_selected_lang");
+    if (saved === "ar" || saved === "fr" || saved === "en") return saved;
+  } catch {}
+  return "ar";
+}

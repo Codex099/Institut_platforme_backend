@@ -1,9 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import { ChevronRight, ChevronLeft, Award, Sparkles, GraduationCap } from "lucide-react";
-import { FACULTY_DATA } from "@/lib/mock-data";
+import { ChevronRight, ChevronLeft, GraduationCap } from "lucide-react";
 import { Lang, I18N_DATA } from "@/lib/i18n";
 
 interface FacultyMember {
@@ -28,13 +27,13 @@ interface FacultySectionProps {
 }
 
 export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) => {
-  const t = I18N_DATA[currentLang];
-  const [faculty, setFaculty] = useState<FacultyMember[]>(FACULTY_DATA);
+  const t = I18N_DATA[currentLang] || I18N_DATA.ar;
+  const isRTL = t.dir === "rtl";
+  const [faculty, setFaculty] = useState<FacultyMember[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [itemsPerPage, setItemsPerPage] = useState(4);
   const [isAutoPlay, setIsAutoPlay] = useState(true);
 
-  // Responsive items count per view
   useEffect(() => {
     const handleResize = () => {
       if (window.innerWidth < 640) {
@@ -47,21 +46,16 @@ export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) =
         setItemsPerPage(4);
       }
     };
-
     handleResize();
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
-  // Fetch real teachers from API
   useEffect(() => {
     fetch("/api/v1/teachers/accounts/all")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        const accounts = Array.isArray(data)
-          ? data
-          : data?.data ?? data?.accounts;
-
+        const accounts = Array.isArray(data) ? data : data?.data ?? data?.accounts;
         if (Array.isArray(accounts) && accounts.length > 0) {
           const defaultAvatars = [
             "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
@@ -74,21 +68,33 @@ export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) =
           const mapped: FacultyMember[] = accounts.map((tItem: TeacherAccount, idx: number) => ({
             id: tItem.id,
             name: tItem.full_name,
-            role: tItem.specialties || "أستاذ ومؤطر معتمد للغات الحية",
-            tag: tItem.branch_name || "كادر أكاديمي معتمد",
+            role:
+              tItem.specialties ||
+              (currentLang === "ar" ? "أستاذ ومؤطر معتمد" : "Formateur certifié"),
+            tag:
+              tItem.branch_name ||
+              (currentLang === "ar" ? "كادر أكاديمي معتمد" : "Équipe pédagogique"),
             tag_color: idx % 2 === 0 ? "yellow" : "purple",
-            bio: `أستاذ معتمد وخبير دولي لدى المعهد الدولي لتعليم اللغات، متخصص في تدريس وتأهيل الطلبة لاجتياز اختبارات الكفاءة والشهادات المعتمدة.`,
+            bio:
+              currentLang === "ar"
+                ? "أستاذ معتمد لدى المعهد الدولي لتعليم اللغات، متخصص في التأطير اللغوي والتحضير للامتحانات."
+                : currentLang === "fr"
+                  ? "Enseignant certifié spécialisé dans l'encadrement linguistique et la préparation aux examens."
+                  : "Certified instructor specialized in language mastery and exam preparation.",
             avatar: defaultAvatars[idx % defaultAvatars.length],
           }));
           setFaculty(mapped);
         }
       })
       .catch(() => {});
-  }, []);
+  }, [currentLang]);
 
   const maxIndex = Math.max(0, faculty.length - itemsPerPage);
 
-  // Auto carousel rotation
+  useEffect(() => {
+    setCurrentIndex((prev) => Math.min(prev, maxIndex));
+  }, [maxIndex]);
+
   useEffect(() => {
     if (!isAutoPlay || maxIndex === 0) return;
     const interval = setInterval(() => {
@@ -97,73 +103,61 @@ export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) =
     return () => clearInterval(interval);
   }, [isAutoPlay, maxIndex]);
 
-  const handlePrev = () => {
-    setCurrentIndex((prev) => (prev > 0 ? prev - 1 : maxIndex));
-  };
-
-  const handleNext = () => {
-    setCurrentIndex((prev) => (prev < maxIndex ? prev + 1 : 0));
-  };
+  if (faculty.length === 0) return null;
 
   return (
-    <section id="faculty" className="py-16 md:py-24 bg-gradient-to-b from-white via-purple-50/20 to-white relative overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Header with Navigation Controls */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-12">
-          <div className="text-right max-w-2xl">
-            <div className="flex items-center gap-2 mb-2.5">
-              <span className="text-xs sm:text-sm font-black text-[#A87900] tracking-wide uppercase inline-flex items-center gap-1.5 bg-amber-50 px-3 py-1 rounded-full border border-amber-200">
-                <GraduationCap className="w-4 h-4 text-[#A87900]" />
-                <span>{t.faculty_section.tag}</span>
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-                نخبة الأساتذة المعتمدين ✓
-              </span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#2D0C4E] tracking-tight mb-2">
+    <section
+      id="faculty"
+      className="py-14 sm:py-20 bg-gradient-to-b from-white via-[#F4EFFA]/40 to-white relative overflow-hidden"
+    >
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-10 text-start">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#FEF7DF] text-[#92400E] text-xs font-black border border-amber-200 mb-3">
+              <GraduationCap className="w-4 h-4" />
+              <span>{t.faculty_section.tag}</span>
+            </span>
+            <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-[#1F0B36] tracking-tight mb-2">
               {t.faculty_section.title}
             </h2>
-            <p className="text-sm sm:text-base text-[#68537C] font-medium leading-relaxed">
+            <p className="text-sm sm:text-base text-[#5B4670] font-medium leading-relaxed">
               {t.faculty_section.subtitle}
             </p>
           </div>
 
-          {/* Carousel Buttons */}
-          <div className="flex items-center gap-3 shrink-0 self-start md:self-end" dir="ltr">
+          <div className="flex items-center gap-2.5 shrink-0 self-start md:self-end" dir="ltr">
             <button
               type="button"
-              onClick={handlePrev}
+              onClick={() => setCurrentIndex((prev) => (prev > 0 ? prev - 1 : maxIndex))}
               onMouseEnter={() => setIsAutoPlay(false)}
               onMouseLeave={() => setIsAutoPlay(true)}
-              aria-label="Previous"
-              className="w-12 h-12 rounded-2xl bg-white border border-purple-200 text-[#2D0C4E] hover:bg-[#2D0C4E] hover:text-[#F6CF57] shadow-sm hover:shadow-md flex items-center justify-center transition-all cursor-pointer active:scale-95"
+              aria-label="Previous instructors"
+              className="touch-target rounded-2xl bg-white border border-purple-200 text-[#2D0C4E] hover:bg-[#2D0C4E] hover:text-[#F5C443] shadow-xs flex items-center justify-center transition-all cursor-pointer"
             >
-              <ChevronLeft className="w-6 h-6" />
+              <ChevronLeft className="w-5 h-5" />
             </button>
             <button
               type="button"
-              onClick={handleNext}
+              onClick={() => setCurrentIndex((prev) => (prev < maxIndex ? prev + 1 : 0))}
               onMouseEnter={() => setIsAutoPlay(false)}
               onMouseLeave={() => setIsAutoPlay(true)}
-              aria-label="Next"
-              className="w-12 h-12 rounded-2xl bg-white border border-purple-200 text-[#2D0C4E] hover:bg-[#2D0C4E] hover:text-[#F6CF57] shadow-sm hover:shadow-md flex items-center justify-center transition-all cursor-pointer active:scale-95"
+              aria-label="Next instructors"
+              className="touch-target rounded-2xl bg-white border border-purple-200 text-[#2D0C4E] hover:bg-[#2D0C4E] hover:text-[#F5C443] shadow-xs flex items-center justify-center transition-all cursor-pointer"
             >
-              <ChevronRight className="w-6 h-6" />
+              <ChevronRight className="w-5 h-5" />
             </button>
           </div>
         </div>
 
-        {/* Carousel Container */}
-        <div 
-          className="relative overflow-hidden p-1"
+        <div
+          className="relative overflow-hidden py-2"
           onMouseEnter={() => setIsAutoPlay(false)}
           onMouseLeave={() => setIsAutoPlay(true)}
         >
           <div
             className="flex transition-transform duration-500 ease-out"
             style={{
-              transform: `translateX(${currentLang === "ar" ? "" : "-"}${currentIndex * (100 / itemsPerPage)}%)`,
+              transform: `translateX(${isRTL ? "" : "-"}${currentIndex * (100 / itemsPerPage)}%)`,
             }}
           >
             {faculty.map((member) => {
@@ -171,58 +165,41 @@ export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) =
               return (
                 <div
                   key={member.id}
-                  className="px-3 shrink-0"
+                  className="px-2.5 shrink-0"
                   style={{ width: `${100 / itemsPerPage}%` }}
                 >
-                  <div className="bg-white h-full rounded-3xl p-6 border border-purple-100/90 shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col items-center text-center group hover:-translate-y-1.5 relative overflow-hidden">
-                    
-                    {/* Top Glow Decor */}
-                    <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-transparent via-[#F6CF57] to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
-
-                    {/* Circular Avatar */}
-                    <div className="relative w-28 h-28 sm:w-32 sm:h-32 mb-4 rounded-full p-1 bg-gradient-to-tr from-[#2D0C4E] to-[#F6CF57] group-hover:scale-105 transition-transform shadow-md">
+                  <div className="surface-card-interactive h-full p-6 flex flex-col items-center text-center group">
+                    <div className="relative w-24 h-24 sm:w-28 sm:h-28 mb-4 rounded-full p-1 bg-gradient-to-tr from-[#2D0C4E] to-[#F5C443] shadow-md">
                       <div className="relative w-full h-full rounded-full overflow-hidden bg-purple-100">
                         <Image
                           src={member.avatar}
                           alt={member.name}
                           fill
+                          sizes="(max-width: 640px) 120px, 128px"
                           className="object-cover"
                         />
                       </div>
                     </div>
 
-                    {/* Branch / Specialty Tag */}
                     <span
-                      className={`px-3 py-1 rounded-full text-[11px] font-black mb-3 shadow-2xs ${
+                      className={`px-3 py-1 rounded-full text-[11px] font-black mb-3 ${
                         isYellowTag
-                          ? "bg-[#FEF3C7] text-[#92400E] border border-amber-200"
-                          : "bg-[#F3E8FF] text-[#6B21A8] border border-purple-200"
+                          ? "bg-[#FEF7DF] text-[#92400E] border border-amber-200"
+                          : "bg-[#F4EFFA] text-[#5C248B] border border-purple-200"
                       }`}
                     >
                       {member.tag}
                     </span>
 
-                    {/* Name */}
-                    <h3 className="text-base sm:text-lg font-black text-[#2D0C4E] mb-1">
+                    <h3 className="text-base sm:text-lg font-black text-[#1F0B36] mb-1">
                       {member.name}
                     </h3>
-
-                    {/* Role */}
-                    <h4 className="text-xs font-bold text-[#A87900] mb-3">
+                    <h4 className="text-xs font-bold text-[#B57C00] mb-3 line-clamp-2">
                       {member.role}
                     </h4>
-
-                    {/* Bio */}
-                    <p className="text-xs text-[#5D4772] font-medium leading-relaxed line-clamp-3">
+                    <p className="text-xs text-[#5B4670] font-medium leading-relaxed line-clamp-3">
                       {member.bio}
                     </p>
-
-                    {/* Bottom Status */}
-                    <div className="mt-4 pt-3 border-t border-purple-50 w-full flex items-center justify-center gap-1.5 text-[10px] text-emerald-800 font-bold">
-                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                      <span>متاح للدورات الحالية</span>
-                    </div>
-
                   </div>
                 </div>
               );
@@ -230,23 +207,21 @@ export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) =
           </div>
         </div>
 
-        {/* Carousel Indicators / Dots */}
-        <div className="flex items-center justify-center gap-2 mt-8">
-          {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
-            <button
-              key={idx}
-              type="button"
-              onClick={() => setCurrentIndex(idx)}
-              aria-label={`Go to slide ${idx + 1}`}
-              className={`h-2.5 rounded-full transition-all cursor-pointer ${
-                currentIndex === idx
-                  ? "w-8 bg-[#2D0C4E]"
-                  : "w-2.5 bg-purple-200 hover:bg-purple-300"
-              }`}
-            />
-          ))}
-        </div>
-
+        {maxIndex > 0 && (
+          <div className="flex items-center justify-center gap-2 mt-6">
+            {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
+              <button
+                key={idx}
+                type="button"
+                onClick={() => setCurrentIndex(idx)}
+                aria-label={`Slide ${idx + 1}`}
+                className={`h-2.5 rounded-full transition-all cursor-pointer ${
+                  currentIndex === idx ? "w-7 bg-[#2D0C4E]" : "w-2.5 bg-purple-200 hover:bg-purple-300"
+                }`}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

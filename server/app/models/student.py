@@ -13,10 +13,15 @@ class Student(Base, TimestampMixin, SoftDeleteMixin):
     first_name = Column(String(100), nullable=False)
     last_name = Column(String(100), nullable=False)
     birth_date = Column(Date, nullable=True)
+    birth_place = Column(String(150), nullable=True)
     gender = Column(String(20), nullable=True)
     phone = Column(String(50), nullable=True)
     email = Column(String(180), nullable=True, index=True)
     address = Column(String(255), nullable=True)
+    education_level_id = Column(Integer, ForeignKey("education_levels.id", ondelete="SET NULL"), nullable=True)
+    education_level_detail = Column(String(255), nullable=True)
+    employee_sector = Column(String(150), nullable=True)
+    study_mode = Column(String(20), nullable=True)  # online | presentiel
     photo_document_id = Column(Integer, ForeignKey("documents.id", ondelete="SET NULL"), nullable=True)
     status = Column(String(30), default="candidate", nullable=False, index=True)  # candidate / active / archived
 

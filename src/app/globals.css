@@ -2,31 +2,112 @@
 
 @layer base {
   :root {
-    --font-sans: var(--font-cairo), 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-    --primary-plum: #2D0C4E;
-    --primary-purple-dark: #21083B;
-    --accent-gold: #F5C443;
-    --accent-gold-hover: #E5B430;
-    --bg-tint: #FAF7FC;
+    --font-sans: var(--font-cairo), var(--font-ibm-arabic), var(--font-jakarta), system-ui, -apple-system, sans-serif;
+
+    /* Core Brand Palette */
+    --color-primary: #2D0C4E;
+    --color-primary-deep: #1E0836;
+    --color-primary-hover: #431670;
+    --color-primary-soft: #F3ECFA;
+    --color-accent: #F5C443;
+    --color-accent-hover: #E4B230;
+    --color-accent-soft: #FEF7DF;
+
+    /* Neutral & Surface Scale */
+    --bg-canvas: #FAF8FC;
+    --bg-surface: #FFFFFF;
+    --bg-muted: #F4EFFA;
+    --text-primary: #1F0B36;
+    --text-secondary: #5B4670;
+    --text-muted: #7C6A90;
+    --border-subtle: rgba(45, 12, 78, 0.1);
+    --border-strong: rgba(45, 12, 78, 0.22);
+
+    /* Semantic Status Colors */
+    --color-success: #059669;
+    --color-warning: #D97706;
+    --color-error: #DC2626;
+
+    /* Elevation & Radii */
+    --shadow-card: 0 2px 12px -2px rgba(30, 8, 54, 0.06), 0 1px 4px -1px rgba(30, 8, 54, 0.04);
+    --shadow-elevated: 0 14px 36px -8px rgba(30, 8, 54, 0.14), 0 4px 12px -4px rgba(30, 8, 54, 0.06);
+    --radius-card: 1.5rem;
+    --radius-control: 0.875rem;
+
+    /* Motion */
+    --duration-fast: 150ms;
+    --duration-normal: 250ms;
   }
 
   html {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    -webkit-text-size-adjust: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   body {
-    background-color: #FAF7FC;
-    color: #2D0C4E;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: var(--font-sans);
-    overflow-x: hidden;
+    line-height: 1.65;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: clip;
+    top: 0 !important;
   }
+
+  h1, h2, h3, h4 {
+    line-height: 1.3;
+  }
+
+  /* Accessible keyboard focus ring */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  /* Prevent iOS Safari input auto-zoom on mobile devices */
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+}
+
+/* Respect user motion preferences */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Safe area padding for mobile notched devices */
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top);
+}
+
+/* Touch-first minimum target helper */
+.touch-target {
+  min-height: 44px;
+  min-width: 44px;
 }
 
 /* Custom modern scrollbar */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
 }
 
 ::-webkit-scrollbar-track {
@@ -42,26 +123,33 @@
   background: #8F6DA8;
 }
 
-/* Card hover and interactive transitions */
-.transition-smooth {
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+/* Subtle elevation utilities */
+.surface-card {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-card);
 }
 
-/* Badge glow effects */
-.glow-purple {
-  box-shadow: 0 10px 30px -5px rgba(45, 12, 78, 0.2);
+.surface-card-interactive {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-card);
+  border-radius: var(--radius-card);
+  transition: transform var(--duration-normal) cubic-bezier(0.4, 0, 0.2, 1),
+              box-shadow var(--duration-normal) cubic-bezier(0.4, 0, 0.2, 1),
+              border-color var(--duration-fast) ease;
 }
 
-.glow-gold {
-  box-shadow: 0 8px 24px -4px rgba(245, 196, 67, 0.35);
+.surface-card-interactive:hover {
+  box-shadow: var(--shadow-elevated);
+  border-color: var(--border-strong);
 }
-
 
 /* =========================================================================
    Official Institute Printable Templates & A4 Print Media Styles
    ========================================================================= */
 @media print {
-  /* Hide the rest of the application */
   body * {
     visibility: hidden !important;
   }
@@ -80,7 +168,6 @@
     max-height: none !important;
   }
 
-  /* Make the targeted official printable document visible */
   #printable-document,
   #printable-document * {
     visibility: visible !important;
@@ -88,7 +175,7 @@
 
   #printable-document {
     position: absolute !important;
-    left: 0 !important;
+    inset-inline-start: 0 !important;
     top: 0 !important;
     width: 100% !important;
     max-width: 100% !important;
@@ -102,13 +189,11 @@
     z-index: 999999 !important;
   }
 
-  /* Standard A4 Page Setup */
   @page {
     size: A4 portrait;
     margin: 10mm 12mm 10mm 12mm;
   }
 
-  /* Force browser to preserve table backgrounds, borders, and stamp colors */
   * {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -119,103 +204,11 @@
     display: none !important;
   }
 
-  /* Page break utilities */
   .page-break-after {
     page-break-after: always !important;
   }
+
   .page-break-inside-avoid {
     page-break-inside: avoid !important;
-  }
-}
-
-/* Hide annoying Google Translate banner & tooltip */
-.goog-te-banner-frame.skiptranslate,
-.goog-te-banner-frame,
-iframe.goog-te-banner-frame {
-  display: none !important;
-  visibility: hidden !important;
-}
-
-body {
-  top: 0px !important;
-}
-
-#goog-gt-tt,
-.goog-te-balloon-frame {
-  display: none !important;
-}
-
-.goog-text-highlight {
-  background: none !important;
-  box-shadow: none !important;
-}
-
-/* ==========================================================
-   MOBILE & UNIVERSAL RESPONSIVENESS OPTIMIZATIONS
-   ========================================================== */
-
-/* Prevent horizontal overflow on mobile devices */
-html, body {
-  max-width: 100vw;
-  overflow-x: hidden;
-}
-
-/* Mobile containers and responsive typography */
-@media (max-width: 640px) {
-  /* Ensure hero titles and headings never wrap awkwardly */
-  h1 {
-    font-size: 1.85rem !important;
-    line-height: 1.35 !important;
-  }
-  h2 {
-    font-size: 1.5rem !important;
-    line-height: 1.35 !important;
-  }
-  h3 {
-    font-size: 1.25rem !important;
-  }
-  
-  /* Ensure padding inside cards and sections is breathable */
-  .p-6, .p-8, .p-10, .p-14 {
-    padding: 1.25rem !important;
-  }
-  .px-6, .px-8 {
-    padding-left: 1rem !important;
-    padding-right: 1rem !important;
-  }
-  .py-16, .py-20, .py-24 {
-    padding-top: 2.5rem !important;
-    padding-bottom: 2.5rem !important;
-  }
-
-  /* Make sure flex button containers stack cleanly without overflowing */
-  .hero-cta-group {
-    flex-direction: column !important;
-    width: 100% !important;
-  }
-  .hero-cta-group > * {
-    width: 100% !important;
-    text-align: center !important;
-  }
-
-  /* Video player aspect ratio on phone */
-  .aspect-video {
-    min-height: 200px !important;
-  }
-
-  /* Form and modal inputs full width */
-  input, select, textarea {
-    font-size: 14px !important;
-  }
-}
-
-/* Tablet adjustments */
-@media (min-width: 641px) and (max-width: 1024px) {
-  .p-10, .p-14 {
-    padding: 2rem !important;
-  }
-  .py-20, .py-24 {
-    padding-top: 3.5rem !important;
-    padding-bottom: 3.5rem !important;
   }
 }

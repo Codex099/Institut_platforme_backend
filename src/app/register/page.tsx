@@ -1,1763 +1,2253 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
-import { LevelTestModal } from "@/components/LevelTestModal";
-import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
-import { Lang } from "@/lib/i18n";
-import { 
-  GraduationCap, 
-  Clock, 
-  ShieldAlert, 
-  CheckCircle2, 
-  ArrowLeft, 
-  ArrowRight, 
-  User, 
-  MapPin, 
-  BookOpen, 
-  Check, 
-  Sparkles, 
-  Phone, 
-  Mail, 
-  Calendar, 
-  Building2, 
-  HelpCircle, 
-  CreditCard, 
-  AlertCircle,
+import {
+  Building2,
+  Globe,
+  CheckCircle2,
+  ArrowLeft,
+  ArrowRight,
+  MapPin,
+  Phone,
+  BookOpen,
+  GraduationCap,
   Users,
+  Clock,
+  Zap,
+  PlusCircle,
+  X,
+  User,
+  Calendar,
+  Mail,
+  ShieldAlert,
+  WalletCards,
   UploadCloud,
-  FileCheck,
-  Printer,
-  Download,
-  Share2,
-  QrCode,
-  FileText,
-  ShieldCheck,
+  FileCheck2,
+  Trash2,
+  Eye,
+  AlertCircle,
   KeyRound,
-  RotateCcw
+  RotateCcw,
+  QrCode,
+  Download,
+  Printer,
+  Check,
+  Sparkles,
+  ExternalLink,
 } from "lucide-react";
+import { Lang, applyDocumentLanguage, getStoredLanguage } from "@/lib/i18n";
 
-// Types for DB dynamic data
-interface DbBranch {
+type TrackMode = "presentiel" | "online";
+
+interface BranchItem {
   id: number;
   name: string;
   city: string;
-  phone?: string;
-  address?: string;
-  is_active: number;
+  address: string;
+  phone: string;
+  google_maps_url?: string;
 }
 
-interface DbOffer {
+interface FormationTypeItem {
+  id: number;
+  code: "languages" | "support";
+  label_ar: string;
+  label_fr: string;
+  label_en: string;
+}
+
+interface FormationItem {
   id: number;
   code: string;
-  title: string;
-  language_code: string;
-  levels: string;
-  price_da: number;
-  color_tag?: string;
-  features?: string;
+  type_code: string;
+  name_ar: string;
+  name_fr: string;
+  name_en: string;
+  description_ar: string;
+  description_fr: string;
+  groups_count: number;
+  available_seats_total: number;
 }
 
-interface DbSlot {
+interface PricePlanItem {
   id: number;
-  branch_id: number;
-  day: string;
-  weekday?: string;
-  group_code: string;
-  subject_name: string;
-  subject_category?: string;
-  teacher_name?: string;
-  room_name?: string;
-  start_time: string;
-  end_time: string;
-  time_range: string;
-  enrolled_students: number;
-  max_capacity: number;
-  level_badge: string;
+  label_ar: string;
+  label_fr: string;
+  amount: number;
+  currency: string;
+  billing_period: string;
+  is_accelerated_rate: boolean;
 }
 
-export default function StudentRegisterPage() {
+interface GroupItem {
+  id: number;
+  formation_id: number;
+  branch_id: number | null;
+  mode: TrackMode;
+  group_code: string;
+  name_ar: string;
+  name_fr: string;
+  schedule_ar: string;
+  schedule_fr: string;
+  teacher_name: string;
+  room_name: string;
+  capacity: number;
+  enrolled_count: number;
+  remaining_seats: number;
+  is_full: boolean;
+  level_target: string;
+  is_accelerated: boolean;
+  price_plans: PricePlanItem[];
+}
+
+interface EducationLevelItem {
+  id: number;
+  category: "primaire" | "moyen" | "secondaire" | "employee" | "other";
+  code: string;
+  label_ar: string;
+  label_fr: string;
+  label_en: string;
+  requires_details: boolean;
+}
+
+interface SelectedSelection {
+  formation: FormationItem;
+  group: GroupItem;
+  price_plan_id: number | null;
+}
+
+interface UploadedDocInfo {
+  id: number;
+  doc_type: "national_id" | "photo" | "parental_authorization" | "level_certificate";
+  original_name: string;
+  mime_type: string;
+  file_size: number;
+  preview_url: string;
+}
+
+function RegisterFlowContent() {
+  const searchParams = useSearchParams();
   const [currentLang, setCurrentLang] = useState<Lang>("ar");
-  const [isTestModalOpen, setIsTestModalOpen] = useState(false);
-  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
-  
-  // 5-Step Flow:
-  // Step 1: Personal Info
-  // Step 2: Branch, Offer & Schedule & Teacher
-  // Step 3: Document Uploads
-  // Step 4: Account OTP Email Verification
-  // Step 5: Final Reservation Voucher
-  const [currentStep, setCurrentStep] = useState<1 | 2 | 3 | 4 | 5>(1);
+  const isRTL = currentLang === "ar";
+  const isFR = currentLang === "fr";
 
-  // Dynamic DB state
-  const [dbBranches, setDbBranches] = useState<DbBranch[]>([]);
-  const [dbOffers, setDbOffers] = useState<DbOffer[]>([]);
-  const [dbSlots, setDbSlots] = useState<DbSlot[]>([]);
-  const [isLoadingDb, setIsLoadingDb] = useState(true);
+  const tr = (ar: string, fr: string, en?: string) =>
+    isRTL ? ar : isFR ? fr : en || fr;
 
-  // Selected Objects
-  const [selectedBranchObj, setSelectedBranchObj] = useState<DbBranch | null>(null);
-  const [selectedOfferObj, setSelectedOfferObj] = useState<DbOffer | null>(null);
-  const [selectedSlotObj, setSelectedSlotObj] = useState<DbSlot | null>(null);
+  // Track mode ("presentiel" | "online")
+  const [mode, setMode] = useState<TrackMode>("presentiel");
+  const [stepIndex, setStepIndex] = useState<number>(0);
 
-  // Countdown timer for 48 hours (47:59:29)
-  const [timeLeft, setTimeLeft] = useState({
-    hours: 47,
-    minutes: 59,
-    seconds: 29,
+  // Catalog data from real DB
+  const [loadingConfig, setLoadingConfig] = useState(true);
+  const [branches, setBranches] = useState<BranchItem[]>([]);
+  const [formationTypes, setFormationTypes] = useState<FormationTypeItem[]>([]);
+  const [educationLevels, setEducationLevels] = useState<EducationLevelItem[]>([]);
+  const [onlineConfig, setOnlineConfig] = useState({
+    requires_documents: false,
+    requires_level: false,
   });
 
-  useEffect(() => {
-    const timer = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev.seconds > 0) {
-          return { ...prev, seconds: prev.seconds - 1 };
-        } else if (prev.minutes > 0) {
-          return { ...prev, minutes: prev.minutes - 1, seconds: 59 };
-        } else if (prev.hours > 0) {
-          return { hours: prev.hours - 1, minutes: 59, seconds: 59 };
-        }
-        return prev;
-      });
-    }, 1000);
+  // Dynamic step data
+  const [selectedBranchId, setSelectedBranchId] = useState<number | null>(null);
+  const [selectedTypeCode, setSelectedTypeCode] = useState<"languages" | "support">("languages");
+  const [formations, setFormations] = useState<FormationItem[]>([]);
+  const [loadingFormations, setLoadingFormations] = useState(false);
 
-    return () => clearInterval(timer);
-  }, []);
+  const [activeFormation, setActiveFormation] = useState<FormationItem | null>(null);
+  const [groups, setGroups] = useState<GroupItem[]>([]);
+  const [loadingGroups, setLoadingGroups] = useState(false);
 
-  // Fetch branches, offers, and timetable slots from DB
-  useEffect(() => {
-    async function fetchDbData() {
-      try {
-        setIsLoadingDb(true);
-        const [branchesRes, offersRes, slotsRes] = await Promise.all([
-          fetch("/api/v1/public/branches").then((r) => r.ok ? r.json() : []),
-          fetch("/api/v1/public/offers").then((r) => r.ok ? r.json() : []),
-          fetch("/api/v1/public/timetable-slots").then((r) => r.ok ? r.json() : [])
-        ]);
+  // Multi-selection of groups & chosen plans
+  const [selections, setSelections] = useState<SelectedSelection[]>([]);
 
-        const activeBranches: DbBranch[] = (branchesRes || []).filter((b: any) => b.is_active !== 0 && b.is_active !== false);
-        setDbBranches(activeBranches);
-        setDbOffers(offersRes || []);
-        setDbSlots(slotsRes || []);
-
-        if (activeBranches.length > 0) {
-          setSelectedBranchObj(activeBranches[0]);
-          setSelectedBranch(activeBranches[0].name);
-        }
-
-        if (offersRes && offersRes.length > 0) {
-          const firstOffer = offersRes[0];
-          setSelectedOfferObj(firstOffer);
-          setSelectedLanguage(firstOffer.title);
-          setSelectedLevel(firstOffer.levels || "A1 - B2");
-          setTotalFee(`${Number(firstOffer.price_da).toLocaleString()} دج`);
-        }
-
-        if (slotsRes && slotsRes.length > 0) {
-          const firstSlot = slotsRes[0];
-          setSelectedSlotObj(firstSlot);
-          setSelectedSchedule(`${firstSlot.day} | ${firstSlot.time_range || `${firstSlot.start_time} - ${firstSlot.end_time}`}`);
-          setSelectedGroupName(`فوج ${firstSlot.subject_name} (${firstSlot.group_code})`);
-        }
-      } catch (err) {
-        console.error("Failed to fetch registration dynamic DB data:", err);
-      } finally {
-        setIsLoadingDb(false);
-      }
-    }
-    fetchDbData();
-  }, []);
-
-  // Form State
-  const [arabicName, setArabicName] = useState("");
-  const [latinName, setLatinName] = useState("");
+  // Personal info
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [birthDate, setBirthDate] = useState("");
-  const [phone, setPhone] = useState("");
+  const [birthPlace, setBirthPlace] = useState("");
   const [email, setEmail] = useState("");
-  const [academicLevel, setAcademicLevel] = useState("طالب جامعي / ليسانس أو ماستر");
-  const [mainGoal, setMainGoal] = useState("الدراسة والتحضير لمنحة دراسية / امتحان دولي (Goethe / Cambridge / DELF)");
-  
-  // Minor / Guardian
+  const [phone, setPhone] = useState("");
+
+  // Age & Guardian (<18)
+  const [computedAge, setComputedAge] = useState<number | null>(null);
+  const isMinor = computedAge !== null && computedAge < 18;
   const [guardianName, setGuardianName] = useState("");
-  const [guardianRelation, setGuardianRelation] = useState("الأب");
+  const [guardianRel, setGuardianRel] = useState("father");
   const [guardianPhone, setGuardianPhone] = useState("");
   const [guardianEmail, setGuardianEmail] = useState("");
+  const [guardianIdNum, setGuardianIdNum] = useState("");
 
-  // Step 2, 3 & 5 State
-  const [selectedBranch, setSelectedBranch] = useState("الشلف- فرع الشطية");
-  const [selectedLanguage, setSelectedLanguage] = useState("الألمانية المكثفة للدراسة والعمل");
-  const [selectedTrack, setSelectedTrack] = useState("مسار المحادثة المكثفة والترجمة الدبلوماسية");
-  const [selectedLevel, setSelectedLevel] = useState("A1 إلى B2");
-  const [selectedSchedule, setSelectedSchedule] = useState("الأحد والثلاثاء | 14:00 - 16:30 (فترة مسائية)");
-  const [selectedGroupName, setSelectedGroupName] = useState("فوج الألمانية المكثف B2 (GER-B2-01)");
-  const [candidateId, setCandidateId] = useState("REG-2025-0812");
-  const [reservationCode, setReservationCode] = useState("FAS-2025-0812");
-  const [totalFee, setTotalFee] = useState("45,000 دج");
+  // Education Level
+  const [levelCategory, setLevelCategory] = useState<
+    "primaire" | "moyen" | "secondaire" | "employee" | "other" | ""
+  >("");
+  const [selectedLevelId, setSelectedLevelId] = useState<number | null>(null);
+  const [levelDetail, setLevelDetail] = useState("");
+  const [employeeSector, setEmployeeSector] = useState("");
 
-  // Document Uploads State (Step 3) - Defaults to false (waiting for user upload)
-  const [docIdUploaded, setDocIdUploaded] = useState(false);
-  const [docPhotoUploaded, setDocPhotoUploaded] = useState(false);
-  const [studentPhotoPreview, setStudentPhotoPreview] = useState<string | null>(null);
-  const [docDiplomaUploaded, setDocDiplomaUploaded] = useState(false);
-  const [docGuardianUploaded, setDocGuardianUploaded] = useState(false);
+  // Documents
+  const [draftKey, setDraftKey] = useState<string>("");
+  const [uploadedDocs, setUploadedDocs] = useState<Record<string, UploadedDocInfo>>({});
+  const [uploadingDocType, setUploadingDocType] = useState<string | null>(null);
 
-  // OTP State (Step 4)
+  // Confirmation dialog + OTP + Receipt
+  const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const [otpSent, setOtpSent] = useState(false);
   const [otpCode, setOtpCode] = useState("");
-  const [isSendingOtp, setIsSendingOtp] = useState(false);
-  const [isVerifyingOtp, setIsVerifyingOtp] = useState(false);
-  const [isEmailVerified, setIsEmailVerified] = useState(false);
-  const [otpError, setOtpError] = useState<string | null>(null);
-  const [otpDevCode, setOtpDevCode] = useState<string | null>(null);
   const [otpCooldown, setOtpCooldown] = useState(0);
+  const [isSendingOtp, setIsSendingOtp] = useState(false);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [idempotencyKey, setIdempotencyKey] = useState<string>("");
+  const [receiptData, setReceiptData] = useState<any>(null);
 
-  // Generated Student Account Credentials
-  const [generatedAccount, setGeneratedAccount] = useState<{
-    username: string;
-    display_username?: string;
-    password: string;
-    reservation_code: string;
-    matricule: string;
-  } | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const [agreeTerms, setAgreeTerms] = useState(true);
-  const [isSubmitted, setIsSubmitted] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
-
-  // Cooldown timer
-  useEffect(() => {
-    if (otpCooldown > 0) {
-      const timer = setTimeout(() => setOtpCooldown(otpCooldown - 1), 1000);
-      return () => clearTimeout(timer);
+  // Build ordered step IDs per track
+  const steps = React.useMemo(() => {
+    if (mode === "presentiel") {
+      return [
+        { id: "branch", label: tr("الفرع", "Centre", "Branch") },
+        { id: "formation", label: tr("التكوين", "Formation", "Program") },
+        { id: "groups", label: tr("الأفواج", "Groupes", "Groups") },
+        { id: "personal", label: tr("البيانات الشخصية", "Infos perso", "Personal") },
+        { id: "level", label: tr("المستوى الدراسي", "Niveau", "Level") },
+        { id: "price", label: tr("التسعيرة", "Tarifs", "Pricing") },
+        { id: "documents", label: tr("الوثائق", "Documents", "Documents") },
+        { id: "review", label: tr("المراجعة والتأكيد", "Confirmation", "Review") },
+        { id: "otp", label: tr("تأكيد OTP", "Code OTP", "OTP") },
+        { id: "receipt", label: tr("وصل التسجيل QR", "Reçu QR", "Receipt") },
+      ];
     }
+    const onlineSteps = [
+      { id: "formation", label: tr("التكوين أونلاين", "Formation Online", "Online Program") },
+      { id: "groups", label: tr("الأفواج", "Groupes", "Groups") },
+      { id: "personal", label: tr("البيانات الشخصية", "Infos perso", "Personal") },
+    ];
+    if (onlineConfig.requires_level) {
+      onlineSteps.push({ id: "level", label: tr("المستوى", "Niveau", "Level") });
+    }
+    onlineSteps.push({ id: "price", label: tr("خطة السعر", "Tarif", "Price Plan") });
+    if (onlineConfig.requires_documents) {
+      onlineSteps.push({ id: "documents", label: tr("الوثائق", "Documents", "Documents") });
+    }
+    onlineSteps.push(
+      { id: "review", label: tr("المراجعة والتأكيد", "Confirmation", "Review") },
+      { id: "otp", label: tr("تأكيد OTP", "Code OTP", "OTP") },
+      { id: "receipt", label: tr("وصل التسجيل QR", "Reçu QR", "Receipt") }
+    );
+    return onlineSteps;
+  }, [mode, onlineConfig, currentLang]);
+
+  const currentStepObj = steps[stepIndex] || steps[0];
+  const currentStepId = currentStepObj?.id || "branch";
+
+  // Init language & URL parameters
+  useEffect(() => {
+    const saved = getStoredLanguage();
+    setCurrentLang(saved);
+    applyDocumentLanguage(saved);
+  }, []);
+
+  useEffect(() => {
+    const urlMode = searchParams.get("mode");
+    const urlBranch = searchParams.get("branch");
+    if (urlMode === "online" || urlMode === "presentiel") {
+      setMode(urlMode);
+      setStepIndex(0);
+    }
+    if (urlBranch) {
+      const parsed = parseInt(urlBranch, 10);
+      if (!Number.isNaN(parsed)) setSelectedBranchId(parsed);
+    }
+  }, [searchParams]);
+
+  // Fetch initial catalog config
+  const fetchConfig = useCallback(async () => {
+    try {
+      setLoadingConfig(true);
+      const res = await fetch("/api/v1/inscription/catalog/config", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setBranches(data.branches || []);
+        setFormationTypes(data.formation_types || []);
+        setEducationLevels(data.education_levels || []);
+        if (data.online_config) setOnlineConfig(data.online_config);
+        setSelectedBranchId((prev) => prev || data.branches?.[0]?.id || null);
+      }
+    } catch {
+      // keep previous
+    } finally {
+      setLoadingConfig(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchConfig();
+  }, [fetchConfig]);
+
+  // Initialize / restore server draft
+  useEffect(() => {
+    const storageKey = "inscription_draft_key_v2";
+    const existing = typeof window !== "undefined" ? localStorage.getItem(storageKey) : null;
+    if (existing) {
+      setDraftKey(existing);
+      fetch(`/api/v1/inscription/drafts/${existing}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || data.status === "confirmed" || data.status === "approved") {
+            // Start fresh draft if already finalized
+            const fresh = `drf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            setDraftKey(fresh);
+            localStorage.setItem(storageKey, fresh);
+            return;
+          }
+          if (data.payload) {
+            const p = data.payload;
+            if (p.firstName) setFirstName(p.firstName);
+            if (p.lastName) setLastName(p.lastName);
+            if (p.birthDate) setBirthDate(p.birthDate);
+            if (p.birthPlace) setBirthPlace(p.birthPlace);
+            if (p.email) setEmail(p.email);
+            if (p.phone) setPhone(p.phone);
+            if (p.guardianName) setGuardianName(p.guardianName);
+            if (p.guardianRel) setGuardianRel(p.guardianRel);
+            if (p.guardianPhone) setGuardianPhone(p.guardianPhone);
+            if (p.guardianEmail) setGuardianEmail(p.guardianEmail);
+            if (p.levelCategory) setLevelCategory(p.levelCategory);
+            if (p.selectedLevelId) setSelectedLevelId(p.selectedLevelId);
+            if (p.levelDetail) setLevelDetail(p.levelDetail);
+            if (p.employeeSector) setEmployeeSector(p.employeeSector);
+            if (Array.isArray(p.selections) && p.selections.length > 0) {
+              setSelections(p.selections);
+            }
+          }
+          if (Array.isArray(data.documents)) {
+            const docMap: Record<string, UploadedDocInfo> = {};
+            data.documents.forEach((d: UploadedDocInfo) => {
+              docMap[d.doc_type] = d;
+            });
+            setUploadedDocs(docMap);
+          }
+        })
+        .catch(() => {});
+    } else {
+      const fresh = `drf_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+      setDraftKey(fresh);
+      if (typeof window !== "undefined") localStorage.setItem(storageKey, fresh);
+    }
+  }, []);
+
+  // Auto-save draft whenever key state changes (debounced)
+  useEffect(() => {
+    if (!draftKey || receiptData) return;
+    const timer = setTimeout(() => {
+      fetch("/api/v1/inscription/drafts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          draft_key: draftKey,
+          mode,
+          branch_id: mode === "presentiel" ? selectedBranchId : null,
+          payload: {
+            firstName,
+            lastName,
+            birthDate,
+            birthPlace,
+            email,
+            phone,
+            guardianName,
+            guardianRel,
+            guardianPhone,
+            guardianEmail,
+            levelCategory,
+            selectedLevelId,
+            levelDetail,
+            employeeSector,
+            selections,
+          },
+        }),
+      }).catch(() => {});
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [
+    draftKey,
+    mode,
+    selectedBranchId,
+    firstName,
+    lastName,
+    birthDate,
+    birthPlace,
+    email,
+    phone,
+    guardianName,
+    guardianRel,
+    guardianPhone,
+    guardianEmail,
+    levelCategory,
+    selectedLevelId,
+    levelDetail,
+    employeeSector,
+    selections,
+    receiptData,
+  ]);
+
+  // Fetch formations for current branch/type/mode
+  const fetchFormations = useCallback(async () => {
+    if (mode === "presentiel" && !selectedBranchId) return;
+    try {
+      setLoadingFormations(true);
+      const qs = new URLSearchParams({ mode });
+      if (mode === "presentiel" && selectedBranchId) qs.set("branch_id", String(selectedBranchId));
+      if (selectedTypeCode) qs.set("type_code", selectedTypeCode);
+      const res = await fetch(`/api/v1/inscription/catalog/formations?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const list: FormationItem[] = await res.json();
+        setFormations(list);
+      }
+    } catch {
+      setFormations([]);
+    } finally {
+      setLoadingFormations(false);
+    }
+  }, [mode, selectedBranchId, selectedTypeCode]);
+
+  useEffect(() => {
+    fetchFormations();
+  }, [fetchFormations]);
+
+  // Fetch groups for activeFormation + refetch on window focus for real-time capacity & pricing
+  const fetchGroups = useCallback(async () => {
+    if (!activeFormation) return;
+    try {
+      setLoadingGroups(true);
+      const qs = new URLSearchParams({
+        formation_id: String(activeFormation.id),
+        mode,
+      });
+      if (mode === "presentiel" && selectedBranchId) {
+        qs.set("branch_id", String(selectedBranchId));
+      }
+      const res = await fetch(`/api/v1/inscription/catalog/groups?${qs.toString()}`, {
+        cache: "no-store",
+      });
+      if (res.ok) {
+        const data: GroupItem[] = await res.json();
+        setGroups(data);
+        // Sync updated capacity / price plans into any selected items from this formation
+        setSelections((prev) =>
+          prev.map((sel) => {
+            const freshGroup = data.find((g) => g.id === sel.group.id);
+            if (!freshGroup) return sel;
+            return {
+              ...sel,
+              group: freshGroup,
+              price_plan_id:
+                freshGroup.price_plans.find((p) => p.id === sel.price_plan_id)?.id ||
+                freshGroup.price_plans[0]?.id ||
+                null,
+            };
+          })
+        );
+      }
+    } catch {
+      setGroups([]);
+    } finally {
+      setLoadingGroups(false);
+    }
+  }, [activeFormation, mode, selectedBranchId]);
+
+  useEffect(() => {
+    fetchGroups();
+  }, [fetchGroups]);
+
+  // Real-time refresh on focus & step change
+  useEffect(() => {
+    const onFocus = () => {
+      fetchConfig();
+      fetchFormations();
+      fetchGroups();
+    };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [fetchConfig, fetchFormations, fetchGroups]);
+
+  // Live age computation
+  useEffect(() => {
+    if (!birthDate || birthDate.length < 10) {
+      setComputedAge(null);
+      return;
+    }
+    const dob = new Date(birthDate);
+    if (Number.isNaN(dob.getTime())) {
+      setComputedAge(null);
+      return;
+    }
+    const today = new Date();
+    let age = today.getFullYear() - dob.getFullYear();
+    const m = today.getMonth() - dob.getMonth();
+    if (m < 0 || (m === 0 && today.getDate() < dob.getDate())) age--;
+    setComputedAge(age);
+  }, [birthDate]);
+
+  // OTP resend cooldown timer
+  useEffect(() => {
+    if (otpCooldown <= 0) return;
+    const t = setInterval(() => setOtpCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearInterval(t);
   }, [otpCooldown]);
 
-  // Send OTP
-  const handleSendOtp = async (showNotification = true) => {
-    if (!email || !email.includes("@")) {
-      showToast("يرجى التأكد من كتابة البريد الإلكتروني بشكل صحيح في الخطوة 1");
+  const handleModeSwitch = (nextMode: TrackMode) => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+    setSelections([]);
+    setActiveFormation(null);
+    setGroups([]);
+    setStepIndex(0);
+    setErrorMsg(null);
+  };
+
+  const toggleGroupSelection = (group: GroupItem) => {
+    if (!activeFormation || group.is_full) return;
+    setSelections((prev) => {
+      const exists = prev.some((s) => s.group.id === group.id);
+      if (exists) {
+        return prev.filter((s) => s.group.id !== group.id);
+      }
+      return [
+        ...prev,
+        {
+          formation: activeFormation,
+          group,
+          price_plan_id: group.price_plans[0]?.id || null,
+        },
+      ];
+    });
+  };
+
+  const handleSelectPricePlan = (groupId: number, planId: number) => {
+    setSelections((prev) =>
+      prev.map((s) => (s.group.id === groupId ? { ...s, price_plan_id: planId } : s))
+    );
+  };
+
+  const computedTotal = selections.reduce((sum, sel) => {
+    const plan =
+      sel.group.price_plans.find((p) => p.id === sel.price_plan_id) || sel.group.price_plans[0];
+    return sum + (plan ? Number(plan.amount) : 0);
+  }, 0);
+
+  // File upload handler
+  const handleFileUpload = async (
+    docType: "national_id" | "photo" | "parental_authorization" | "level_certificate",
+    file: File
+  ) => {
+    setErrorMsg(null);
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg(
+        tr(
+          "حجم الملف يتجاوز 5 ميغابايت.",
+          "La taille du fichier dépasse 5 Mo.",
+          "File size exceeds 5 MB."
+        )
+      );
       return;
     }
     try {
-      setIsSendingOtp(true);
-      setOtpError(null);
-      const res = await fetch("/api/v1/public/otp/send", {
+      setUploadingDocType(docType);
+      const fd = new FormData();
+      fd.append("file", file);
+      fd.append("draft_key", draftKey);
+      fd.append("doc_type", docType);
+
+      const res = await fetch("/api/v1/inscription/documents/upload", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), purpose: "registration" })
+        body: fd,
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.detail || data.message || "فشل إرسال رمز التحقق");
+        throw new Error(data.details || data.detail || "Upload failed");
       }
-      setOtpCooldown(60);
-      if (data.dev_code) {
-        setOtpDevCode(data.dev_code);
-      }
-      if (showNotification) {
-        showToast("تم إرسال رمز التحقق المكون من 6 أرقام إلى بريدك الإلكتروني بنجاح");
-      }
+      setUploadedDocs((prev) => ({ ...prev, [docType]: data }));
     } catch (err: any) {
-      setOtpError(err.message || "حدث خطأ أثناء إرسال رمز التأكيد");
+      setErrorMsg(err.message || "تعذر رفع الملف");
+    } finally {
+      setUploadingDocType(null);
+    }
+  };
+
+  const handleRemoveDoc = async (docType: string) => {
+    const doc = uploadedDocs[docType];
+    if (!doc) return;
+    await fetch(
+      `/api/v1/inscription/documents/${doc.id}?draft_key=${encodeURIComponent(draftKey)}`,
+      { method: "DELETE" }
+    ).catch(() => {});
+    setUploadedDocs((prev) => {
+      const next = { ...prev };
+      delete next[docType];
+      return next;
+    });
+  };
+
+  // Validate current step before advancing
+  const isCurrentStepValid = (): boolean => {
+    if (currentStepId === "branch") return Boolean(selectedBranchId);
+    if (currentStepId === "formation") return Boolean(activeFormation) || selections.length > 0;
+    if (currentStepId === "groups") return selections.length > 0;
+    if (currentStepId === "personal") {
+      const baseOk =
+        firstName.trim().length >= 2 &&
+        lastName.trim().length >= 2 &&
+        birthDate.length === 10 &&
+        birthPlace.trim().length >= 2 &&
+        email.includes("@") &&
+        phone.trim().length >= 6 &&
+        computedAge !== null &&
+        computedAge >= 4;
+      if (!baseOk) return false;
+      if (isMinor) {
+        return guardianName.trim().length >= 2 && guardianPhone.trim().length >= 6;
+      }
+      return true;
+    }
+    if (currentStepId === "level") {
+      if (!levelCategory || !selectedLevelId) return false;
+      if (levelCategory === "other" && levelDetail.trim().length < 2) return false;
+      if (levelCategory === "employee" && employeeSector.trim().length < 2) return false;
+      return true;
+    }
+    if (currentStepId === "price") {
+      return selections.length > 0 && selections.every((s) => Boolean(s.price_plan_id));
+    }
+    if (currentStepId === "documents") {
+      const hasBasic =
+        Boolean(uploadedDocs.national_id) &&
+        Boolean(uploadedDocs.photo) &&
+        (mode === "online" || Boolean(uploadedDocs.level_certificate));
+      if (!hasBasic) return false;
+      if (mode === "presentiel" && isMinor && !uploadedDocs.parental_authorization) return false;
+      return true;
+    }
+    return true;
+  };
+
+  const goToNextStep = () => {
+    setErrorMsg(null);
+    if (!isCurrentStepValid()) {
+      setErrorMsg(
+        tr(
+          "يرجى إكمال جميع الحقول الإلزامية قبل المتابعة.",
+          "Veuillez compléter tous les champs obligatoires avant de continuer.",
+          "Please complete all required fields to proceed."
+        )
+      );
+      return;
+    }
+    if (currentStepId === "review") {
+      setShowConfirmModal(true);
+      return;
+    }
+    if (stepIndex < steps.length - 1) {
+      setStepIndex(stepIndex + 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const goToPrevStep = () => {
+    setErrorMsg(null);
+    if (stepIndex > 0) {
+      setStepIndex(stepIndex - 1);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  };
+
+  const handleSendOtp = async () => {
+    setErrorMsg(null);
+    try {
+      setIsSendingOtp(true);
+      const res = await fetch("/api/v1/inscription/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), purpose: "registration" }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.details || data.detail || "Failed to send OTP");
+      }
+      setOtpSent(true);
+      setOtpCooldown(data.cooldown_seconds || 60);
+    } catch (err: any) {
+      setErrorMsg(err.message || "تعذر إرسال رمز OTP");
     } finally {
       setIsSendingOtp(false);
     }
   };
 
-  // Verify OTP & Finalize Registration in Real-Time DB
-  const handleVerifyOtp = async (e: React.FormEvent) => {
+  const handleProceedFromConfirmModal = async () => {
+    setShowConfirmModal(false);
+    if (!idempotencyKey) {
+      setIdempotencyKey(`idem_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`);
+    }
+    const otpStepIdx = steps.findIndex((s) => s.id === "otp");
+    if (otpStepIdx >= 0) {
+      setStepIndex(otpStepIdx);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+    await handleSendOtp();
+  };
+
+  const handleFinalizeRegistration = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!otpCode || otpCode.trim().length !== 6) {
-      setOtpError("يرجى إدخال رمز التحقق المكون من 6 أرقام كاملاً");
+    setErrorMsg(null);
+    if (otpCode.trim().length !== 6) {
+      setErrorMsg(tr("أدخل رمز التحقق المكون من 6 أرقام.", "Saisissez le code à 6 chiffres."));
       return;
     }
     try {
-      setIsVerifyingOtp(true);
-      setOtpError(null);
-      // 1. Verify OTP
-      const res = await fetch("/api/v1/public/otp/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim(), otp_code: otpCode.trim(), purpose: "registration" })
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.detail || data.message || "رمز التحقق غير صحيح أو انتهت صلاحيته");
-      }
-      setIsEmailVerified(true);
-
-      // 2. Finalize Registration in Real-Time Database (Users, Students, Admissions, Pre-registrations)
-      // Extract numeric fee
-      const numericFee = parseFloat(totalFee.replace(/[^\d.]/g, '')) || 18500;
-      const bId = selectedBranchObj?.id || 1;
-
-      const finalRes = await fetch("/api/v1/public/preregistrations/finalize", {
+      setIsConfirming(true);
+      const res = await fetch("/api/v1/inscription/confirm", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          draft_key: draftKey,
+          idempotency_key:
+            idempotencyKey || `idem_${draftKey}_${Date.now()}`,
+          mode,
+          branch_id: mode === "presentiel" ? selectedBranchId : null,
+          items: selections.map((s) => ({
+            formation_id: s.formation.id,
+            group_id: s.group.id,
+            price_plan_id: s.price_plan_id,
+          })),
+          first_name: firstName.trim(),
+          last_name: lastName.trim(),
+          birth_date: birthDate,
+          birth_place: birthPlace.trim(),
           email: email.trim(),
-          arabic_name: arabicName.trim(),
-          latin_name: latinName.trim(),
           phone: phone.trim(),
-          birth_date: birthDate.trim() || undefined,
-          gender: "male",
-          branch_id: bId,
-          branch_name: selectedBranch || "فرع معهد الفصاحة",
-          track_name: selectedGroupName || "دورة تكوينية معتمدة",
-          group_code: selectedSlotObj?.group_code || "GRP-STD",
-          group_name: selectedGroupName,
-          teacher_name: selectedSlotObj?.teacher_name || "أستاذ معتمد بالفرع",
-          schedule: selectedSchedule || "حسب الجدول المعتمد",
-          fee_amount: numericFee,
-        })
+          education_level_id: selectedLevelId,
+          education_level_detail: levelDetail.trim() || null,
+          employee_sector: employeeSector.trim() || null,
+          guardian: isMinor
+            ? {
+                full_name: guardianName.trim(),
+                relationship: guardianRel,
+                phone: guardianPhone.trim(),
+                email: guardianEmail.trim() || null,
+                national_id: guardianIdNum.trim() || null,
+              }
+            : null,
+          otp_code: otpCode.trim(),
+          confirmed_dialog: true,
+        }),
       });
-
-      const finalData = await finalRes.json();
-      if (finalRes.ok && finalData.data) {
-        setGeneratedAccount({
-          username: finalData.data.username,
-          display_username: finalData.data.display_username,
-          password: finalData.data.password,
-          reservation_code: finalData.data.reservation_code,
-          matricule: finalData.data.matricule,
-        });
-        setReservationCode(finalData.data.reservation_code);
-        setCandidateId(finalData.data.matricule);
-        showToast("تم التحقق بنجاح! تم إنشاء حساب الطالب وإرسال بيانات الدخول إلى بريدك الإلكتروني.");
-      } else {
-        const randNum = Math.floor(1000 + Math.random() * 9000);
-        setReservationCode(`FAS-2025-${randNum}`);
-        setCandidateId(`REG-2025-${randNum}`);
-        showToast("تم التحقق من الحساب بنجاح! جاري إصدار وصل الحجز...");
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.details || data.detail || "فشل تأكيد التسجيل");
       }
-
-      setTimeout(() => {
-        setCurrentStep(5);
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      }, 700);
+      setReceiptData(data);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("inscription_draft_key_v2");
+      }
+      const receiptIdx = steps.findIndex((s) => s.id === "receipt");
+      if (receiptIdx >= 0) setStepIndex(receiptIdx);
+      window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err: any) {
-      setOtpError(err.message || "رمز التحقق غير صحيح");
+      setErrorMsg(err.message || "خطأ في التحقق من OTP");
     } finally {
-      setIsVerifyingOtp(false);
+      setIsConfirming(false);
     }
   };
 
-  const handleNextStep1 = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!arabicName.trim() || !latinName.trim() || !birthDate.trim() || !phone.trim() || !email.trim()) {
-      showToast("يرجى ملء جميع الحقول الإلزامية الأساسية للمتابعة (*).");
-      return;
-    }
-    if (!agreeTerms) {
-      showToast("يرجى الموافقة على التعهد الإداري وشروط التسجيل للمتابعة.");
-      return;
-    }
-    setCurrentStep(2);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleNextStep2 = () => {
-    if (!selectedBranch) {
-      showToast("يرجى اختيار فرع المعهد (إلزامي)");
-      return;
-    }
-    if (!selectedLanguage) {
-      showToast("يرجى اختيار الدورة أو اللغة المطلوبة (إلزامي)");
-      return;
-    }
-    if (!selectedSchedule) {
-      showToast("يرجى اختيار التوقيت الأسبوعي المناسب (إلزامي)");
-      return;
-    }
-    setCurrentStep(3);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  const handleNextStep3 = () => {
-    if (!docIdUploaded) {
-      showToast("يرجى رفع بطاقة التعريف البيومترية أو جواز السفر للمتابعة (إلزامي *)");
-      return;
-    }
-    if (!docPhotoUploaded) {
-      showToast("يرجى رفع الصورة الشمسية الرسمية للمتابعة (إلزامي *)");
-      return;
-    }
-    setCurrentStep(4);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-    if (!isEmailVerified && otpCooldown === 0) {
-      handleSendOtp(false);
-    }
-  };
+  const selectedBranch = branches.find((b) => b.id === selectedBranchId) || null;
+  const subLevelsForCategory = educationLevels.filter((l) => l.category === levelCategory);
+  const progressPercent = Math.round(((stepIndex + 1) / steps.length) * 100);
 
   return (
-    <div className="min-h-screen bg-[#FAF5FC] text-right font-sans selection:bg-[#F6CF57] selection:text-[#2D0C4E]" dir="rtl">
-      
-      {/* Toast Alert */}
-      {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-2xl bg-[#2D0C4E] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#F6CF57] animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 className="w-4 h-4 text-[#F6CF57]" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
-
-      {/* 1. الشريط العلوي الكامل الموحد - نفس شريط الصفحة الرئيسية تماماً */}
+    <div
+      className="min-h-screen flex flex-col bg-[#FAF8FC] text-[#1F0B36]"
+      dir={isRTL ? "rtl" : "ltr"}
+    >
       <Header
         currentLang={currentLang}
-        onLanguageChange={(lang) => setCurrentLang(lang)}
-        onOpenTestModal={() => setIsTestModalOpen(true)}
+        onLanguageChange={setCurrentLang}
+        activeTrack={mode}
+        hideBottomBar
       />
 
-      {/* Main Container */}
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
-        
-        {/* 2. Hero Banner (مطابقة تماماً للصورة 5) */}
-        <div className="bg-gradient-to-r from-[#2D0C4E] to-[#4A1578] rounded-3xl p-6 sm:p-9 text-white shadow-xl relative overflow-hidden">
-          <div className="relative z-10 space-y-3">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="px-3 py-1 rounded-full bg-[#F6CF57] text-[#2D0C4E] text-xs font-black shadow-xs">
-                بوابة التسجيل والالتحاق 2024 / 2025
-              </span>
-              <span className="px-3 py-1 rounded-full bg-white/10 text-white text-xs font-bold">
-                دورة الفوج المكثف • تشرين 2025
-              </span>
-            </div>
-
-            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight">
-              حجز المقعد الأكاديمي والالتحاق بالمعهد الدولي
-            </h1>
-
-            <p className="text-xs sm:text-sm text-purple-200 max-w-2xl leading-relaxed font-medium">
-              استمارة التسجيل الرسمي في البرامج الأكاديمية للدبلومات الدولية المعتمدة للغات الحية والترجمة (CEFR / Cambridge / Goethe / DELE)
-            </p>
-
-            <div className="pt-2 flex items-center gap-3 text-xs text-[#F6CF57] font-bold">
-              <Sparkles className="w-4 h-4" />
-              <span>المقاعد المتبقية في هذه الدورة: 14 مقعداً فقط</span>
-            </div>
-          </div>
-        </div>
-
-        {/* 3. تنبيه هام وقاعدة إدارية قطعية (48h Countdown Banner - مطابقة تماماً للصورة 5) */}
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col md:flex-row items-start md:items-center justify-between gap-5">
-          <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-md">
-              <ShieldAlert className="w-6 h-6" />
-            </div>
-            <div className="space-y-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-black text-sm sm:text-base text-amber-950">
-                  تنبيه هام وقاعدة إدارية قطعية
-                </h3>
-                <span className="px-2.5 py-0.5 rounded-full bg-amber-200 text-amber-900 text-[10px] font-black">
-                  مدة الصلاحية: 48 ساعة
+      <main className="flex-1 w-full max-w-5xl mx-auto px-3 sm:px-6 py-5 sm:py-9 pb-28 sm:pb-12 space-y-6">
+        {/* Track Selector Cards (Online vs Présentiel) - hidden once receipt issued */}
+        {currentStepId !== "receipt" && (
+          <section className="space-y-3 no-print">
+            <div className="text-center space-y-1">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF7DF] text-[#92400E] text-[11px] font-black border border-amber-200">
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>
+                  {tr(
+                    "بوابة التسجيل الإلكتروني الرسمية",
+                    "Portail d'inscription officiel",
+                    "Official Registration Portal"
+                  )}
                 </span>
-              </div>
-              <p className="text-xs sm:text-sm text-amber-900/90 leading-relaxed font-medium">
-                فترة حجز المقعد المؤقت محددة بـ **48 ساعة** من لحظة إتمام التسجيل. يعد الحجز المبدئي ملغى تلقائياً ويتاح المقعد لقوائم الانتظار ما لم يتم تثبيته بتسوية مصاريف الدراسة بفرع المعهد المختار لدى شباك الصندوق وتأكيد الوصل المالي.
-              </p>
-            </div>
-          </div>
-
-          {/* Active Countdown Box */}
-          <div className="bg-white rounded-2xl p-4 border border-amber-200 text-center shrink-0 shadow-xs w-full md:w-auto">
-            <span className="text-[10px] text-gray-500 font-bold block mb-1">
-              المهلة المتبقية لتأكيد الحجز
-            </span>
-            <div className="text-2xl sm:text-3xl font-black text-amber-600 font-mono tracking-wider" dir="ltr">
-              {String(timeLeft.hours).padStart(2, "0")}:{String(timeLeft.minutes).padStart(2, "0")}:{String(timeLeft.seconds).padStart(2, "0")}
-            </div>
-          </div>
-        </div>
-
-        {/* 4. 5-Step Registration Stepper */}
-        <div className="bg-white rounded-2xl p-2 border border-purple-100 shadow-sm grid grid-cols-2 md:grid-cols-5 gap-2">
-          
-          {/* الخطوة 1 */}
-          <button
-            type="button"
-            onClick={() => setCurrentStep(1)}
-            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              currentStep === 1
-                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
-                : "text-gray-600 hover:bg-purple-50"
-            }`}
-          >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono ${
-              currentStep === 1 ? "bg-[#F6CF57] text-[#2D0C4E]" : "bg-gray-200 text-gray-700"
-            }`}>
-              1
-            </span>
-            <span>البيانات الشخصية</span>
-          </button>
-
-          {/* الخطوة 2 */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!arabicName || !latinName || !phone || !email || !birthDate) {
-                showToast("يرجى ملء جميع الحقول الإلزامية في الخطوة الأولى أولاً");
-                return;
-              }
-              setCurrentStep(2);
-            }}
-            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              currentStep === 2
-                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
-                : "text-gray-600 hover:bg-purple-50"
-            }`}
-          >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono ${
-              currentStep === 2 ? "bg-[#F6CF57] text-[#2D0C4E]" : "bg-gray-200 text-gray-700"
-            }`}>
-              2
-            </span>
-            <span>الفرع والمؤطر</span>
-          </button>
-
-          {/* الخطوة 3 */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!selectedBranch || !selectedLanguage || !selectedSchedule) {
-                showToast("يرجى تحديد اختيارات الخطوة الثانية أولاً");
-                return;
-              }
-              setCurrentStep(3);
-            }}
-            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              currentStep === 3
-                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
-                : "text-gray-600 hover:bg-purple-50"
-            }`}
-          >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono ${
-              currentStep === 3 ? "bg-[#F6CF57] text-[#2D0C4E]" : "bg-gray-200 text-gray-700"
-            }`}>
-              3
-            </span>
-            <span>رفع الوثائق</span>
-          </button>
-
-          {/* الخطوة 4 */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!docIdUploaded || !docPhotoUploaded) {
-                showToast("يرجى رفع الوثائق الإلزامية في الخطوة الثالثة أولاً");
-                return;
-              }
-              setCurrentStep(4);
-            }}
-            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              currentStep === 4
-                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
-                : "text-gray-600 hover:bg-purple-50"
-            }`}
-          >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono ${
-              currentStep === 4 ? "bg-[#F6CF57] text-[#2D0C4E]" : "bg-gray-200 text-gray-700"
-            }`}>
-              4
-            </span>
-            <span>تأكيد الحساب (OTP)</span>
-          </button>
-
-          {/* الخطوة 5 */}
-          <button
-            type="button"
-            onClick={() => {
-              if (!isEmailVerified) {
-                showToast("يرجى تأكيد الحساب برمز OTP أولاً للوصول إلى الوصل");
-                return;
-              }
-              setCurrentStep(5);
-            }}
-            className={`py-3 px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-              currentStep === 5
-                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
-                : "text-gray-600 hover:bg-purple-50"
-            }`}
-          >
-            <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-mono ${
-              currentStep === 5 ? "bg-[#F6CF57] text-[#2D0C4E]" : "bg-gray-200 text-gray-700"
-            }`}>
-              5
-            </span>
-            <span>وصل الحجز</span>
-          </button>
-
-        </div>
-
-        {/* 5. نموذج المرحلة الأولى: إدخال البيانات الشخصية والأكاديمية للطالب (مطابقة تماماً للصورة 5) */}
-        {currentStep === 1 && (
-          <form onSubmit={handleNextStep1} className="bg-white rounded-3xl p-6 sm:p-9 border border-purple-100 shadow-sm space-y-7">
-            
-            <div className="pb-4 border-b border-purple-100">
-              <span className="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-1 rounded-full inline-block mb-1">
-                المرحلة الأولى • استمارة التسجيل المبدئي
               </span>
-              <h2 className="text-lg sm:text-xl font-black text-[#2D0C4E]">
-                المرحلة الأولى: إدخال البيانات الشخصية والأكاديمية للطالب
-              </h2>
+              <h1 className="text-xl sm:text-3xl font-black text-[#1F0B36]">
+                {tr(
+                  "اختر مسار التسجيل المناسب لك",
+                  "Choisissez votre mode d'inscription",
+                  "Choose Your Registration Track"
+                )}
+              </h1>
             </div>
 
-            {/* القسم 1: بيانات الهوية الشخصية والصورة الرسمية */}
-            <div className="space-y-4">
-              <h3 className="font-black text-xs sm:text-sm text-[#2D0C4E] flex items-center gap-2">
-                <User className="w-4 h-4 text-[#8957BD]" />
-                <span>بيانات الهوية الشخصية والصورة الرسمية للطالب</span>
-              </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
+              <button
+                type="button"
+                onClick={() => handleModeSwitch("presentiel")}
+                className={`min-h-[76px] p-4 sm:p-5 rounded-2xl border-2 text-start flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                  mode === "presentiel"
+                    ? "bg-[#FEF7DF] border-[#2D0C4E] shadow-md ring-2 ring-[#F5C443]/50"
+                    : "bg-white border-purple-100 hover:border-purple-300"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                      mode === "presentiel"
+                        ? "bg-[#2D0C4E] text-[#F5C443]"
+                        : "bg-[#F4EFFA] text-[#2D0C4E]"
+                    }`}
+                  >
+                    <Building2 className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-sm sm:text-base font-black text-[#1F0B36] block">
+                      {tr("التسجيل الحضوري (Présentiel)", "Inscription Présentiel", "In-Person (Présentiel)")}
+                    </span>
+                    <span className="text-xs text-[#5B4670] font-medium block truncate">
+                      {tr(
+                        "دراسة مباشرة في أقرب فرع معتمد مع اختيار الأفواج",
+                        "Cours en centre dans la branche la plus proche",
+                        "Attend classes at your nearest campus"
+                      )}
+                    </span>
+                  </div>
+                </div>
+                {mode === "presentiel" && (
+                  <CheckCircle2 className="w-6 h-6 text-[#2D0C4E] shrink-0" />
+                )}
+              </button>
 
-              {/* حقل رفع الصورة الشمسية الرسمية للطالب مباشرة في المرحلة الأولى */}
-              <div className="p-4 rounded-2xl bg-purple-50/60 border border-purple-200/80 flex flex-col sm:flex-row items-center gap-4">
-                <div className="w-24 h-28 rounded-2xl border-2 border-dashed border-purple-300 bg-white flex flex-col items-center justify-center overflow-hidden shrink-0 shadow-xs relative group">
-                  {studentPhotoPreview ? (
-                    <img 
-                      src={studentPhotoPreview} 
-                      alt="صورة الطالب" 
-                      className="w-full h-full object-cover rounded-xl"
-                    />
-                  ) : (
-                    <div className="text-center p-2">
-                      <User className="w-8 h-8 text-purple-400 mx-auto mb-1" />
-                      <span className="text-[9px] text-gray-500 font-bold block">صورة الطالب</span>
-                    </div>
+              <button
+                type="button"
+                onClick={() => handleModeSwitch("online")}
+                className={`min-h-[76px] p-4 sm:p-5 rounded-2xl border-2 text-start flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                  mode === "online"
+                    ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-md ring-2 ring-[#F5C443]/60"
+                    : "bg-white border-purple-100 hover:border-purple-300"
+                }`}
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${
+                      mode === "online"
+                        ? "bg-[#F5C443] text-[#2D0C4E]"
+                        : "bg-[#F4EFFA] text-[#2D0C4E]"
+                    }`}
+                  >
+                    <Globe className="w-6 h-6" />
+                  </div>
+                  <div className="min-w-0">
+                    <span className="text-sm sm:text-base font-black block">
+                      {tr("التسجيل أونلاين (Online)", "Inscription Online", "Online Registration")}
+                    </span>
+                    <span
+                      className={`text-xs font-medium block truncate ${
+                        mode === "online" ? "text-purple-200" : "text-[#5B4670]"
+                      }`}
+                    >
+                      {tr(
+                        "دروس تفاعلية مباشرة عن بُعد مع أفواج مخصصة",
+                        "Cours interactifs à distance sans déplacement",
+                        "Live distance learning cohorts"
+                      )}
+                    </span>
+                  </div>
+                </div>
+                {mode === "online" && (
+                  <CheckCircle2 className="w-6 h-6 text-[#F5C443] shrink-0" />
+                )}
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Responsive Stepper: Compact Progress Bar on Mobile (<640px), Pill Bar on Tablet/Desktop */}
+        {currentStepId !== "receipt" && (
+          <div className="surface-card p-3.5 sm:p-4 no-print">
+            {/* Mobile Compact Bar */}
+            <div className="sm:hidden space-y-2">
+              <div className="flex items-center justify-between text-xs font-black text-[#1F0B36]">
+                <span>
+                  {tr(
+                    `المرحلة ${stepIndex + 1} من ${steps.length}: ${currentStepObj?.label}`,
+                    `Étape ${stepIndex + 1}/${steps.length} : ${currentStepObj?.label}`
+                  )}
+                </span>
+                <span className="font-mono text-[#5C248B]">{progressPercent}%</span>
+              </div>
+              <div className="w-full h-2.5 rounded-full bg-[#F4EFFA] overflow-hidden">
+                <div
+                  className="h-full bg-gradient-to-r from-[#2D0C4E] to-[#F5C443] rounded-full transition-all duration-300"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Tablet / Desktop Step Pills */}
+            <div className="hidden sm:flex items-center gap-2 overflow-x-auto pb-1">
+              {steps.map((st, idx) => {
+                const isDone = idx < stepIndex;
+                const isActive = idx === stepIndex;
+                return (
+                  <button
+                    key={st.id}
+                    type="button"
+                    disabled={idx > stepIndex}
+                    onClick={() => {
+                      if (idx < stepIndex) setStepIndex(idx);
+                    }}
+                    className={`min-h-[40px] px-3.5 py-2 rounded-xl text-xs font-black inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all ${
+                      isActive
+                        ? "bg-[#2D0C4E] text-[#F5C443] shadow-sm"
+                        : isDone
+                          ? "bg-emerald-50 text-emerald-800 border border-emerald-200 cursor-pointer"
+                          : "bg-[#FAF8FC] text-[#7C6A90] border border-purple-100 opacity-70 cursor-not-allowed"
+                    }`}
+                  >
+                    <span
+                      className={`w-5 h-5 rounded-full text-[10px] flex items-center justify-center font-mono ${
+                        isActive
+                          ? "bg-[#F5C443] text-[#2D0C4E]"
+                          : isDone
+                            ? "bg-emerald-600 text-white"
+                            : "bg-purple-100 text-[#5B4670]"
+                      }`}
+                    >
+                      {isDone ? <Check className="w-3 h-3" /> : idx + 1}
+                    </span>
+                    <span>{st.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Selected Groups Persistent Chip Summary Bar */}
+        {selections.length > 0 && currentStepId !== "receipt" && (
+          <div className="bg-white rounded-2xl p-3.5 sm:p-4 border border-purple-200/80 shadow-xs space-y-2 no-print">
+            <div className="flex items-center justify-between gap-2 text-xs font-black text-[#2D0C4E]">
+              <span>
+                {tr(
+                  `الاختيارات المحفوظة (${selections.length}):`,
+                  `Sélections conservées (${selections.length}) :`
+                )}
+              </span>
+              {currentStepId !== "formation" && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const idx = steps.findIndex((s) => s.id === "formation");
+                    if (idx >= 0) setStepIndex(idx);
+                  }}
+                  className="text-xs font-black text-[#5C248B] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <PlusCircle className="w-3.5 h-3.5" />
+                  <span>{tr("إضافة تكوين آخر", "Ajouter une formation")}</span>
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {selections.map((sel) => (
+                <span
+                  key={sel.group.id}
+                  className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#F4EFFA] border border-purple-200 text-xs font-bold text-[#1F0B36]"
+                >
+                  <span>
+                    {isRTL ? sel.formation.name_ar : sel.formation.name_fr} — {sel.group.group_code}
+                  </span>
+                  {sel.group.is_accelerated && (
+                    <span className="px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 text-[10px] font-black">
+                      {tr("مكثف", "Accéléré")}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Remove selection"
+                    onClick={() =>
+                      setSelections((prev) => prev.filter((x) => x.group.id !== sel.group.id))
+                    }
+                    className="p-0.5 rounded-full hover:bg-rose-100 text-rose-600 cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Error Alert */}
+        {errorMsg && (
+          <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-800 text-xs sm:text-sm font-bold flex items-center gap-3">
+            <AlertCircle className="w-5 h-5 text-rose-600 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        {/* ============================================================
+            STEP VIEWS
+           ============================================================ */}
+        <div className="surface-card p-5 sm:p-8 space-y-6">
+          {/* STEP: BRANCH (Présentiel only) */}
+          {currentStepId === "branch" && (
+            <div className="space-y-5">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {tr(
+                    "1. اختر أقرب فرع إليك للدراسة الحضورية",
+                    "1. Choisissez le centre le plus proche"
+                  )}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "يتم عرض التكوينات والأفواج المتاحة فعلياً في الفرع المختار.",
+                    "Les formations et groupes affichés dépendent directement du centre sélectionné."
+                  )}
+                </p>
+              </div>
+
+              {loadingConfig ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {[1, 2].map((i) => (
+                    <div key={i} className="h-32 rounded-2xl bg-[#F4EFFA] animate-pulse" />
+                  ))}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {branches.map((b) => {
+                    const selected = selectedBranchId === b.id;
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedBranchId(b.id);
+                          setSelections([]);
+                          setActiveFormation(null);
+                        }}
+                        className={`p-5 rounded-2xl border-2 text-start space-y-2.5 transition-all cursor-pointer ${
+                          selected
+                            ? "bg-[#FEF7DF]/60 border-[#2D0C4E] shadow-md"
+                            : "bg-white border-purple-100 hover:border-purple-300"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="px-3 py-1 rounded-full bg-[#2D0C4E] text-[#F5C443] text-[11px] font-black">
+                            {b.city || "الجزائر"}
+                          </span>
+                          {selected && <CheckCircle2 className="w-5 h-5 text-[#2D0C4E]" />}
+                        </div>
+                        <h3 className="text-base font-black text-[#1F0B36]">{b.name}</h3>
+                        <p className="text-xs text-[#5B4670] font-medium flex items-start gap-1.5">
+                          <MapPin className="w-4 h-4 text-[#5C248B] shrink-0 mt-0.5" />
+                          <span>{b.address}</span>
+                        </p>
+                        {b.phone && (
+                          <p className="text-xs font-mono font-bold text-[#1F0B36]" dir="ltr">
+                            {b.phone}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP: FORMATION TYPE & AVAILABLE FORMATIONS (No prices shown here) */}
+          {currentStepId === "formation" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {mode === "presentiel"
+                    ? tr(
+                        "2. اختر نوع التكوين واللغة أو المادة المطلوبة",
+                        "2. Choisissez le type et la formation souhaitée"
+                      )
+                    : tr(
+                        "1. اختر التكوين المتاح أونلاين",
+                        "1. Choisissez votre formation en ligne"
+                      )}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "اختر أولاً بين اللغات الحية أو دروس الدعم، ثم حدد التخصص لعرض الأفواج المتاحة.",
+                    "Sélectionnez d'abord Langues ou Cours de soutien, puis choisissez votre discipline."
+                  )}
+                </p>
+              </div>
+
+              {/* Formation Types: Languages vs Support */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {formationTypes.map((ft) => {
+                  const active = selectedTypeCode === ft.code;
+                  return (
+                    <button
+                      key={ft.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedTypeCode(ft.code);
+                        setActiveFormation(null);
+                      }}
+                      className={`min-h-[68px] p-4 rounded-2xl border-2 text-start flex items-center justify-between gap-3 transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-md"
+                          : "bg-[#FAF8FC] text-[#1F0B36] border-purple-100 hover:border-purple-300"
+                      }`}
+                    >
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                            active ? "bg-[#F5C443] text-[#2D0C4E]" : "bg-white text-[#5C248B]"
+                          }`}
+                        >
+                          {ft.code === "languages" ? (
+                            <BookOpen className="w-5 h-5" />
+                          ) : (
+                            <GraduationCap className="w-5 h-5" />
+                          )}
+                        </div>
+                        <span className="text-sm sm:text-base font-black">
+                          {isRTL ? ft.label_ar : isFR ? ft.label_fr : ft.label_en}
+                        </span>
+                      </div>
+                      {active && <CheckCircle2 className="w-5 h-5 text-[#F5C443]" />}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Available Formations from DB (No Prices) */}
+              {loadingFormations ? (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {[1, 2, 3, 4].map((i) => (
+                    <div key={i} className="h-24 rounded-2xl bg-[#F4EFFA] animate-pulse" />
+                  ))}
+                </div>
+              ) : formations.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-[#FAF8FC] border border-purple-100 text-center text-sm font-bold text-[#7C6A90]">
+                  {tr(
+                    "لا توجد تكوينات متاحة حالياً لهذا الاختيار.",
+                    "Aucune formation disponible pour cette sélection."
                   )}
                 </div>
-
-                <div className="space-y-1.5 text-right flex-1">
-                  <div className="flex items-center gap-2">
-                    <h4 className="font-black text-xs text-[#2D0C4E]">الصورة الشمسية الرسمية للطالب (Photo d'identité):</h4>
-                    <span className="text-[10px] bg-purple-200 text-purple-900 px-2 py-0.5 rounded-full font-bold">مطلوبة لإصدار بطاقة الطالب</span>
-                  </div>
-                  <p className="text-[11px] text-gray-500">
-                    يرجى إرفاق صورة شمسية حديثة واضحة (خلفية بيضاء أو فاتحة) لإدراجها في ملفك وبطاقتك المدرسية الرسمية.
-                  </p>
-                  <label className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white border border-purple-300 hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs cursor-pointer shadow-2xs transition-colors">
-                    <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
-                    <span>{studentPhotoPreview ? "تغيير الصورة المختارة" : "اختيار ورفع الصورة الشمسية"}</span>
-                    <input 
-                      type="file" 
-                      accept="image/*" 
-                      className="hidden" 
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) {
-                          const reader = new FileReader();
-                          reader.onload = () => {
-                            setStudentPhotoPreview(reader.result as string);
-                            setDocPhotoUploaded(true);
-                            showToast("تم تحميل وتثبيت الصورة الشمسية للطالب بنجاح ✓");
-                          };
-                          reader.readAsDataURL(file);
-                        }
-                      }} 
-                    />
-                  </label>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {formations.map((f) => {
+                    const isPicked = activeFormation?.id === f.id;
+                    const alreadyHasGroup = selections.some((s) => s.formation.id === f.id);
+                    return (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveFormation(f);
+                          const grpIdx = steps.findIndex((s) => s.id === "groups");
+                          if (grpIdx >= 0) setStepIndex(grpIdx);
+                        }}
+                        className={`p-4 sm:p-5 rounded-2xl border-2 text-start space-y-2 transition-all cursor-pointer ${
+                          isPicked || alreadyHasGroup
+                            ? "bg-[#FEF7DF]/60 border-[#2D0C4E] shadow-sm"
+                            : "bg-white border-purple-100 hover:border-purple-300"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-black px-2.5 py-0.5 rounded-full bg-[#F4EFFA] text-[#5C248B]">
+                            {f.groups_count} {tr("أفواج متاحة", "groupe(s)")}
+                          </span>
+                          {alreadyHasGroup && (
+                            <span className="text-[11px] font-black text-emerald-700 inline-flex items-center gap-1">
+                              <CheckCircle2 className="w-3.5 h-3.5" /> {tr("مختار", "Sélectionné")}
+                            </span>
+                          )}
+                        </div>
+                        <h3 className="text-sm sm:text-base font-black text-[#1F0B36]">
+                          {isRTL ? f.name_ar : f.name_fr}
+                        </h3>
+                        {f.description_ar && (
+                          <p className="text-xs text-[#5B4670] line-clamp-2">
+                            {isRTL ? f.description_ar : f.description_fr || f.description_ar}
+                          </p>
+                        )}
+                      </button>
+                    );
+                  })}
                 </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP: GROUPS (Multi-select + "Choose something else" button) */}
+          {currentStepId === "groups" && (
+            <div className="space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                    {tr(
+                      "اختر الفوج أو الأفواج المناسبة لتوقيتك",
+                      "Choisissez votre ou vos groupes"
+                    )}
+                  </h2>
+                  {activeFormation && (
+                    <p className="text-xs sm:text-sm text-[#5C248B] font-bold mt-0.5">
+                      {isRTL ? activeFormation.name_ar : activeFormation.name_fr}
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              {loadingGroups ? (
+                <div className="space-y-3">
+                  {[1, 2].map((i) => (
+                    <div key={i} className="h-28 rounded-2xl bg-[#F4EFFA] animate-pulse" />
+                  ))}
+                </div>
+              ) : groups.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-[#FAF8FC] border border-purple-100 text-center space-y-3">
+                  <p className="text-sm font-bold text-[#7C6A90]">
+                    {tr(
+                      "اختر تكويناً من الخطوة السابقة لعرض أفواجه.",
+                      "Veuillez sélectionner une formation pour voir ses groupes."
+                    )}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-3.5">
+                  {groups.map((grp) => {
+                    const selected = selections.some((s) => s.group.id === grp.id);
+                    return (
+                      <div key={grp.id} className="space-y-2">
+                        <button
+                          type="button"
+                          disabled={grp.is_full}
+                          onClick={() => toggleGroupSelection(grp)}
+                          className={`w-full p-4 sm:p-5 rounded-2xl border-2 text-start transition-all ${
+                            grp.is_full
+                              ? "bg-gray-50 border-gray-200 opacity-60 cursor-not-allowed"
+                              : selected
+                                ? "bg-[#FEF7DF]/70 border-[#2D0C4E] shadow-md cursor-pointer"
+                                : "bg-white border-purple-100 hover:border-purple-300 cursor-pointer"
+                          }`}
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono font-black bg-[#2D0C4E] text-[#F5C443]">
+                                {grp.group_code}
+                              </span>
+                              {grp.is_accelerated && (
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-900 inline-flex items-center gap-1">
+                                  <Zap className="w-3 h-3" /> {tr("فوج مكثف", "Accéléré")}
+                                </span>
+                              )}
+                              {grp.level_target && (
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-[#F4EFFA] text-[#48286A]">
+                                  {grp.level_target}
+                                </span>
+                              )}
+                            </div>
+
+                            <span
+                              className={`px-2.5 py-0.5 rounded-full text-[11px] font-black ${
+                                grp.is_full
+                                  ? "bg-rose-100 text-rose-700"
+                                  : "bg-emerald-100 text-emerald-800"
+                              }`}
+                            >
+                              {grp.is_full
+                                ? tr("مكتمل (Full)", "Complet")
+                                : tr(
+                                    `${grp.remaining_seats} مقاعد متبقية`,
+                                    `${grp.remaining_seats} places restantes`
+                                  )}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-3">
+                            <div className="space-y-1">
+                              <h3 className="text-sm sm:text-base font-black text-[#1F0B36]">
+                                {isRTL ? grp.name_ar : grp.name_fr}
+                              </h3>
+                              <div className="flex flex-wrap items-center gap-3 text-xs text-[#5B4670] font-semibold">
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="w-3.5 h-3.5 text-[#5C248B]" />
+                                  {isRTL ? grp.schedule_ar : grp.schedule_fr}
+                                </span>
+                                {grp.teacher_name && (
+                                  <span className="inline-flex items-center gap-1">
+                                    <Users className="w-3.5 h-3.5 text-[#5C248B]" />
+                                    {grp.teacher_name}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {selected && (
+                              <CheckCircle2 className="w-6 h-6 text-[#2D0C4E] shrink-0" />
+                            )}
+                          </div>
+                        </button>
+
+                        {/* Required "If you want to choose something else, click here" button under each selected item */}
+                        {selected && (
+                          <div className="flex justify-start px-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const fIdx = steps.findIndex((s) => s.id === "formation");
+                                if (fIdx >= 0) setStepIndex(fIdx);
+                              }}
+                              className="min-h-[40px] px-4 py-1.5 rounded-xl bg-[#F4EFFA] hover:bg-purple-100 text-[#2D0C4E] text-xs font-black inline-flex items-center gap-2 border border-purple-200 cursor-pointer"
+                            >
+                              <PlusCircle className="w-4 h-4 text-[#5C248B]" />
+                              <span>
+                                {tr(
+                                  "إذا أردت اختيار تكوين أو مادة أخرى اضغط هنا",
+                                  "Si vous souhaitez choisir une autre formation, cliquez ici",
+                                  "If you want to choose something else, click here"
+                                )}
+                              </span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP: PERSONAL INFORMATION (+ Under-18 Mandatory Guardian Tab) */}
+          {currentStepId === "personal" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {tr("المعلومات الشخصية للطالب", "Informations personnelles")}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "يرجى إدخال بياناتك بدقة كما في وثائق الحالة المدنية.",
+                    "Veuillez saisir vos informations exactes d'état civil."
+                  )}
+                </p>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    الاسم واللقب باللغة العربية: <span className="text-rose-500">*</span>
+                <div>
+                  <label className="block text-xs font-bold text-[#3D235A] mb-1.5">
+                    {tr("الاسم (Prénom) *", "Prénom *", "First Name *")}
                   </label>
                   <input
                     type="text"
                     required
-                    value={arabicName}
-                    onChange={(e) => setArabicName(e.target.value)}
-                    placeholder="مثال: عبد الرحمن بن علي"
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-xs font-medium text-right focus:ring-2 focus:ring-[#2D0C4E]"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    placeholder={tr("أدخل الاسم الشخصي", "Votre prénom")}
+                    className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 focus:border-[#2D0C4E] text-base sm:text-sm font-bold outline-none"
                   />
-                  <span className="text-[10px] text-gray-400 block">يرجى كتابة الاسم الثلاثي كما يظهر في بطاقة الهوية الوطنية</span>
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    الاسم واللقب بالحروف اللاتينية (كما في جواز السفر): <span className="text-rose-500">*</span>
+                <div>
+                  <label className="block text-xs font-bold text-[#3D235A] mb-1.5">
+                    {tr("اللقب (Nom) *", "Nom *", "Last Name *")}
                   </label>
                   <input
                     type="text"
                     required
-                    value={latinName}
-                    onChange={(e) => setLatinName(e.target.value)}
-                    placeholder="Ex: ABDERRAHMANE BENALI"
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-xs font-mono font-medium focus:ring-2 focus:ring-[#2D0C4E]"
-                    dir="ltr"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder={tr("أدخل اللقب العائلي", "Votre nom")}
+                    className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 focus:border-[#2D0C4E] text-base sm:text-sm font-bold outline-none"
                   />
-                  <span className="text-[10px] text-gray-400 block">مهم جداً لإصدار الشهادات المعتمدة دولياً بدقة</span>
                 </div>
-              </div>
-            </div>
 
-            {/* القسم 2: معلومات التواصل والميلاد */}
-            <div className="space-y-3 pt-2">
-              <h3 className="font-black text-xs sm:text-sm text-[#2D0C4E] flex items-center gap-2">
-                <Phone className="w-4 h-4 text-[#8957BD]" />
-                <span>معلومات التواصل والميلاد</span>
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    تاريخ الميلاد: <span className="text-rose-500">*</span>
+                <div>
+                  <label className="block text-xs font-bold text-[#3D235A] mb-1.5">
+                    {tr("تاريخ الميلاد *", "Date de naissance *", "Date of Birth *")}
                   </label>
                   <input
                     type="date"
                     required
                     value={birthDate}
                     onChange={(e) => setBirthDate(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-xs font-mono text-gray-800 focus:ring-2 focus:ring-[#2D0C4E]"
+                    className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 focus:border-[#2D0C4E] text-base sm:text-sm font-bold outline-none"
                   />
+                  {computedAge !== null && (
+                    <span className="text-[11px] font-black text-[#5C248B] mt-1 inline-block">
+                      {tr(`العمر المحسوب: ${computedAge} سنة`, `Âge calculé : ${computedAge} ans`)}
+                    </span>
+                  )}
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    رقم هاتف الطالب النقال: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="tel"
-                    required
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="05 / 06 / 07 XX XX XX"
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-xs font-mono text-gray-800 focus:ring-2 focus:ring-[#2D0C4E]"
-                    dir="ltr"
-                  />
-                  <span className="text-[10px] text-gray-400 block">لاستلام رسائل التأكيد ورموز التحقق SMS</span>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    البريد الإلكتروني للطالب: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="student@example.dz"
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white text-xs font-mono text-gray-800 focus:ring-2 focus:ring-[#2D0C4E]"
-                    dir="ltr"
-                  />
-                  <span className="text-[10px] text-gray-400 block">لاستلام استدعاء الامتحان ورابط الحصص</span>
-                </div>
-              </div>
-            </div>
-
-            {/* القسم 3: المسار التعليمي والوضعية الأكاديمية */}
-            <div className="space-y-3 pt-2">
-              <h3 className="font-black text-xs sm:text-sm text-[#2D0C4E] flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#8957BD]" />
-                <span>المسار التعليمي والوضعية الأكاديمية</span>
-              </h3>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    المستوى الأكاديمي أو التخصص الحالي:
-                  </label>
-                  <select
-                    value={academicLevel}
-                    onChange={(e) => setAcademicLevel(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800 text-right"
-                  >
-                    <option value="طالب جامعي / ليسانس أو ماستر">طالب جامعي (ليسانس / ماستر / دكتوراه)</option>
-                    <option value="تلميذ ثانوي / تحضير البكالوريا">تلميذ ثانوي (مقبل على البكالوريا)</option>
-                    <option value="إطار أو موظف بالقطاع العام / الخاص">إطار مهني / موظف قطاع عام أو خاص</option>
-                    <option value="مهندس أو طبيب أو ممارس حر">مهندس / طبيب / ممارس حر</option>
-                    <option value="باحث عن عمل أو تطوير ذاتي">راغب في تطوير الطلاقة اللغوية</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    الهدف الأساسي من دورة اللغات:
-                  </label>
-                  <select
-                    value={mainGoal}
-                    onChange={(e) => setMainGoal(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-xl border border-gray-200 bg-gray-50 text-xs font-bold text-gray-800 text-right"
-                  >
-                    <option value="الدراسة والتحضير لمنحة دراسية / امتحان دولي">الدراسة والتحضير لمنحة بالخارج (Goethe / DELF / IELTS)</option>
-                    <option value="الهجرة والملف الدبلوماسي">إجراءات الهجرة والإقامة والملف الدبلوماسي</option>
-                    <option value="الترقية المهنية في العمل">الترقية المهنية ومراسلات العمل والشركات</option>
-                    <option value="المحادثة والطلاقة والتخلص من حاجز الخوف">المحادثة والطلاقة والتخلص من حاجز الخوف</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            {/* القسم 4: استمارة ولي الأمر الشرعي (مطلوبة للطلبة دون 18 سنة - مطابقة للصورة 5) */}
-            <div className="bg-amber-50/60 rounded-3xl p-5 border border-amber-200/80 space-y-4">
-              <div className="flex items-center gap-2">
-                <Users className="w-5 h-5 text-amber-700" />
                 <div>
-                  <h4 className="font-black text-xs sm:text-sm text-amber-950">
-                    استمارة ولي الأمر الشرعي (مطلوبة للطلبة دون 18 سنة)
-                  </h4>
-                  <p className="text-[11px] text-amber-800 font-medium">
-                    يرجى ملء هذه الخانة بدقة إذا كان عمر الطالب أقل من 18 سنة عند التسجيل للاتصال المباشر والموافقة الأبوية
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    الاسم واللقب لولي الأمر:
+                  <label className="block text-xs font-bold text-[#3D235A] mb-1.5">
+                    {tr("مكان الميلاد *", "Lieu de naissance *", "Place of Birth *")}
                   </label>
                   <input
                     type="text"
-                    value={guardianName}
-                    onChange={(e) => setGuardianName(e.target.value)}
-                    placeholder="مثال: أحمد بن علي"
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white text-xs text-right"
+                    required
+                    value={birthPlace}
+                    onChange={(e) => setBirthPlace(e.target.value)}
+                    placeholder={tr("مثال: الشلف / الجزائر", "Ex: Chlef / Alger")}
+                    className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 focus:border-[#2D0C4E] text-base sm:text-sm font-bold outline-none"
                   />
                 </div>
 
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    صلة القرابة بالمتعلم:
-                  </label>
-                  <select
-                    value={guardianRelation}
-                    onChange={(e) => setGuardianRelation(e.target.value)}
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white text-xs font-bold text-right"
-                  >
-                    <option value="الأب">الأب</option>
-                    <option value="الأم">الأم</option>
-                    <option value="الولي الشرعي أو الكفيل">الولي الشرعي أو الكفيل</option>
-                  </select>
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    رقم هاتف ولي الأمر:
-                  </label>
-                  <input
-                    type="tel"
-                    value={guardianPhone}
-                    onChange={(e) => setGuardianPhone(e.target.value)}
-                    placeholder="05 / 06 / 07 XX XX XX"
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white text-xs font-mono"
-                    dir="ltr"
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    البريد الإلكتروني لولي الأمر:
+                <div>
+                  <label className="block text-xs font-bold text-[#3D235A] mb-1.5">
+                    {tr("البريد الإلكتروني (لرمز OTP وبيانات الحساب) *", "Adresse E-mail *", "Email *")}
                   </label>
                   <input
                     type="email"
-                    value={guardianEmail}
-                    onChange={(e) => setGuardianEmail(e.target.value)}
-                    placeholder="guardian@example.dz"
-                    className="w-full px-4 py-2 rounded-xl border border-gray-200 bg-white text-xs font-mono"
+                    inputMode="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="student@email.com"
+                    className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 focus:border-[#2D0C4E] text-base sm:text-sm font-bold outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-[#3D235A] mb-1.5">
+                    {tr("رقم الهاتف *", "Numéro de téléphone *", "Phone *")}
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="0550 12 34 56"
+                    className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 focus:border-[#2D0C4E] text-base sm:text-sm font-mono font-bold outline-none"
                     dir="ltr"
                   />
                 </div>
               </div>
-            </div>
 
-            {/* Checkbox التعهد والمتابعة */}
-            <div className="pt-2 space-y-4">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={agreeTerms}
-                  onChange={(e) => setAgreeTerms(e.target.checked)}
-                  className="rounded text-[#2D0C4E] focus:ring-[#2D0C4E] w-4 h-4"
-                />
-                <span className="text-xs font-bold text-gray-700">
-                  أتعهد بصحة البيانات المدخلة وباطلاعي على شروط التسجيل ومهلة الـ 48 ساعة لتثبيت الحجز
-                </span>
-              </label>
-
-              <button
-                type="submit"
-                className="w-full py-4 rounded-2xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] text-sm sm:text-base font-black shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
-              >
-                <span>متابعة: اختيار الفرع والمسار اللغوي والفوج الدراسي</span>
-                <ArrowLeft className="w-5 h-5 text-[#F6CF57]" />
-              </button>
-            </div>
-
-          </form>
-        )}
-
-        {/* الخطوة 2: اختيار الفرع والمسار */}
-        {currentStep === 2 && (
-          <div className="bg-white rounded-3xl p-6 sm:p-9 border border-purple-100 shadow-sm space-y-6">
-            <div className="pb-4 border-b border-purple-100">
-              <span className="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-1 rounded-full inline-block mb-1">
-                المرحلة الثانية • الفرع والمسار
-              </span>
-              <h2 className="text-lg sm:text-xl font-black text-[#2D0C4E]">
-                المرحلة الثانية: تحديد فرع المعهد والمسار اللغوي المطلوب
-              </h2>
-            </div>
-
-            <div className="space-y-6">
-              {/* اختيار الفرع المربوط بالداتابايز */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    اختر فرع المعهد الأقرب إليك: <span className="text-rose-500">*</span>
-                  </label>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    مباشر من قاعدة البيانات • {dbBranches.length} فروع متاحة
-                  </span>
-                </div>
-                {isLoadingDb ? (
-                  <div className="p-6 text-center text-xs text-gray-500 font-bold bg-gray-50 rounded-2xl animate-pulse">
-                    جاري تحميل فروع المعهد من قاعدة البيانات...
+              {/* Mandatory Guardian Block ONLY if Age < 18 */}
+              {isMinor && (
+                <div className="p-5 sm:p-6 rounded-2xl bg-[#FEF7DF]/70 border-2 border-amber-400 space-y-4">
+                  <div className="flex items-start gap-3">
+                    <ShieldAlert className="w-6 h-6 text-amber-700 shrink-0 mt-0.5" />
+                    <div>
+                      <h3 className="text-sm sm:text-base font-black text-[#1F0B36]">
+                        {tr(
+                          "معلومات ولي الأمر (إلزامية لأن الطالب أقل من 18 سنة)",
+                          "Informations du Tuteur Légal (Obligatoire - moins de 18 ans)"
+                        )}
+                      </h3>
+                      <p className="text-xs text-[#5B4670] font-medium">
+                        {tr(
+                          "لا يمكن المتابعة دون ملء بيانات الولي القانوني.",
+                          "Ces informations sont requises pour poursuivre l'inscription."
+                        )}
+                      </p>
+                    </div>
                   </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {dbBranches.map((branch) => (
-                      <button
-                        key={branch.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedBranchObj(branch);
-                          setSelectedBranch(branch.name);
-                        }}
-                        className={`p-4 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer relative ${
-                          selectedBranch === branch.name
-                            ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-md ring-2 ring-[#F6CF57]"
-                            : "bg-gray-50 border-gray-200 text-gray-800 hover:border-purple-300 hover:bg-white"
-                        }`}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {tr("الاسم الكامل لولي الأمر *", "Nom complet du tuteur *")}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={guardianName}
+                        onChange={(e) => setGuardianName(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 rounded-xl border border-amber-300 bg-white text-base sm:text-sm font-bold outline-none"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {tr("صلة القرابة *", "Lien de parenté *")}
+                      </label>
+                      <select
+                        value={guardianRel}
+                        onChange={(e) => setGuardianRel(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 rounded-xl border border-amber-300 bg-white text-base sm:text-sm font-bold outline-none"
                       >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <MapPin className={`w-4 h-4 ${selectedBranch === branch.name ? "text-[#F6CF57]" : "text-purple-600"}`} />
-                          <span className={`text-[10px] px-2 py-0.5 rounded-full ${
-                            selectedBranch === branch.name ? "bg-white/20 text-[#F6CF57]" : "bg-purple-100 text-[#2D0C4E]"
-                          }`}>
-                            {branch.city || "ولاية الشلف"}
-                          </span>
-                        </div>
-                        <div className="text-sm font-black">{branch.name}</div>
-                        {branch.address && (
-                          <div className={`text-[10px] mt-1 line-clamp-1 ${selectedBranch === branch.name ? "text-purple-200" : "text-gray-500"}`}>
-                            {branch.address}
-                          </div>
-                        )}
-                        {branch.phone && (
-                          <div className={`text-[10px] mt-1 font-mono ${selectedBranch === branch.name ? "text-purple-200" : "text-gray-500"}`} dir="ltr">
-                            {branch.phone}
-                          </div>
-                        )}
-                      </button>
-                    ))}
+                        <option value="father">{tr("الأب", "Père")}</option>
+                        <option value="mother">{tr("الأم", "Mère")}</option>
+                        <option value="guardian">{tr("ولي شرعي", "Tuteur légal")}</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {tr("هاتف ولي الأمر *", "Téléphone du tuteur *")}
+                      </label>
+                      <input
+                        type="tel"
+                        inputMode="tel"
+                        required
+                        value={guardianPhone}
+                        onChange={(e) => setGuardianPhone(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 rounded-xl border border-amber-300 bg-white text-base sm:text-sm font-mono font-bold outline-none"
+                        dir="ltr"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold mb-1">
+                        {tr("بريد ولي الأمر (اختياري)", "Email du tuteur (optionnel)")}
+                      </label>
+                      <input
+                        type="email"
+                        inputMode="email"
+                        value={guardianEmail}
+                        onChange={(e) => setGuardianEmail(e.target.value)}
+                        className="w-full min-h-[48px] px-3.5 rounded-xl border border-amber-300 bg-white text-base sm:text-sm font-bold outline-none"
+                      />
+                    </div>
                   </div>
-                )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* STEP: EDUCATION LEVEL (Categories + Sub-levels from DB) */}
+          {currentStepId === "level" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {tr("المستوى الدراسي أو المهني", "Niveau scolaire ou professionnel")}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "اختر الطور المناسب ثم حدد السنة الدراسية أو التخصص بدقة.",
+                    "Sélectionnez votre catégorie puis précisez votre niveau."
+                  )}
+                </p>
               </div>
 
-              {/* اختيار الدورة/اللغة المربوطة بالداتابايز */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    الدورة اللغوية المعتمدة المطلوبة: <span className="text-rose-500">*</span>
-                  </label>
-                  <span className="text-[10px] font-bold text-purple-700 bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
-                    مربوط بالكاتالوج والعروض الرسمية ({dbOffers.length})
-                  </span>
-                </div>
-                {isLoadingDb ? (
-                  <div className="p-6 text-center text-xs text-gray-500 font-bold bg-gray-50 rounded-2xl animate-pulse">
-                    جاري تحميل التكوينات والعروض...
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {dbOffers.map((offer) => {
-                      const isSelected = selectedLanguage === offer.title;
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+                {[
+                  { id: "primaire", ar: "ابتدائي", fr: "Primaire" },
+                  { id: "moyen", ar: "متوسط", fr: "Moyen" },
+                  { id: "secondaire", ar: "ثانوي", fr: "Secondaire" },
+                  { id: "employee", ar: "موظف", fr: "Salarié / Employé" },
+                  { id: "other", ar: "أخرى", fr: "Autre" },
+                ].map((cat) => {
+                  const active = levelCategory === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => {
+                        const c = cat.id as any;
+                        setLevelCategory(c);
+                        const matches = educationLevels.filter((l) => l.category === c);
+                        setSelectedLevelId(matches[0]?.id || null);
+                      }}
+                      className={`min-h-[52px] px-3 py-2.5 rounded-2xl border-2 text-xs sm:text-sm font-black transition-all cursor-pointer ${
+                        active
+                          ? "bg-[#2D0C4E] text-[#F5C443] border-[#2D0C4E] shadow-sm"
+                          : "bg-white text-[#1F0B36] border-purple-100 hover:border-purple-300"
+                      }`}
+                    >
+                      {isRTL ? cat.ar : cat.fr}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {levelCategory && (
+                <div className="space-y-4 pt-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                    {subLevelsForCategory.map((lv) => {
+                      const active = selectedLevelId === lv.id;
                       return (
                         <button
-                          key={offer.id}
+                          key={lv.id}
                           type="button"
-                          onClick={() => {
-                            setSelectedLanguage(offer.title);
-                            setSelectedLevel(offer.levels || "A1 - B2");
-                            setTotalFee(`${Number(offer.price_da).toLocaleString()} دج`);
-                            setSelectedGroupName(`فوج ${offer.title} (${offer.code.toUpperCase()})`);
-                          }}
-                          className={`p-4 rounded-2xl border text-right transition-all cursor-pointer ${
-                            isSelected
-                              ? "bg-[#2D0C4E] text-white border-[#2D0C4E] shadow-md ring-2 ring-[#F6CF57]"
-                              : "bg-gray-50 text-gray-800 border-gray-200 hover:border-purple-300 hover:bg-white"
+                          onClick={() => setSelectedLevelId(lv.id)}
+                          className={`min-h-[48px] px-4 py-2.5 rounded-xl border-2 text-xs sm:text-sm font-bold text-start flex items-center justify-between gap-2 cursor-pointer ${
+                            active
+                              ? "bg-[#FEF7DF] border-[#2D0C4E] text-[#1F0B36] font-black"
+                              : "bg-[#FAF8FC] border-purple-100 text-[#48286A]"
                           }`}
                         >
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="px-2 py-0.5 rounded text-[10px] font-mono font-black" style={{
-                              backgroundColor: isSelected ? "#F6CF57" : (offer.color_tag || "#7C3AED") + "20",
-                              color: isSelected ? "#2D0C4E" : (offer.color_tag || "#7C3AED")
-                            }}>
-                              {offer.language_code || "LANG"}
-                            </span>
-                            <span className={`text-xs font-black font-mono ${isSelected ? "text-[#F6CF57]" : "text-emerald-700"}`}>
-                              {Number(offer.price_da).toLocaleString()} دج
-                            </span>
-                          </div>
-                          <div className="font-black text-xs leading-snug">{offer.title}</div>
-                          <div className={`text-[10px] mt-1.5 flex items-center justify-between ${isSelected ? "text-purple-200" : "text-gray-500"}`}>
-                            <span>المستويات: {offer.levels}</span>
-                            <span className="font-bold">معتمد دولياً ✓</span>
-                          </div>
+                          <span>{isRTL ? lv.label_ar : isFR ? lv.label_fr : lv.label_en}</span>
+                          {active && <CheckCircle2 className="w-4 h-4 text-[#2D0C4E] shrink-0" />}
                         </button>
                       );
                     })}
                   </div>
-                )}
-              </div>
 
-              {/* المستوى والفوج الأكاديمي المختار */}
-              <div>
-                <label className="text-xs font-bold text-gray-700 block mb-2">
-                  المستوى والمدرج الأكاديمي المتاح:
-                </label>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  {[
-                    { lvl: selectedLevel || "A1 إلى B2 - التأسيس والطلاقة", group: selectedGroupName, fee: totalFee },
-                    { lvl: "مستوى مكثف متقدم (C1 / تحضير الدبلوم)", group: `الفوج المكثف المتقدم - ${selectedBranchObj?.name || selectedBranch}`, fee: totalFee },
-                    { lvl: "مستوى تأسيسي تمهيدي للمبتدئين", group: `فوج المبتدئين التمهيدي - ${selectedBranchObj?.name || selectedBranch}`, fee: totalFee }
-                  ].map((item, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      onClick={() => {
-                        setSelectedLevel(item.lvl);
-                        setSelectedGroupName(item.group);
-                      }}
-                      className={`p-3.5 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer ${
-                        selectedLevel === item.lvl
-                          ? "bg-[#2D0C4E] text-[#F6CF57] border-[#2D0C4E] shadow-sm"
-                          : "bg-gray-50 text-gray-800 border-gray-200 hover:border-purple-300"
-                      }`}
-                    >
-                      <div className="font-black">{item.lvl}</div>
-                      <div className="text-[10px] opacity-80 mt-1">{item.group}</div>
-                      <div className="text-[11px] font-mono mt-1 font-black">{item.fee}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* التوقيت الأسبوعي وأوقات الحصص والمؤطر المربوط بالداتابايز */}
-              <div>
-                <div className="flex items-center justify-between mb-2">
-                  <label className="text-xs font-bold text-gray-700 block">
-                    التوقيت الأسبوعي، جدول الحصص والمؤطر المعتمد: <span className="text-rose-500">* (إلزامي)</span>
-                  </label>
-                  <span className="text-[10px] font-bold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
-                    مباشر من قاعدة البيانات • {dbSlots.length} حصص وأفواج
-                  </span>
-                </div>
-                {(() => {
-                  const currentBranchId = selectedBranchObj?.id;
-                  const filteredSlots = dbSlots.filter(s => !currentBranchId || s.branch_id === currentBranchId);
-                  const slotsToDisplay = filteredSlots.length > 0 ? filteredSlots : dbSlots;
-
-                  return (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      {slotsToDisplay.map((slot) => {
-                        const scheduleLabel = `${slot.day} | ${slot.time_range || `${slot.start_time} - ${slot.end_time}`}`;
-                        const isSelected = selectedSchedule === scheduleLabel;
-                        return (
-                          <button
-                            key={slot.id}
-                            type="button"
-                            onClick={() => {
-                              setSelectedSlotObj(slot);
-                              setSelectedSchedule(scheduleLabel);
-                              setSelectedGroupName(`فوج ${slot.subject_name} (${slot.group_code})`);
-                            }}
-                            className={`p-4 rounded-2xl border text-right font-bold text-xs transition-all cursor-pointer flex flex-col justify-between ${
-                              isSelected
-                                ? "bg-purple-100 text-[#2D0C4E] border-[#2D0C4E] font-black shadow-md ring-2 ring-[#2D0C4E]"
-                                : "bg-gray-50 text-gray-700 border-gray-200 hover:border-purple-300 hover:bg-white"
-                            }`}
-                          >
-                            <div>
-                              <div className="flex items-center justify-between mb-1.5">
-                                <span className="flex items-center gap-1.5 text-purple-900 font-black text-sm">
-                                  <Clock className="w-4 h-4 text-purple-700" />
-                                  <span>{slot.day}</span>
-                                </span>
-                                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-purple-50 text-purple-800 font-mono font-black border border-purple-200">
-                                  {slot.group_code} • {slot.level_badge}
-                                </span>
-                              </div>
-                              <div className="text-xs font-mono font-black text-gray-800 mt-1">
-                                {slot.time_range || `${slot.start_time} - ${slot.end_time}`}
-                              </div>
-                            </div>
-
-                            <div className="mt-3 pt-2.5 border-t border-purple-200/50 flex items-center justify-between text-[11px]">
-                              <span className="text-gray-600 font-medium">{slot.room_name || "قاعة المحاضرات"}</span>
-                              <span className="font-black text-[#2D0C4E] bg-white px-2 py-0.5 rounded-md border border-purple-100">
-                                المؤطر: {slot.teacher_name || "أستاذ معتمد من قاعدة البيانات"}
-                              </span>
-                            </div>
-                          </button>
-                        );
-                      })}
+                  {levelCategory === "employee" && (
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5">
+                        {tr("القطاع المهني أو الوظيفة *", "Secteur professionnel / Poste *")}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={employeeSector}
+                        onChange={(e) => setEmployeeSector(e.target.value)}
+                        placeholder={tr("مثال: مهندس / قطاع الصحة / شركة خاصة", "Ex: Ingénieur / Santé")}
+                        className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 text-base sm:text-sm font-bold outline-none"
+                      />
                     </div>
-                  );
-                })()}
-              </div>
-
-              <div className="flex items-center justify-between pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(1)}
-                  className="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold"
-                >
-                  العودة للبيانات
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNextStep2}
-                  className="px-6 py-2.5 rounded-full bg-[#2D0C4E] text-[#F6CF57] text-xs font-black shadow-md cursor-pointer active:scale-95 transition-all"
-                >
-                  متابعة إلى رفع وتثبيت الوثائق (المرحلة 3) ←
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* الخطوة 3: رفع الوثائق وتثبيتها (مطابقة تماماً للصورة 1) */}
-        {currentStep === 3 && (
-          <div className="bg-white rounded-3xl p-6 sm:p-9 border border-purple-100 shadow-sm space-y-6">
-            <div className="pb-4 border-b border-purple-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <span className="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-1 rounded-full inline-block mb-1">
-                  المرحلة الثالثة • رفع وتثبيت الوثائق الرسمية
-                </span>
-                <h2 className="text-lg sm:text-xl font-black text-[#2D0C4E]">
-                  المرحلة الثالثة: رفع الوثائق وتثبيتها
-                </h2>
-                <p className="text-xs text-gray-500 font-medium">
-                  إرفاق الوثائق الرسمية المطلوبة لإتمام الملف الإداري والتسجيل النهائي
-                </p>
-              </div>
-              <div className="px-3.5 py-1.5 rounded-xl bg-purple-100 text-[#2D0C4E] text-xs font-mono font-black shrink-0">
-                قيد معالجة الملف: {candidateId}
-              </div>
-            </div>
-
-            {/* Candidate Summary Card (مطابقة للصورة 1) */}
-            <div className="bg-[#FAF5FC] rounded-2xl p-4 sm:p-5 border border-purple-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
-              <div className="flex items-center gap-3.5">
-                <div className="w-12 h-12 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] flex items-center justify-center font-black text-lg shadow-md shrink-0">
-                  <User className="w-6 h-6" />
-                </div>
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-black text-sm sm:text-base text-[#2D0C4E]">
-                      {arabicName || "عبد الرحمن بن علي"} ({latinName || "ABDERRAHMANE BENALI"})
-                    </h3>
-                    <span className="px-2 py-0.5 rounded-md bg-[#2D0C4E] text-[#F6CF57] font-mono font-black text-[10px]">
-                      {candidateId}
-                    </span>
-                  </div>
-                  <p className="text-xs font-bold text-purple-900">
-                    {selectedGroupName} • {selectedBranch}
-                  </p>
-                </div>
-              </div>
-
-              <div className="text-left bg-white px-4 py-2.5 rounded-xl border border-purple-100 shadow-2xs shrink-0">
-                <div className="text-[10px] text-gray-500 font-bold">الرسوم الأكاديمية المقررة:</div>
-                <div className="text-base sm:text-lg font-black font-mono text-emerald-800">{totalFee}</div>
-              </div>
-            </div>
-
-            {/* 4 Upload Cards (مطابقة للصورة 1 مع تصحيح الحالة الإدارية) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              
-              {/* 1. بطاقة التعريف البيومترية أو جواز السفر */}
-              <div className="p-5 rounded-2xl border-2 border-dashed border-purple-200 hover:border-[#2D0C4E] bg-white transition-all space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-[#2D0C4E] flex items-center justify-center font-black">
-                    <FileText className="w-5 h-5" />
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docIdUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-gray-100 text-gray-600"
-                  }`}>
-                    {docIdUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "مطلوب إلزامي *"}
-                  </span>
-                </div>
-                <div>
-                  <h4 className="font-black text-xs sm:text-sm text-[#2D0C4E]">
-                    بطاقة التعريف البيومترية أو جواز السفر
-                  </h4>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    نسخة ممسوحة ضوئياً للوجهين بوضوح عالي (PDF, JPG, PNG - الحجم الأقصى 5 ميغابايت)
-                  </p>
-                </div>
-                <div className="pt-2 flex items-center justify-between">
-                  <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
-                    <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
-                    <span>{docIdUploaded ? "استبدال الملف" : "اختيار ملف من الجهاز"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocIdUploaded(true); showToast("تم إرسال بطاقة التعريف للإدارة للمراجعة التدقيقية"); }} />
-                  </label>
-                  {docIdUploaded && (
-                    <span className="text-blue-800 text-xs font-bold font-mono">CIN_Document.pdf (قيد الفحص)</span>
                   )}
-                </div>
-              </div>
 
-              {/* 2. الصورة الشمسية الرسمية الحديثة */}
-              <div className="p-5 rounded-2xl border-2 border-dashed border-purple-200 hover:border-[#2D0C4E] bg-white transition-all space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-[#2D0C4E] flex items-center justify-center font-black">
-                    <User className="w-5 h-5" />
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docPhotoUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-gray-100 text-gray-600"
-                  }`}>
-                    {docPhotoUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "مطلوب إلزامي *"}
-                  </span>
-                </div>
-                <div>
-                  <h4 className="font-black text-xs sm:text-sm text-[#2D0C4E]">
-                    الصورة الشمسية الرسمية الحديثة
-                  </h4>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    صورة شمسية حديثة ملونة بخلفية بيضاء (35x45 ملم) لإصدار بطاقة الطالب
-                  </p>
-                </div>
-                <div className="pt-2 flex items-center justify-between">
-                  <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
-                    <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
-                    <span>{docPhotoUploaded ? "استبدال الصورة" : "اختيار صورة"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocPhotoUploaded(true); showToast("تم إرسال الصورة للإدارة للمراجعة والتدقيق"); }} />
-                  </label>
-                  {docPhotoUploaded && (
-                    <span className="text-blue-800 text-xs font-bold font-mono">Photo_Student.jpg (قيد الفحص)</span>
+                  {levelCategory === "other" && (
+                    <div>
+                      <label className="block text-xs font-bold mb-1.5">
+                        {tr("أدخل مستواك التعليمي أو الجامعي *", "Précisez votre niveau *")}
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        maxLength={120}
+                        value={levelDetail}
+                        onChange={(e) => setLevelDetail(e.target.value)}
+                        placeholder={tr("مثال: ليسانس إنجليزية / ماستر 2", "Ex: Licence / Master")}
+                        className="w-full min-h-[48px] px-4 rounded-xl border border-purple-200 text-base sm:text-sm font-bold outline-none"
+                      />
+                    </div>
                   )}
-                </div>
-              </div>
-
-              {/* 3. الشهادة المدرسية أو كشف النقاط */}
-              <div className="p-5 rounded-2xl border-2 border-dashed border-purple-200 hover:border-[#2D0C4E] bg-white transition-all space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-[#2D0C4E] flex items-center justify-center font-black">
-                    <GraduationCap className="w-5 h-5" />
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docDiplomaUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-amber-100 text-amber-900"
-                  }`}>
-                    {docDiplomaUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "مستحسن لإثبات المستوى"}
-                  </span>
-                </div>
-                <div>
-                  <h4 className="font-black text-xs sm:text-sm text-[#2D0C4E]">
-                    الشهادة المدرسية أو كشف النقاط أو الدبلوم الجامعي
-                  </h4>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    شهادة المستوى الدراسي، شهادة البكالوريا أو آخر دبلوم أكاديمي محصل عليه
-                  </p>
-                </div>
-                <div className="pt-2 flex items-center justify-between">
-                  <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
-                    <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
-                    <span>{docDiplomaUploaded ? "استبدال الملف" : "رفع الشهادة أو الكشف"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocDiplomaUploaded(true); showToast("تم إرسال الشهادة المدرسية للإدارة"); }} />
-                  </label>
-                  {docDiplomaUploaded && (
-                    <span className="text-blue-800 text-xs font-bold font-mono">Diploma_File.pdf (قيد الفحص)</span>
-                  )}
-                </div>
-              </div>
-
-              {/* 4. ترخيص الولي القانوني */}
-              <div className="p-5 rounded-2xl border-2 border-dashed border-purple-200 hover:border-[#2D0C4E] bg-white transition-all space-y-3">
-                <div className="flex items-start justify-between">
-                  <div className="w-10 h-10 rounded-xl bg-purple-100 text-[#2D0C4E] flex items-center justify-center font-black">
-                    <ShieldCheck className="w-5 h-5" />
-                  </div>
-                  <span className={`px-2.5 py-1 rounded-full text-[10px] font-black ${
-                    docGuardianUploaded ? "bg-blue-100 text-blue-900 border border-blue-200" : "bg-gray-100 text-gray-600"
-                  }`}>
-                    {docGuardianUploaded ? "تم الإرسال (قيد المراجعة الإدارية ⏳)" : "للقصر أقل من 18 سنة"}
-                  </span>
-                </div>
-                <div>
-                  <h4 className="font-black text-xs sm:text-sm text-[#2D0C4E]">
-                    ترخيص الولي القانوني والتعهد الشرفي
-                  </h4>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
-                    موافقة الولي الشرعي للقصر والتعهد بالالتزام بالنظام الداخلي للمعهد
-                  </p>
-                </div>
-                <div className="pt-2 flex items-center justify-between">
-                  <label className="px-4 py-2 rounded-xl bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] font-bold text-xs flex items-center gap-2 cursor-pointer border border-purple-200 transition-colors">
-                    <UploadCloud className="w-3.5 h-3.5 text-purple-700" />
-                    <span>{docGuardianUploaded ? "استبدال الترخيص" : "إرفاق الترخيص"}</span>
-                    <input type="file" className="hidden" onChange={() => { setDocGuardianUploaded(true); showToast("تم إرسال ترخيص الولي للإدارة"); }} />
-                  </label>
-                  {docGuardianUploaded && (
-                    <span className="text-blue-800 text-xs font-bold font-mono">Autorisation_Tuteur.pdf (قيد الفحص)</span>
-                  )}
-                </div>
-              </div>
-
-            </div>
-
-            {/* Academic warning alert banner with explicit workflow clarification */}
-            <div className="bg-amber-50 rounded-2xl p-4 sm:p-5 border border-amber-200 text-xs font-bold text-amber-900 flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
-              <div className="space-y-1.5">
-                <div className="font-black text-amber-950 flex items-center gap-2">
-                  <span>مسار تدقيق الوثائق وإشعار القبول الرسمي:</span>
-                  <span className="text-[10px] px-2 py-0.5 rounded bg-amber-200 text-amber-900">أمانة الفرع والمدير</span>
-                </div>
-                <p className="text-[11px] font-normal leading-relaxed text-amber-900">
-                  جميع الوثائق التي تقوم برفعها هنا تكون بحالة <strong>«قيد المراجعة والتدقيق الإداري»</strong> وترسل مباشرة إلى أمانة ومسؤولي الفرع المختار. بعد فحصها واعتمادها من طرف الإدارة، سيتم إرسال <strong>إشعار فوري (Notification & SMS)</strong> لكل من الطالب وولي الأمر يفيد بالتحقق النهائي «تم التحقق والقبول ✓» وتأكيد التسجيل النهائي.
-                </p>
-              </div>
-            </div>
-
-            {/* Navigation buttons */}
-            <div className="flex items-center justify-between pt-4 border-t border-purple-100">
-              <button
-                type="button"
-                onClick={() => setCurrentStep(2)}
-                className="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
-              >
-                العودة لتعديل الفوج والمستوى
-              </button>
-
-              <button
-                type="button"
-                onClick={handleNextStep3}
-                className="px-8 py-3.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] active:scale-95 text-[#F6CF57] text-xs sm:text-sm font-black shadow-xl flex items-center gap-2 cursor-pointer transition-all"
-              >
-                <span>متابعة إلى تأكيد الحساب برمز OTP (المرحلة 4)</span>
-                <ArrowLeft className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* الخطوة 4: تأكيد الحساب بواسطة رمز OTP عبر البريد الإلكتروني (المرحلة 4 الإلزامية) */}
-        {currentStep === 4 && (
-          <div className="bg-white rounded-3xl p-6 sm:p-9 border border-purple-100 shadow-sm space-y-6">
-            <div className="pb-4 border-b border-purple-100">
-              <span className="text-xs font-bold text-purple-700 bg-purple-50 px-3 py-1 rounded-full inline-block mb-1">
-                المرحلة الرابعة • تأكيد الهوية الرقمية
-              </span>
-              <h2 className="text-lg sm:text-xl font-black text-[#2D0C4E]">
-                المرحلة الرابعة: تأكيد الحساب والبريد الإلكتروني (رمز OTP)
-              </h2>
-              <p className="text-xs text-gray-500 font-medium mt-1">
-                لحماية مقعدك الأكاديمي ومنع التسجيلات الوهمية، يرجى إدخال رمز التحقق المكون من 6 أرقام المرسل إلى بريدك الإلكتروني.
-              </p>
-            </div>
-
-            <div className="max-w-md mx-auto space-y-6 py-4">
-              {/* Email display pill */}
-              <div className="p-4 rounded-2xl bg-purple-50/70 border border-purple-200 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-xs font-bold text-purple-900">
-                  <Mail className="w-4 h-4 text-purple-700" />
-                  <span>البريد المسجل:</span>
-                  <span className="font-mono font-black text-[#2D0C4E]" dir="ltr">{email}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setCurrentStep(1)}
-                  className="text-[11px] text-purple-700 underline font-bold hover:text-[#2D0C4E]"
-                >
-                  تعديل
-                </button>
-              </div>
-
-              {/* Dev hint / test notification removed */}
-
-              {/* Error Alert */}
-              {otpError && (
-                <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800 flex items-center gap-2 animate-in fade-in">
-                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
-                  <span>{otpError}</span>
                 </div>
               )}
-
-              {/* Form Input */}
-              <form onSubmit={handleVerifyOtp} className="space-y-5">
-                <div className="space-y-2 text-center">
-                  <label className="text-xs font-black text-gray-700 block">
-                    أدخل رمز التحقق (OTP) المكون من 6 أرقام: <span className="text-rose-500">*</span>
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    required
-                    value={otpCode}
-                    onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
-                    placeholder="• • • • • •"
-                    className="w-48 mx-auto text-center py-3.5 px-4 rounded-2xl border-2 border-purple-300 focus:border-[#2D0C4E] bg-gray-50 focus:bg-white text-2xl font-mono font-black tracking-widest text-[#2D0C4E] focus:ring-4 focus:ring-purple-100 outline-none transition-all"
-                    dir="ltr"
-                  />
-                  <span className="text-[10px] text-gray-400 block">
-                    صلاحية الرمز: 5 دقائق • الحد الأقصى للمحاولات: 5 مرات
-                  </span>
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isVerifyingOtp || otpCode.length !== 6}
-                  className="w-full py-4 rounded-2xl bg-[#2D0C4E] hover:bg-[#431475] disabled:opacity-50 text-[#F6CF57] font-black text-sm sm:text-base shadow-xl flex items-center justify-center gap-2 transition-all cursor-pointer active:scale-98"
-                >
-                  {isVerifyingOtp ? (
-                    <span>جاري التحقق من الرمز...</span>
-                  ) : (
-                    <>
-                      <span>تأكيد الحساب وإصدار وصل الحجز النهائي</span>
-                      <CheckCircle2 className="w-5 h-5 text-[#F6CF57]" />
-                    </>
-                  )}
-                </button>
-              </form>
-
-              {/* Resend button with cooldown */}
-              <div className="text-center pt-2">
-                <button
-                  type="button"
-                  disabled={otpCooldown > 0 || isSendingOtp}
-                  onClick={() => handleSendOtp(true)}
-                  className="text-xs font-bold text-purple-700 hover:text-[#2D0C4E] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-1.5 mx-auto transition-colors"
-                >
-                  <RotateCcw className={`w-3.5 h-3.5 ${isSendingOtp ? "animate-spin" : ""}`} />
-                  {otpCooldown > 0 ? (
-                    <span>إعادة إرسال الرمز بعد ({otpCooldown} ثانية)</span>
-                  ) : (
-                    <span>لم يصلك الرمز؟ اضغط هنا لإعادة الإرسال</span>
-                  )}
-                </button>
-              </div>
-
             </div>
+          )}
 
-            <div className="flex items-center justify-between pt-4 border-t border-purple-100">
-              <button
-                type="button"
-                onClick={() => setCurrentStep(3)}
-                className="px-5 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold cursor-pointer"
-              >
-                العودة للوثائق
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* الخطوة 5: مراجعة وتأكيد الحجز الأكاديمي (وصل الحجز الرسمي) */}
-        {currentStep === 5 && (
-          <div className="space-y-6">
-            
-            {/* Header Card */}
-            <div className="bg-white rounded-3xl p-6 sm:p-8 border border-purple-100 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+          {/* STEP: PRICE PLANS (Strict DB pricing, accelerated groups show accelerated plans only) */}
+          {currentStepId === "price" && (
+            <div className="space-y-6">
               <div>
-                <span className="text-xs font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full inline-block mb-1">
-                  المرحلة الخامسة والأخيرة • حجز مؤكد ومربوط بالنظام
-                </span>
-                <h2 className="text-lg sm:text-2xl font-black text-[#2D0C4E]">
-                  المرحلة الخامسة: مراجعة وتأكيد الحجز الأكاديمي
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {tr("اختيار خطة التسعيرة والتكلفة", "Sélection du tarif")}
                 </h2>
-                <p className="text-xs text-gray-500 font-medium mt-0.5">
-                  معاينة تفاصيل الحجز، طباعة وصل الحجز الإلكتروني والتعليمات البنكية للتسديد
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "يتم عرض التسعيرة المعتمدة في قاعدة البيانات حسب نظام كل فوج (عادي أو مكثف).",
+                    "Les tarifs affichés proviennent en temps réel de la base selon la formule du groupe (Standard ou Accéléré)."
+                  )}
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-emerald-500 animate-ping" />
-                <span className="text-xs font-black text-emerald-800">حجز معتمد برقم: {reservationCode}</span>
-              </div>
-            </div>
-
-            {/* NEW: Student Portal Credentials Banner (Sent by email & displayed here) */}
-            <div className="bg-gradient-to-r from-purple-900 to-[#2D0C4E] rounded-3xl p-6 sm:p-7 text-white shadow-xl space-y-4">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-purple-400/30 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-12 h-12 rounded-2xl bg-[#F6CF57] text-[#2D0C4E] flex items-center justify-center font-black text-xl shadow-md">
-                    <KeyRound className="w-6 h-6" />
-                  </div>
-                  <div>
-                    <h3 className="font-black text-base sm:text-lg text-white">
-                      تم إنشاء حسابك الأكاديمي وإرسال بيانات الدخول لبريدك الإلكتروني! 🎓
-                    </h3>
-                    <p className="text-xs text-purple-200">
-                      تم إرسال نسخة مطابقة من بيانات الحجز وبيانات الدخول عبر البريد الإلكتروني ({email})
-                    </p>
-                  </div>
-                </div>
-
-                <Link
-                  href="/login"
-                  className="px-6 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#ffe17d] text-[#2D0C4E] font-black text-xs flex items-center justify-center gap-2 shadow-lg transition-transform active:scale-95 shrink-0"
-                >
-                  <span>الدخول المباشر لفضاء الطالب</span>
-                  <ArrowLeft className="w-4 h-4" />
-                </Link>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-xs">
-                <div className="bg-white/10 rounded-2xl p-3 border border-white/10 space-y-1">
-                  <span className="text-purple-200 block text-[11px]">اسم المستخدم (أو البريد الإلكتروني):</span>
-                  <strong className="text-white font-mono text-sm block" dir="ltr">
-                    {generatedAccount?.username || email}
-                  </strong>
-                </div>
-
-                <div className="bg-white/10 rounded-2xl p-3 border border-white/10 space-y-1">
-                  <span className="text-purple-200 block text-[11px]">كلمة المرور المؤقتة:</span>
-                  <strong className="text-[#F6CF57] font-mono text-sm block" dir="ltr">
-                    {generatedAccount?.password || "Fasaha@2025"}
-                  </strong>
-                </div>
-
-                <div className="bg-white/10 rounded-2xl p-3 border border-white/10 space-y-1">
-                  <span className="text-purple-200 block text-[11px]">حالة معالجة الملف بالإدارة:</span>
-                  <strong className="text-emerald-300 font-bold text-xs flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                    <span>أُحيل لأمانة الفرع للمراجعة والتدقيق</span>
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            {/* The Official Temporary Reservation Voucher */}
-            <div className="bg-white rounded-3xl border-2 border-purple-200/90 shadow-xl overflow-hidden print:border-none print:shadow-none">
-              
-              {/* Voucher Header with Institute Branding & Seal */}
-              <div className="bg-gradient-to-r from-[#2D0C4E] to-[#4A1578] text-white p-6 sm:p-7 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-purple-300/40">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-[#F6CF57] text-[#2D0C4E] flex items-center justify-center font-black text-2xl shadow-lg">
-                    ف
-                  </div>
-                  <div>
-                    <h3 className="font-black text-base sm:text-lg text-white">
-                      معهد الفصاحة الدولي للغات الحية والترجمة
-                    </h3>
-                    <p className="text-xs text-purple-200 font-medium">
-                      المرجع الأكاديمي المعتمد • وصل حجز مقعد دراسي إلكتروني (Temporary Voucher)
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <span className="px-3.5 py-1.5 rounded-full bg-[#F6CF57] text-[#2D0C4E] font-black text-xs font-mono shadow-md">
-                    #{reservationCode}
-                  </span>
-                  <span className="px-3 py-1 rounded-full bg-white/20 text-white font-bold text-xs">
-                    صالح لمدة 48 ساعة
-                  </span>
-                </div>
-              </div>
-
-              {/* Voucher Body Details */}
-              <div className="p-6 sm:p-8 space-y-6">
-                
-                {/* QR Code + Candidate Info Bar */}
-                <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center pb-6 border-b border-purple-100">
-                  
-                  <div className="md:col-span-8 space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+              <div className="space-y-4">
+                {selections.map((sel) => (
+                  <div
+                    key={sel.group.id}
+                    className="p-4 sm:p-5 rounded-2xl bg-[#FAF8FC] border border-purple-200/80 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="text-gray-500 font-bold block mb-1">اسم المترشح الكامل:</span>
-                        <span className="font-black text-[#2D0C4E] text-base block">{arabicName || "عبد الرحمن بن علي"}</span>
-                        <span className="font-mono text-gray-500 font-bold text-xs">{latinName || "ABDERRAHMANE BENALI"}</span>
+                        <span className="text-xs font-black text-[#5C248B] block">
+                          {isRTL ? sel.formation.name_ar : sel.formation.name_fr}
+                        </span>
+                        <h3 className="text-sm sm:text-base font-black text-[#1F0B36]">
+                          {isRTL ? sel.group.name_ar : sel.group.name_fr} ({sel.group.group_code})
+                        </h3>
                       </div>
-                      <div>
-                        <span className="text-gray-500 font-bold block mb-1">المسار الأكاديمي والفوج:</span>
-                        <span className="font-black text-purple-900 text-sm block">{selectedGroupName}</span>
-                        <span className="text-gray-600 text-xs font-bold">
-                          المؤطر المعتمد: {selectedSlotObj?.teacher_name || "أستاذ معتمد من قاعدة البيانات"}
+                      <span
+                        className={`px-3 py-1 rounded-full text-xs font-black ${
+                          sel.group.is_accelerated
+                            ? "bg-amber-100 text-amber-900"
+                            : "bg-purple-100 text-[#2D0C4E]"
+                        }`}
+                      >
+                        {sel.group.is_accelerated
+                          ? tr("تسعيرة الفوج المكثف", "Tarif Accéléré")
+                          : tr("تسعيرة الفوج العادي", "Tarif Standard")}
+                      </span>
+                    </div>
+
+                    {sel.group.price_plans.length === 0 ? (
+                      <p className="text-xs text-rose-600 font-bold">
+                        {tr(
+                          "لم يتم تحديد تسعيرة لهذا الفوج من الإدارة بعد.",
+                          "Aucun tarif configuré pour ce groupe."
+                        )}
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {sel.group.price_plans.map((plan) => {
+                          const picked = sel.price_plan_id === plan.id;
+                          return (
+                            <button
+                              key={plan.id}
+                              type="button"
+                              onClick={() => handleSelectPricePlan(sel.group.id, plan.id)}
+                              className={`min-h-[64px] p-3.5 rounded-xl border-2 text-start flex items-center justify-between gap-3 cursor-pointer ${
+                                picked
+                                  ? "bg-white border-[#2D0C4E] shadow-sm ring-2 ring-[#F5C443]/50"
+                                  : "bg-white/70 border-purple-100 hover:border-purple-300"
+                              }`}
+                            >
+                              <div>
+                                <span className="text-xs font-black text-[#1F0B36] block">
+                                  {isRTL ? plan.label_ar : plan.label_fr}
+                                </span>
+                                <span className="text-[11px] text-[#7C6A90] font-semibold">
+                                  {plan.billing_period}
+                                </span>
+                              </div>
+                              <div className="text-end shrink-0">
+                                <span className="text-base sm:text-lg font-black text-[#2D0C4E] font-mono">
+                                  {Number(plan.amount).toLocaleString()} {plan.currency}
+                                </span>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="p-4 sm:p-5 rounded-2xl bg-[#2D0C4E] text-white flex items-center justify-between gap-4">
+                <span className="text-sm font-black">
+                  {tr("المبلغ الإجمالي للتكوينات المختارة:", "Total des formations choisies :")}
+                </span>
+                <span className="text-xl sm:text-2xl font-black text-[#F5C443] font-mono">
+                  {computedTotal.toLocaleString()} DZD
+                </span>
+              </div>
+            </div>
+          )}
+
+          {/* STEP: DOCUMENTS UPLOAD */}
+          {currentStepId === "documents" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {tr("رفع الوثائق الإدارية المطلوبة", "Téléversement des pièces justificatives")}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "الصيغ المقبولة: JPG, PNG, PDF (الحد الأقصى 5 ميغابايت لكل ملف).",
+                    "Formats acceptés : JPG, PNG, PDF (max 5 Mo par fichier)."
+                  )}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {[
+                  {
+                    type: "national_id" as const,
+                    label: tr("بطاقة التعريف الوطنية *", "Carte d'identité nationale *"),
+                    required: true,
+                    capture: undefined,
+                  },
+                  {
+                    type: "photo" as const,
+                    label: tr("صورة شمسية *", "Photo d'identité *"),
+                    required: true,
+                    capture: "user" as const,
+                  },
+                  ...(isMinor || mode === "presentiel"
+                    ? isMinor
+                      ? [
+                          {
+                            type: "parental_authorization" as const,
+                            label: tr(
+                              "ترخيص أبوي ممضى في البلدية (إلزامي < 18 سنة) *",
+                              "Autorisation parentale légalisée (APC) *"
+                            ),
+                            required: true,
+                            capture: undefined,
+                          },
+                        ]
+                      : []
+                    : []),
+                  ...(mode === "presentiel"
+                    ? [
+                        {
+                          type: "level_certificate" as const,
+                          label: tr("شهادة إثبات المستوى / مدرسية *", "Certificat de scolarité / niveau *"),
+                          required: true,
+                          capture: undefined,
+                        },
+                      ]
+                    : []),
+                ].map((slot) => {
+                  const uploaded = uploadedDocs[slot.type];
+                  const isBusy = uploadingDocType === slot.type;
+                  return (
+                    <div
+                      key={slot.type}
+                      className={`p-4 rounded-2xl border-2 space-y-3 ${
+                        uploaded
+                          ? "bg-emerald-50/50 border-emerald-300"
+                          : "bg-[#FAF8FC] border-dashed border-purple-200"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs sm:text-sm font-black text-[#1F0B36]">
+                          {slot.label}
+                        </span>
+                        {uploaded && <FileCheck2 className="w-5 h-5 text-emerald-600 shrink-0" />}
+                      </div>
+
+                      {uploaded ? (
+                        <div className="space-y-2.5">
+                          <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-xs flex items-center justify-between gap-2">
+                            <span className="truncate font-bold">{uploaded.original_name}</span>
+                            <span className="text-[10px] font-mono text-gray-500 shrink-0">
+                              {Math.round(uploaded.file_size / 1024)} KB
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <a
+                              href={uploaded.preview_url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="min-h-[40px] flex-1 rounded-xl bg-white border border-purple-200 text-[#2D0C4E] font-bold text-xs inline-flex items-center justify-center gap-1.5"
+                            >
+                              <Eye className="w-3.5 h-3.5" /> {tr("معاينة", "Aperçu")}
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveDoc(slot.type)}
+                              className="min-h-[40px] px-3 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 font-bold text-xs inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" /> {tr("حذف", "Retirer")}
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <label className="min-h-[52px] w-full rounded-xl bg-white hover:bg-purple-50 border border-purple-200 text-[#2D0C4E] font-black text-xs flex items-center justify-center gap-2 cursor-pointer transition-colors">
+                          <UploadCloud className="w-4 h-4 text-[#5C248B]" />
+                          <span>
+                            {isBusy
+                              ? tr("جاري الرفع...", "Téléversement...")
+                              : tr("اختيار ملف أو التقاط صورة", "Choisir un fichier / Caméra")}
+                          </span>
+                          <input
+                            type="file"
+                            accept="image/jpeg,image/png,application/pdf"
+                            capture={slot.capture}
+                            className="hidden"
+                            onChange={(e) => {
+                              const file = e.target.files?.[0];
+                              if (file) handleFileUpload(slot.type, file);
+                            }}
+                          />
+                        </label>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* STEP: REVIEW & CONFIRMATION */}
+          {currentStepId === "review" && (
+            <div className="space-y-6">
+              <div>
+                <h2 className="text-lg sm:text-2xl font-black text-[#1F0B36]">
+                  {tr("مراجعة شاملة قبل التأكيد", "Récapitulatif de votre inscription")}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium mt-1">
+                  {tr(
+                    "راجع جميع بياناتك بدقة. يمكنك الرجوع لتعديل أي مرحلة دون فقدان اختياراتك.",
+                    "Vérifiez vos informations avant d'envoyer le code de confirmation."
+                  )}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs sm:text-sm">
+                <div className="p-4 rounded-2xl bg-[#FAF8FC] border border-purple-100 space-y-2">
+                  <h3 className="font-black text-[#2D0C4E] border-b border-purple-100 pb-2">
+                    {tr("معلومات الطالب", "Identité de l'apprenant")}
+                  </h3>
+                  <p>
+                    <strong>{tr("الاسم واللقب:", "Nom complet :")}</strong> {firstName} {lastName}
+                  </p>
+                  <p>
+                    <strong>{tr("الميلاد:", "Naissance :")}</strong> {birthDate} — {birthPlace}
+                  </p>
+                  <p>
+                    <strong>{tr("البريد:", "Email :")}</strong> {email}
+                  </p>
+                  <p>
+                    <strong>{tr("الهاتف:", "Téléphone :")}</strong> {phone}
+                  </p>
+                  {isMinor && (
+                    <p className="text-amber-800 font-bold">
+                      <strong>{tr("ولي الأمر:", "Tuteur :")}</strong> {guardianName} ({guardianPhone})
+                    </p>
+                  )}
+                </div>
+
+                <div className="p-4 rounded-2xl bg-[#FAF8FC] border border-purple-100 space-y-2">
+                  <h3 className="font-black text-[#2D0C4E] border-b border-purple-100 pb-2">
+                    {tr("التفاصيل الأكاديمية والمالية", "Parcours & Tarification")}
+                  </h3>
+                  <p>
+                    <strong>{tr("النظام:", "Mode :")}</strong>{" "}
+                    {mode === "online" ? "Online" : selectedBranch?.name}
+                  </p>
+                  <div className="space-y-1">
+                    {selections.map((s) => {
+                      const pl = s.group.price_plans.find((p) => p.id === s.price_plan_id);
+                      return (
+                        <div key={s.group.id} className="flex justify-between font-bold">
+                          <span>
+                            {isRTL ? s.formation.name_ar : s.formation.name_fr} ({s.group.group_code})
+                          </span>
+                          <span className="font-mono">
+                            {Number(pl?.amount || 0).toLocaleString()} DZD
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="pt-2 border-t border-purple-100 flex justify-between font-black text-base text-[#2D0C4E]">
+                    <span>{tr("المجموع:", "Total :")}</span>
+                    <span className="font-mono">{computedTotal.toLocaleString()} DZD</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* STEP: OTP VERIFICATION */}
+          {currentStepId === "otp" && (
+            <form onSubmit={handleFinalizeRegistration} className="max-w-md mx-auto space-y-5 text-center py-4">
+              <div className="w-16 h-16 rounded-2xl bg-[#F4EFFA] text-[#2D0C4E] flex items-center justify-center mx-auto">
+                <KeyRound className="w-8 h-8 text-[#D97706]" />
+              </div>
+
+              <div className="space-y-1.5">
+                <h2 className="text-xl font-black text-[#1F0B36]">
+                  {tr("تأكيد الحساب برمز التحقق (OTP)", "Vérification par code OTP")}
+                </h2>
+                <p className="text-xs sm:text-sm text-[#5B4670] font-medium">
+                  {tr(
+                    `تم إرسال رمز مكون من 6 أرقام إلى ${email}`,
+                    `Un code à 6 chiffres a été envoyé à ${email}`
+                  )}
+                </p>
+              </div>
+
+              <input
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]{6}"
+                maxLength={6}
+                required
+                value={otpCode}
+                onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                placeholder="000000"
+                className="w-full min-h-[58px] text-center text-2xl sm:text-3xl tracking-[0.5em] font-mono font-black rounded-2xl border-2 border-purple-200 focus:border-[#2D0C4E] outline-none bg-[#FAF8FC]"
+                dir="ltr"
+              />
+
+              <button
+                type="submit"
+                disabled={isConfirming || otpCode.length !== 6}
+                className="w-full min-h-[50px] rounded-2xl bg-[#2D0C4E] hover:bg-[#431670] text-[#F5C443] font-black text-sm shadow-lg flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isConfirming
+                  ? tr("جاري إنشاء الحساب والوصل...", "Confirmation en cours...")
+                  : tr("تأكيد وإصدار البون بالـ QR", "Confirmer et générer le Bon QR")}
+              </button>
+
+              <button
+                type="button"
+                disabled={otpCooldown > 0 || isSendingOtp}
+                onClick={handleSendOtp}
+                className="text-xs font-black text-[#5C248B] hover:underline inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>
+                  {otpCooldown > 0
+                    ? tr(`إعادة الإرسال بعد ${otpCooldown} ثانية`, `Renvoyer dans ${otpCooldown}s`)
+                    : otpSent
+                      ? tr("إعادة إرسال الرمز", "Renvoyer le code")
+                      : tr("إرسال الرمز", "Envoyer le code")}
+                </span>
+              </button>
+            </form>
+          )}
+
+          {/* STEP: FINAL RECEIPT (البون) WITH UNIQUE QR CODE */}
+          {currentStepId === "receipt" && receiptData && (
+            <div className="space-y-6" id="printable-document">
+              <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-4 flex items-center gap-3 no-print">
+                <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                <div>
+                  <h2 className="text-sm sm:text-base font-black text-emerald-900">
+                    {tr(
+                      "تم تأكيد تسجيلك وإصدار وصل الحجز الرسمي (البون) بنجاح!",
+                      "Votre inscription est confirmée et votre bon QR est prêt !"
+                    )}
+                  </h2>
+                  <p className="text-xs text-emerald-800">
+                    {tr(
+                      "تم إرسال نسخة من بيانات الدخول ووصل التسجيل إلى بريدك الإلكتروني.",
+                      "Vos identifiants et une copie du reçu ont été envoyés par email."
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              {/* Compact Voucher Card */}
+              <div className="rounded-3xl border-2 border-[#2D0C4E] overflow-hidden bg-white shadow-lg">
+                <div className="bg-[#2D0C4E] text-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <span className="text-[11px] font-bold text-[#F5C443] uppercase">
+                      المعهد الدولي لتعليم اللغات • وصل التسجيل الرسمي
+                    </span>
+                    <h3 className="text-lg sm:text-xl font-black mt-0.5 font-mono">
+                      {receiptData.receipt_number}
+                    </h3>
+                  </div>
+                  <span className="px-3.5 py-1.5 rounded-full bg-[#F5C443] text-[#1F0B36] font-black text-xs w-fit">
+                    {receiptData.mode === "online" ? "ONLINE" : "PRÉSENTIEL"}
+                  </span>
+                </div>
+
+                <div className="p-5 sm:p-7 grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
+                  <div className="md:col-span-8 space-y-3 text-xs sm:text-sm">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <p>
+                        <strong>{tr("الطالب:", "Étudiant :")}</strong> {receiptData.student?.full_name}
+                      </p>
+                      <p>
+                        <strong>{tr("البريد:", "Email :")}</strong> {receiptData.student?.email}
+                      </p>
+                      <p>
+                        <strong>{tr("الهاتف:", "Tél :")}</strong> {receiptData.student?.phone}
+                      </p>
+                      {receiptData.branch && (
+                        <p>
+                          <strong>{tr("الفرع:", "Centre :")}</strong> {receiptData.branch.name}
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="pt-2 border-t border-purple-100 space-y-1.5">
+                      {(receiptData.items || []).map((it: any, idx: number) => (
+                        <div key={idx} className="flex items-center justify-between font-bold text-xs">
+                          <span>
+                            {isRTL ? it.formation_name_ar : it.formation_name_fr} ({it.group_code})
+                          </span>
+                          <span className="font-mono">
+                            {Number(it.unit_amount).toLocaleString()} DZD
+                          </span>
+                        </div>
+                      ))}
+                      <div className="pt-2 border-t border-purple-100 flex justify-between font-black text-base text-[#2D0C4E]">
+                        <span>{tr("الإجمالي:", "Total :")}</span>
+                        <span className="font-mono">
+                          {Number(receiptData.total_amount).toLocaleString()} DZD
                         </span>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs pt-2">
-                      <div>
-                        <span className="text-gray-500 font-bold block mb-1">فرع الحجز والتأكيد:</span>
-                        <span className="font-bold text-[#2D0C4E] text-xs block">{selectedBranch}</span>
-                        <span className="text-gray-500 text-[11px]">{selectedBranchObj?.address || "مقر الفرع المعتمد بولاية الشلف"}</span>
+                    {receiptData.credentials && (
+                      <div className="p-3 rounded-xl bg-[#FAF8FC] border border-purple-200 text-xs font-mono">
+                        <strong>{tr("بيانات الدخول للمنصة:", "Identifiants :")}</strong>{" "}
+                        {receiptData.credentials.username} / {receiptData.credentials.password}
                       </div>
-                      <div>
-                        <span className="text-gray-500 font-bold block mb-1">التوقيت الأسبوعي:</span>
-                        <span className="font-bold text-gray-800 text-xs block">{selectedSchedule}</span>
-                      </div>
-                    </div>
+                    )}
                   </div>
 
-                  {/* QR Code and barcode box */}
-                  <div className="md:col-span-4 bg-[#FAF5FC] p-4 rounded-2xl border border-purple-200 text-center space-y-2 flex flex-col items-center justify-center">
-                    <div className="w-28 h-28 bg-white p-2 rounded-xl shadow-xs border border-purple-100 flex items-center justify-center">
-                      <QrCode className="w-24 h-24 text-[#2D0C4E]" />
-                    </div>
-                    <div className="font-mono font-black text-xs text-[#2D0C4E] tracking-widest">{reservationCode}</div>
-                    <div className="text-[10px] text-gray-500">مسح ضوئي فوري لدى شباك الاستقبال</div>
-                  </div>
-
-                </div>
-
-                {/* Pricing & Deadline Row */}
-                <div className="bg-[#FAF5FC] rounded-2xl p-5 border border-purple-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                  <div>
-                    <div className="text-xs text-gray-600 font-bold">المبلغ الإجمالي المستحق للدورة:</div>
-                    <div className="text-2xl font-black font-mono text-emerald-800">{totalFee}</div>
-                    <div className="text-[11px] text-gray-500 font-medium">يشمل المواد البيداغوجية، بطاقة الطالب، والتحضير للامتحان الدولي</div>
-                  </div>
-
-                  <div className="bg-white px-5 py-3 rounded-xl border border-amber-200 shadow-2xs space-y-1">
-                    <div className="text-[10px] font-black text-amber-800 flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>مهلة تثبيت الحجز (قاعدة الـ 48 ساعة):</span>
-                    </div>
-                    <div className="text-sm font-mono font-black text-amber-600" dir="ltr">
-                      {String(timeLeft.hours).padStart(2, "0")}:{String(timeLeft.minutes).padStart(2, "0")}:{String(timeLeft.seconds).padStart(2, "0")}
-                    </div>
+                  {/* Unique QR Code */}
+                  <div className="md:col-span-4 flex flex-col items-center justify-center p-4 rounded-2xl bg-[#FAF8FC] border border-purple-100 text-center space-y-2">
+                    <img
+                      src={receiptData.qr_svg_url}
+                      alt="Registration Verification QR"
+                      className="w-36 h-36 bg-white p-1.5 rounded-xl border border-purple-200"
+                    />
+                    <span className="text-[10px] font-mono text-[#7C6A90] break-all">
+                      {receiptData.qr_token}
+                    </span>
                   </div>
                 </div>
-
-                {/* Action Buttons for Voucher */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-                  <div className="flex items-center gap-2.5 flex-wrap">
-                    <button
-                      type="button"
-                      onClick={() => setIsPrintModalOpen(true)}
-                      className="px-5 py-2.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black text-xs flex items-center gap-2 shadow-md cursor-pointer transition-all"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                      <span>تحميل وصل الحجز (PDF)</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const text = `مرحباً ${arabicName || "عزيزي المترشح"}! وصل حجزك الأكاديمي بمعهد الفصاحة: ${reservationCode} - الفرع: ${selectedBranch} - المبلغ: ${totalFee}`;
-                        window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank");
-                      }}
-                      className="px-4 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs flex items-center gap-2 shadow-xs cursor-pointer transition-all"
-                    >
-                      <Share2 className="w-3.5 h-3.5" />
-                      <span>إرسال عبر WhatsApp</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setIsPrintModalOpen(true)}
-                      className="px-4 py-2.5 rounded-full border border-gray-300 hover:bg-gray-100 text-gray-700 font-bold text-xs flex items-center gap-2 cursor-pointer transition-colors"
-                    >
-                      <Printer className="w-3.5 h-3.5" />
-                      <span>طباعة الوصل</span>
-                    </button>
-                  </div>
-
-                  <div className="text-xs text-purple-900 font-bold">
-                    {selectedBranch} • هاتف: <span className="font-mono">{selectedBranchObj?.phone || "027 77 88 99"}</span>
-                  </div>
-                </div>
-
               </div>
 
+              {/* Actions */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 no-print">
+                <div className="flex flex-col sm:flex-row gap-2.5">
+                  <a
+                    href={receiptData.pdf_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[48px] px-5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs inline-flex items-center justify-center gap-2"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>{tr("تحميل البون PDF", "Télécharger PDF")}</span>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="min-h-[48px] px-5 rounded-xl border border-purple-200 bg-white hover:bg-[#F4EFFA] text-[#2D0C4E] font-black text-xs inline-flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    <Printer className="w-4 h-4" />
+                    <span>{tr("طباعة", "Imprimer")}</span>
+                  </button>
+                </div>
+
+                <Link
+                  href="/login"
+                  className="min-h-[48px] px-6 rounded-xl bg-[#2D0C4E] hover:bg-[#431670] text-[#F5C443] font-black text-xs inline-flex items-center justify-center gap-2 shadow-md"
+                >
+                  <span>{tr("الدخول إلى فضاء الطالب", "Accéder à l'espace étudiant")}</span>
+                  {isRTL ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+                </Link>
+              </div>
             </div>
+          )}
 
-            {/* أزرار الإجراءات والمتابعة */}
-            <div className="flex items-center justify-between p-6 bg-white rounded-3xl border border-purple-100 shadow-sm">
-              <Link
-                href="/"
-                className="px-6 py-2.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold"
+          {/* Desktop Navigation Footer */}
+          {currentStepId !== "otp" && currentStepId !== "receipt" && (
+            <div className="hidden sm:flex items-center justify-between pt-6 border-t border-purple-100 no-print">
+              <button
+                type="button"
+                disabled={stepIndex === 0}
+                onClick={goToPrevStep}
+                className="min-h-[46px] px-6 rounded-xl border border-purple-200 text-[#2D0C4E] hover:bg-[#F4EFFA] font-black text-xs inline-flex items-center gap-2 cursor-pointer disabled:opacity-40"
               >
-                العودة إلى الصفحة الرئيسية
-              </Link>
-              <Link
-                href="/login"
-                className="px-7 py-3 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] text-xs font-black shadow-md flex items-center gap-1.5"
+                {isRTL ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+                <span>{tr("السابق", "Précédent", "Back")}</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={!isCurrentStepValid()}
+                onClick={goToNextStep}
+                className="min-h-[46px] px-8 rounded-xl bg-[#2D0C4E] hover:bg-[#431670] text-[#F5C443] font-black text-sm shadow-md inline-flex items-center gap-2 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                <span>الدخول إلى فضاء الطالب الأكاديمي</span>
-                <ArrowLeft className="w-3.5 h-3.5" />
-              </Link>
+                <span>
+                  {currentStepId === "review"
+                    ? tr("تأكيد وإرسال رمز التحقق", "Confirmer & Envoyer OTP")
+                    : tr("متابعة", "Continuer", "Continue")}
+                </span>
+                {isRTL ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+              </button>
             </div>
-
-          </div>
-        )}
-
-        {/* 6. Footer Info Cards (مواقيت العمل، طرق الدفع، المساعدة - مطابقة للصورة 5) */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-4">
-          
-          <div className="bg-white rounded-2xl p-4 border border-purple-100 shadow-2xs space-y-1">
-            <span className="font-black text-xs text-[#2D0C4E] flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-[#8957BD]" />
-              <span>مواقيت عمل مكاتب التأطير:</span>
-            </span>
-            <p className="text-[11px] text-gray-600 leading-relaxed font-medium">
-              استقبال الطلبة يومياً بالمقر من 08:00 إلى 18:30 ما عدا الجمعة، لتقديم الاستشارات وإجراء امتحانات تحديد المستوى.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 border border-purple-100 shadow-2xs space-y-1">
-            <span className="font-black text-xs text-[#2D0C4E] flex items-center gap-1.5">
-              <CreditCard className="w-4 h-4 text-emerald-600" />
-              <span>طرق الدفع المقبولة بالمقر:</span>
-            </span>
-            <p className="text-[11px] text-gray-600 leading-relaxed font-medium">
-              الدفع نقداً بالصندوق، الدفع عبر أجهزة الدفع الإلكتروني TPE، التحويل عبر الحساب الجاري CCP أو الصكوك البنكية المعتمدة.
-            </p>
-          </div>
-
-          <div className="bg-white rounded-2xl p-4 border border-purple-100 shadow-2xs space-y-1">
-            <span className="font-black text-xs text-[#2D0C4E] flex items-center gap-1.5">
-              <Phone className="w-4 h-4 text-amber-600" />
-              <span>المساعدة والاستفسارات الأكاديمية:</span>
-            </span>
-            <p className="text-[11px] text-gray-600 leading-relaxed font-medium font-mono" dir="ltr">
-              +213 21 69 00 11 / contact@fasaha-institute.dz
-            </p>
-          </div>
-
+          )}
         </div>
-
       </main>
 
-      {/* التذييل الكامل الموحد - نفس تذييل الصفحة الرئيسية */}
+      {/* Mobile Sticky Thumb-Reachable CTA Bar (<640px) */}
+      {currentStepId !== "otp" && currentStepId !== "receipt" && (
+        <div
+          className="sm:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-purple-100 px-4 pt-2.5 pb-safe flex items-center gap-3 shadow-[0_-4px_20px_rgba(45,12,78,0.1)] no-print"
+          dir={isRTL ? "rtl" : "ltr"}
+        >
+          {stepIndex > 0 && (
+            <button
+              type="button"
+              onClick={goToPrevStep}
+              className="min-h-[48px] px-4 rounded-xl border border-purple-200 text-[#2D0C4E] font-black text-xs inline-flex items-center justify-center gap-1 cursor-pointer"
+            >
+              {isRTL ? <ArrowRight className="w-4 h-4" /> : <ArrowLeft className="w-4 h-4" />}
+              <span>{tr("رجوع", "Retour")}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!isCurrentStepValid()}
+            onClick={goToNextStep}
+            className="min-h-[48px] flex-1 rounded-xl bg-[#2D0C4E] text-[#F5C443] font-black text-sm inline-flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-45"
+          >
+            <span>
+              {currentStepId === "review"
+                ? tr("تأكيد البيانات", "Confirmer")
+                : tr("متابعة", "Continuer")}
+            </span>
+            {isRTL ? <ArrowLeft className="w-4 h-4" /> : <ArrowRight className="w-4 h-4" />}
+          </button>
+        </div>
+      )}
+
+      {/* Confirmation Dialog */}
+      {showConfirmModal && (
+        <div className="fixed inset-0 z-50 bg-[#1E0836]/70 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 sm:p-7 space-y-5 shadow-2xl border border-purple-100">
+            <div className="w-14 h-14 rounded-2xl bg-[#FEF7DF] text-[#92400E] flex items-center justify-center mx-auto">
+              <ShieldAlert className="w-7 h-7" />
+            </div>
+            <div className="text-center space-y-2">
+              <h3 className="text-lg font-black text-[#1F0B36]">
+                {tr(
+                  "هل أنت متأكد من المتابعة وهل تصادق على صحة المعلومات المدخلة؟",
+                  "Êtes-vous sûr de vouloir continuer et validez-vous les informations saisies ?",
+                  "Are you sure you want to continue and do you validate the entered information?"
+                )}
+              </h3>
+              <p className="text-xs text-[#5B4670] font-medium">
+                {tr(
+                  "عند الموافقة سيتم إرسال رمز التحقق (OTP) إلى بريدك الإلكتروني لإتمام الحجز.",
+                  "Un code OTP sera envoyé à votre adresse e-mail pour finaliser votre bon."
+                )}
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-2.5">
+              <button
+                type="button"
+                onClick={() => setShowConfirmModal(false)}
+                className="min-h-[48px] flex-1 rounded-xl border border-purple-200 text-[#2D0C4E] font-black text-xs cursor-pointer"
+              >
+                {tr("رجوع وتعديل", "Revenir et modifier", "Go back and edit")}
+              </button>
+              <button
+                type="button"
+                onClick={handleProceedFromConfirmModal}
+                className="min-h-[48px] flex-1 rounded-xl bg-[#2D0C4E] text-[#F5C443] font-black text-xs shadow-md cursor-pointer"
+              >
+                {tr("نعم، أؤكد وأتابع", "Oui, je confirme", "Yes, confirm")}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <Footer currentLang={currentLang} />
-
-      {/* نافذة اختبار تحديد المستوى */}
-      <LevelTestModal
-        isOpen={isTestModalOpen}
-        onClose={() => setIsTestModalOpen(false)}
-        onStartEnrollment={() => setIsTestModalOpen(false)}
-      />
-
-
-      {/* Universal Institutional A4 Print Document */}
-      <UniversalPrintModal
-        isOpen={isPrintModalOpen}
-        onClose={() => setIsPrintModalOpen(false)}
-        templateType="registration_form"
-        data={{
-          branchName: selectedBranch || "فرع الجزائر العاصمة - حيدرة",
-          branchCity: "الجزائر",
-          date: new Date().toISOString().split("T")[0],
-          refNumber: reservationCode || "REG-99120",
-          fullName: arabicName || latinName || "المترشح للتكوين",
-          phone: phone || "0550 12 34 56",
-          chosenTrack: "برنامج التحضير اللغوي المعتمد",
-          supervisorName: "أمانة القبول المركزي",
-        }}
-      />
-
     </div>
+  );
+}
+
+export default function StudentRegisterPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#FAF8FC] flex items-center justify-center">
+          <div className="w-10 h-10 border-4 border-purple-200 border-t-[#2D0C4E] rounded-full animate-spin" />
+        </div>
+      }
+    >
+      <RegisterFlowContent />
+    </Suspense>
   );
 }

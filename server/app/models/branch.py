@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from app.db.base import Base, TimestampMixin, SoftDeleteMixin
 
@@ -11,6 +11,8 @@ class Branch(Base, TimestampMixin, SoftDeleteMixin):
     code = Column(String(50), nullable=True, unique=True)  # e.g., 'BR-CHL01'
     address = Column(String(255), nullable=True)
     city = Column(String(100), nullable=True, default="Chlef")
+    lat = Column(Float, nullable=True)
+    lng = Column(Float, nullable=True)
     phone = Column(String(50), nullable=True)
     email = Column(String(120), nullable=True)
     is_active = Column(Boolean, default=True, nullable=False)

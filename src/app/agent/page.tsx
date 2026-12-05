@@ -305,7 +305,7 @@ export default function AgentPage() {
   };
 
   return (
-    <div className="flex h-screen bg-[#FDFBF7] font-sans antialiased text-gray-800" dir="rtl">
+    <div className="flex flex-col lg:flex-row min-h-screen lg:h-screen bg-[#FDFBF7] font-sans antialiased text-gray-800" dir="rtl">
       
       {/* 1. السايدبار الجانبي للعون الإداري */}
       <AgentSidebar
@@ -316,7 +316,7 @@ export default function AgentPage() {
       />
 
       {/* 2. منطقة المحتوى الرئيسية */}
-      <div className="flex-1 flex flex-col min-w-0 overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0">
         
         {/* التوب بار */}
         <AgentTopBar
@@ -325,7 +325,7 @@ export default function AgentPage() {
         />
 
         {/* جسم الصفحة النشطة */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-24 sm:pb-8 space-y-6">
           {isLoading ? (
             <div className="flex items-center justify-center py-24">
               <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#2D0C4E]" />

@@ -18,6 +18,7 @@ import {
   ExternalLink,
   ChevronLeft
 } from "lucide-react";
+import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
 
 export type AgentTab = 
   | "overview"
@@ -121,7 +122,44 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   };
 
   return (
-    <aside className="w-72 bg-[#FAF5FC] border-l border-purple-200/80 p-5 flex flex-col justify-between shrink-0 min-h-screen text-right select-none shadow-xs" dir="rtl">
+    <>
+      <PortalMobileDrawer
+        title="المعهد الدولي لتعليم اللغات"
+        subtitle={`${branchName} • شباك الاستقبال`}
+        menuItems={menuItems}
+        activeTab={activeTab}
+        onSelectTab={(id) => setActiveTab(id as AgentTab)}
+        quickTabIds={["overview", "admissions_create", "pre_registrations", "payments"]}
+        dir="rtl"
+        footerContent={
+          <div className="space-y-1.5">
+            <Link
+              href="/"
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-700 hover:bg-purple-100"
+            >
+              <span>الصفحة الرئيسية للمعهد</span>
+              <Building2 className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/branch"
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-800 hover:bg-purple-100"
+            >
+              <span>بوابة مدير الفرع</span>
+              <ExternalLink className="w-4 h-4" />
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+            >
+              <span>تسجيل الخروج</span>
+              <LogOut className="w-4 h-4" />
+            </button>
+          </div>
+        }
+      />
+
+      <aside className="hidden lg:flex w-72 bg-[#FAF5FC] border-l border-purple-200/80 p-5 flex-col justify-between shrink-0 min-h-screen text-right select-none shadow-xs" dir="rtl">
       
       {/* 1. Header & Identity */}
       <div className="space-y-6">
@@ -236,5 +274,6 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       </div>
 
     </aside>
+    </>
   );
 };

@@ -4,13 +4,15 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
 from app.core.exceptions import register_exception_handlers
+from app.db.ensure_schema import ensure_inscription_schema
 from app.routes import api_router
 from app.services.scheduler import start_scheduler, stop_scheduler
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Startup: launch background jobs
+    # Startup: ensure schema migrations and launch background jobs
+    ensure_inscription_schema()
     start_scheduler()
     yield
     # Shutdown: stop background jobs

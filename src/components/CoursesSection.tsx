@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Clock, CheckCircle2, Sparkles } from "lucide-react";
-import { COURSES_DATA } from "@/lib/mock-data";
+import Link from "next/link";
+import { Clock, CheckCircle2, Sparkles, ArrowLeft, ArrowRight } from "lucide-react";
 import { Course } from "@/types/database";
 import { Lang, I18N_DATA } from "@/lib/i18n";
 
@@ -15,6 +15,8 @@ export interface PublicOfferItem {
   certifications: string;
   duration_hours: number;
   price_da: number;
+  price_accelerated?: number;
+  category?: string;
   description: string;
   features: string[];
   color_tag?: string;
@@ -23,64 +25,53 @@ export interface PublicOfferItem {
 
 interface CoursesSectionProps {
   currentLang: Lang;
-  onSelectCourse: (course: Course) => void;
+  onSelectCourse?: (course: Course) => void;
 }
 
-export const CoursesSection: React.FC<CoursesSectionProps> = ({
-  currentLang,
-  onSelectCourse,
-}) => {
-  const t = I18N_DATA[currentLang];
-  const isEN = currentLang === "en";
+export const CoursesSection: React.FC<CoursesSectionProps> = ({ currentLang }) => {
+  const t = I18N_DATA[currentLang] || I18N_DATA.ar;
+  const isRTL = t.dir === "rtl";
   const [activeFilter, setActiveFilter] = useState<string>("ALL");
   const [offers, setOffers] = useState<PublicOfferItem[]>([]);
-  const [dbFilters, setDbFilters] = useState<{ id: number; code: string; label: string; label_ar: string; label_en: string }[]>([]);
+  const [dbFilters, setDbFilters] = useState<
+    { id: number; code: string; label: string; label_ar: string; label_en: string }[]
+  >([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Fetch filters and offers directly from Live Database
   useEffect(() => {
-    fetch("/api/v1/public/filters")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setDbFilters(data);
-        }
+    Promise.all([
+      fetch("/api/v1/public/filters").then((r) => (r.ok ? r.json() : [])),
+      fetch("/api/v1/public/offers").then((r) => (r.ok ? r.json() : [])),
+    ])
+      .then(([filtersData, offersData]) => {
+        if (Array.isArray(filtersData)) setDbFilters(filtersData);
+        if (Array.isArray(offersData)) setOffers(offersData);
       })
-      .catch(() => {});
-
-    fetch("/api/v1/public/offers")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (data && Array.isArray(data) && data.length > 0) {
-          setOffers(data);
-        } else {
-          setOffers(COURSES_DATA as unknown as PublicOfferItem[]);
-        }
-      })
-      .catch(() => {
-        setOffers(COURSES_DATA as unknown as PublicOfferItem[]);
-      })
-      .finally(() => {
-        setIsLoading(false);
-      });
+      .catch(() => {})
+      .finally(() => setIsLoading(false));
   }, []);
 
-  // Built-in fallback filters if DB is initializing
-  const fallbackFilters = [
-    { id: 1, code: "DE", label: "الألمانية (DE)", label_ar: "الألمانية (DE)", label_en: "German (DE)" },
-    { id: 2, code: "EN", label: "الإنجليزية (EN/GB)", label_ar: "الإنجليزية (EN/GB)", label_en: "English (EN/GB)" },
-    { id: 3, code: "FR", label: "الفرنسية (FR)", label_ar: "الفرنسية (FR)", label_en: "French (FR)" },
-    { id: 4, code: "ES", label: "الإسبانية (ES)", label_ar: "الإسبانية (ES)", label_en: "Spanish (ES)" },
-    { id: 5, code: "IT", label: "الإيطالية (IT)", label_ar: "الإيطالية (IT)", label_en: "Italian (IT)" },
-    { id: 6, code: "TR", label: "التركية (TR)", label_ar: "التركية (TR)", label_en: "Turkish (TR)" },
-    { id: 7, code: "ZH", label: "Chineese (CH)", label_ar: "Chineese (CH)", label_en: "Chinese (ZH)" },
-  ];
-
-  const effectiveFilters = dbFilters.length > 0 ? dbFilters : fallbackFilters;
-
   const filterTabs = [
-    { id: "ALL", label: isEN ? `All (${offers.length})` : `الكل (${offers.length})` },
-    ...effectiveFilters.map((f) => {
+    { id: "ALL", label: `${t.courses_section.filter_all} (${offers.length})` },
+    {
+      id: "language",
+      label:
+        currentLang === "ar"
+          ? `اللغات الحية (${offers.filter((o) => (o.category || "language") === "language").length})`
+          : currentLang === "fr"
+            ? `Langues (${offers.filter((o) => (o.category || "language") === "language").length})`
+            : `Languages (${offers.filter((o) => (o.category || "language") === "language").length})`,
+    },
+    {
+      id: "academic",
+      label:
+        currentLang === "ar"
+          ? `دروس الدعم (${offers.filter((o) => o.category === "academic").length})`
+          : currentLang === "fr"
+            ? `Cours de soutien (${offers.filter((o) => o.category === "academic").length})`
+            : `Academic Support (${offers.filter((o) => o.category === "academic").length})`,
+    },
+    ...dbFilters.map((f) => {
       const count = offers.filter((o) => {
         const cCode = (o.language_code || "").toUpperCase();
         if (f.code === "EN") return cCode === "EN" || cCode === "GB";
@@ -88,70 +79,50 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
       }).length;
       return {
         id: f.code,
-        label: `${isEN ? f.label_en || f.label : f.label_ar || f.label} (${count})`,
+        label: `${currentLang === "ar" ? f.label_ar || f.label : f.label_en || f.label} (${count})`,
       };
     }),
   ];
 
   const filteredCourses = offers.filter((course) => {
     if (activeFilter === "ALL") return true;
+    if (activeFilter === "language") return (course.category || "language") === "language";
+    if (activeFilter === "academic") return course.category === "academic";
     const cLang = (course.language_code || "").toUpperCase();
     if (activeFilter === "EN") return cLang === "EN" || cLang === "GB";
     return cLang === activeFilter;
   });
 
-  const handleEnrollClick = (offer: PublicOfferItem) => {
-    const courseObj: Course = {
-      id: String(offer.id),
-      category: "LANGUAGE",
-      title: offer.title,
-      title_fr: offer.title,
-      language_code: offer.language_code,
-      levels: offer.levels,
-      certifications: offer.certifications,
-      duration_hours: offer.duration_hours,
-      price_da: offer.price_da,
-      description: offer.description,
-      features: offer.features || [],
-      color_tag: offer.color_tag || "#D97706"
-    };
-    onSelectCourse(courseObj);
-  };
-
   return (
-    <section id="courses" className="py-16 md:py-24 bg-white relative">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        
+    <section id="courses" className="py-14 sm:py-20 bg-white relative">
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
-        <div className="text-center max-w-3xl mx-auto mb-10">
-          <div className="flex items-center justify-center gap-1.5 mb-2">
-            <span className="text-xs sm:text-sm font-black text-[#A87900] tracking-wide uppercase inline-block">
-              {t.courses_section.tag}
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[10px] font-bold">
-              مربوط بقاعدة البيانات
-            </span>
+        <div className="text-center max-w-3xl mx-auto mb-8 sm:mb-12">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#F4EFFA] text-[#5C248B] text-xs font-black mb-3">
+            <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
+            <span>{t.courses_section.tag}</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-black text-[#2D0C4E] tracking-tight mb-3">
+          <h2 className="text-2xl sm:text-3xl lg:text-4xl font-black text-[#1F0B36] tracking-tight mb-3">
             {t.courses_section.title}
           </h2>
-          <p className="text-sm sm:text-base text-[#68537C] font-medium leading-relaxed">
+          <p className="text-sm sm:text-base text-[#5B4670] font-medium leading-relaxed">
             {t.courses_section.subtitle}
           </p>
         </div>
 
-        {/* Filter Tabs */}
-        <div className="flex items-center justify-center gap-2 sm:gap-3 flex-wrap mb-12">
+        {/* Horizontal scrollable filter pills on phone, centered wrap on tablet/desktop */}
+        <div className="flex items-center justify-start sm:justify-center gap-2 overflow-x-auto pb-2 mb-8 sm:mb-12 no-scrollbar">
           {filterTabs.map((tab) => {
             const isActive = activeFilter === tab.id;
             return (
               <button
                 key={tab.id}
+                type="button"
                 onClick={() => setActiveFilter(tab.id)}
-                className={`px-5 py-2.5 rounded-full text-xs sm:text-sm font-black transition-all cursor-pointer ${
+                className={`min-h-[44px] px-4 sm:px-5 rounded-full text-xs sm:text-sm font-black transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   isActive
-                    ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md scale-105"
-                    : "bg-[#F7F2FA] text-[#553B6E] hover:bg-[#EFE6F7] hover:text-[#2D0C4E]"
+                    ? "bg-[#2D0C4E] text-[#F5C443] shadow-md"
+                    : "bg-[#F4EFFA] text-[#48286A] hover:bg-purple-100"
                 }`}
               >
                 {tab.label}
@@ -160,77 +131,99 @@ export const CoursesSection: React.FC<CoursesSectionProps> = ({
           })}
         </div>
 
-        {/* Course Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-          {filteredCourses.map((course) => {
-            return (
+        {/* Skeleton loading state */}
+        {isLoading ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            {[1, 2, 3].map((s) => (
+              <div key={s} className="h-72 rounded-3xl bg-[#F4EFFA] animate-pulse border border-purple-100" />
+            ))}
+          </div>
+        ) : filteredCourses.length === 0 ? (
+          <div className="surface-card p-10 text-center text-[#7C6A90] font-bold text-sm">
+            {currentLang === "ar"
+              ? "لا توجد برامج مطابقة للفلتر المحدد حالياً."
+              : currentLang === "fr"
+                ? "Aucune formation trouvée pour ce filtre."
+                : "No programs match this filter."}
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-7">
+            {filteredCourses.map((course) => (
               <div
                 key={course.id}
-                className="rounded-3xl border border-purple-100/90 bg-white shadow-sm hover:shadow-xl transition-all duration-300 flex flex-col justify-between overflow-hidden group hover:-translate-y-1"
+                className="surface-card-interactive flex flex-col justify-between overflow-hidden group"
               >
-                {/* Card Body */}
-                <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between">
+                <div className="p-5 sm:p-7 flex-1 flex flex-col justify-between">
                   <div>
-                    {/* Top Badges */}
                     <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
-                      <span className="px-3 py-1 rounded-full text-xs font-black bg-[#FEF3C7] text-[#92400E] border border-amber-200">
+                      <span className="px-3 py-1 rounded-full text-xs font-black bg-[#FEF7DF] text-[#92400E] border border-amber-200">
                         {course.levels}
                       </span>
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold text-[#4B1E78] bg-[#F4EBFC] border border-purple-200 font-mono" dir="ltr">
+                      <span
+                        className="px-2.5 py-1 rounded-full text-[11px] font-bold text-[#4B1E78] bg-[#F4EFFA] border border-purple-200 font-mono"
+                        dir="ltr"
+                      >
                         {course.certifications}
                       </span>
                     </div>
 
-                    {/* Course Title */}
-                    <h3 className="text-lg sm:text-xl font-black text-[#2D0C4E] mb-3 group-hover:text-[#4A157E] transition-colors leading-snug">
+                    <h3 className="text-lg sm:text-xl font-black text-[#1F0B36] mb-2 leading-snug">
                       {course.title}
                     </h3>
 
-                    {/* Description */}
-                    <p className="text-xs sm:text-sm text-[#5D4772] font-medium leading-relaxed mb-6">
+                    <p className="text-xs sm:text-sm text-[#5B4670] font-medium leading-relaxed mb-4 line-clamp-2">
                       {course.description}
                     </p>
-                  </div>
 
-                  {/* Features & Hours */}
-                  <div className="space-y-2.5 pt-4 border-t border-purple-50">
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#40205F]">
-                      <Clock className="w-4 h-4 text-[#8957BD] shrink-0" />
-                      <span>{course.features && course.features[0] ? course.features[0] : `الحجم الساعي: ${course.duration_hours} ساعة تدريبية`}</span>
-                    </div>
-                    {course.features && course.features[1] && (
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#654D7D]">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                        <span>{course.features[1]}</span>
-                      </div>
+                    {Array.isArray(course.features) && course.features.length > 0 && (
+                      <ul className="space-y-1.5 mb-5">
+                        {course.features.slice(0, 3).map((feat, idx) => (
+                          <li key={idx} className="flex items-center gap-2 text-xs text-[#48286A] font-semibold">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                            <span>{feat}</span>
+                          </li>
+                        ))}
+                      </ul>
                     )}
                   </div>
+
+                  <div className="pt-4 border-t border-purple-100/80 flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-[11px] font-bold text-[#7C6A90] block">
+                        {t.courses_section.fee_label}
+                      </span>
+                      <span className="text-lg sm:text-xl font-black text-[#2D0C4E] font-mono">
+                        {Number(course.price_da).toLocaleString()}{" "}
+                        <span className="text-xs font-bold">{t.courses_section.currency}</span>
+                      </span>
+                    </div>
+
+                    <Link
+                      href="/register?mode=presentiel"
+                      className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#2D0C4E] hover:bg-[#431670] text-[#F5C443] font-black text-xs inline-flex items-center gap-1.5 shadow-sm transition-all"
+                    >
+                      <span>{t.courses_section.enroll_btn}</span>
+                      {isRTL ? <ArrowLeft className="w-3.5 h-3.5" /> : <ArrowRight className="w-3.5 h-3.5" />}
+                    </Link>
+                  </div>
                 </div>
 
-                {/* Footer Bar: Fee & Enroll Button */}
-                <div className="bg-[#FAF5FD] px-6 py-4 border-t border-purple-100 flex items-center justify-between gap-4">
-                  <div>
-                    <span className="text-[11px] font-bold text-[#7A6490] block">
-                      {t.courses_section.fee_label}
+                <div className="bg-[#FAF8FC] px-5 sm:px-7 py-2.5 border-t border-purple-100/60 flex items-center justify-between text-[11px] font-bold text-[#7C6A90]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="w-3.5 h-3.5 text-[#5C248B]" />
+                    <span>
+                      {course.duration_hours}{" "}
+                      {currentLang === "ar" ? "ساعة تكوين" : currentLang === "fr" ? "heures" : "hours"}
                     </span>
-                    <span className="text-lg sm:text-xl font-black text-[#2D0C4E]">
-                      {Number(course.price_da).toLocaleString()} {t.courses_section.currency}
-                    </span>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => handleEnrollClick(course)}
-                    className="px-5 py-2.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] text-xs sm:text-sm font-black shadow-md hover:shadow-lg transition-all active:scale-95 cursor-pointer"
-                  >
-                    {t.courses_section.enroll_btn}
-                  </button>
+                  </span>
+                  <span className="text-emerald-700 font-black">
+                    {currentLang === "ar" ? "متاح حضوري وأونلاين" : currentLang === "fr" ? "Présentiel & Online" : "Campus & Online"}
+                  </span>
                 </div>
               </div>
-            );
-          })}
-        </div>
-
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

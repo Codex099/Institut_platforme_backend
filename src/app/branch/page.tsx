@@ -33,7 +33,7 @@ function BranchPortalContent() {
   }, [searchParams]);
 
   return (
-    <div className="min-h-screen bg-[#FDFBFE] flex flex-row-reverse text-right" dir="rtl">
+    <div className="min-h-screen bg-[#FDFBFE] flex flex-col lg:flex-row-reverse text-right" dir="rtl">
       
       {/* 1. القائمة الجانبية لإدارة الفرع على اليمين */}
       <BranchSidebar activeTab={activeTab} setActiveTab={setActiveTab} />
@@ -48,7 +48,7 @@ function BranchPortalContent() {
         />
 
         {/* جسم الصفحة المتغير حسب التبويب */}
-        <main className="p-4 sm:p-6 lg:p-8 overflow-y-auto w-full max-w-[1600px] mx-auto">
+        <main className="p-4 sm:p-6 lg:p-8 pb-24 sm:pb-8 overflow-y-auto w-full max-w-[1600px] mx-auto">
           {activeTab === "overview" && (
             <BranchDashboard />
           )}

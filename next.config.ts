@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  devIndicators: false,
   allowedDevOrigins: [
     "traverse-octane-unsnap.ngrok-free.dev",
     "*.ngrok-free.dev",

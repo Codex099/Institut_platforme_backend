@@ -27,6 +27,19 @@ from app.models.audit_log import AuditLog
 from app.models.import_job import ImportJob
 from app.models.setting import Setting
 from app.models.otp import EmailVerification
+from app.models.registration import (
+    FormationType,
+    Formation,
+    BranchFormation,
+    FormationGroup,
+    PricePlan,
+    EducationLevel,
+    Guardian,
+    Registration,
+    RegistrationItem,
+    RegistrationDocument,
+    OtpCode,
+)
 
 __all__ = [
     "Branch",
@@ -61,5 +74,16 @@ __all__ = [
     "ImportJob",
     "Setting",
     "EmailVerification",
+    "FormationType",
+    "Formation",
+    "BranchFormation",
+    "FormationGroup",
+    "PricePlan",
+    "EducationLevel",
+    "Guardian",
+    "Registration",
+    "RegistrationItem",
+    "RegistrationDocument",
+    "OtpCode",
 ]
 
