@@ -9,12 +9,32 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.db.session import get_db
-from app.core.security import hash_password
+from app.core.exceptions import PermissionDeniedError
+from app.core.security import get_current_user_payload, hash_password
 from app.models.user import User
 from app.models.branch import Branch
 from app.models.teacher import Teacher
 
-router = APIRouter(prefix="/approvals", tags=["Sensitive Approvals & Director Privileges"])
+
+def require_approvals_access(current_user: dict = Depends(get_current_user_payload)) -> dict:
+    """Require authenticated staff/management role for approvals endpoints."""
+    if current_user.get("role") not in ("super_admin", "branch_director", "director", "agent"):
+        raise PermissionDeniedError(message_key="permission_denied")
+    return current_user
+
+
+def require_admin_or_director(current_user: dict = Depends(get_current_user_payload)) -> dict:
+    """Require super_admin or director role for central overview and platform settings."""
+    if current_user.get("role") not in ("super_admin", "branch_director", "director"):
+        raise PermissionDeniedError(message_key="permission_denied")
+    return current_user
+
+
+router = APIRouter(
+    prefix="/approvals",
+    tags=["Sensitive Approvals & Director Privileges"],
+    dependencies=[Depends(require_approvals_access)],
+)
 
 from app.models.setting import Setting
 
@@ -889,7 +909,10 @@ class PlatformSettingsPayload(BaseModel):
     gate_refund_fees: Optional[bool] = None
 
 @router.get("/settings")
-def get_platform_settings(db: Session = Depends(get_db)):
+def get_platform_settings(
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     super_admin = db.query(User).filter(User.role == "super_admin").first()
     
@@ -917,7 +940,11 @@ def get_platform_settings(db: Session = Depends(get_db)):
     }
 
 @router.put("/settings")
-def update_platform_settings(payload: PlatformSettingsPayload, db: Session = Depends(get_db)):
+def update_platform_settings(
+    payload: PlatformSettingsPayload,
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     super_admin = db.query(User).filter(User.role == "super_admin").first()
     if not super_admin:
@@ -1131,8 +1158,14 @@ def delete_testimonial(t_id: int, db: Session = Depends(get_db)):
 
 # === Central Big Boss Stats & Comprehensive Network Oversight ===
 @router.get("/central-overview")
-def get_central_overview(db: Session = Depends(get_db)):
+def get_central_overview(
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
+    from app.routes.branch_portal import init_branch_portal_schema
+
     init_approvals_schema(db)
+    init_branch_portal_schema(db)
 
     # 1. Branches count
     total_branches = db.query(Branch).filter(Branch.is_archived.is_(False)).count()

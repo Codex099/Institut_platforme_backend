@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy.orm import Session
@@ -593,10 +595,11 @@ def finalize_preregistration(data: FinalizeRegistrationRequest, db: Session = De
     email_base = clean_email.split("@")[0].replace(".", "_")[:10]
     username = f"std_{email_base}_{random.randint(100, 999)}"
     
-    # Génération d'un code de réservation unique
-    rand_seq = random.randint(1000, 9999)
-    reservation_code = f"FAS-2025-{rand_seq}"
-    matricule = f"REG-2025-{rand_seq}"
+    # Génération d'un code de réservation unique sans collision
+    uid_seq = uuid.uuid4().hex[:6].upper()
+    year_now = datetime.now(timezone.utc).year
+    reservation_code = f"FAS-{year_now}-{uid_seq}"
+    matricule = f"REG-{year_now}-{uid_seq}"
     
     if existing_user:
         user = existing_user
@@ -771,6 +774,27 @@ def finalize_preregistration(data: FinalizeRegistrationRequest, db: Session = De
             "login_url": "/login",
             "student_url": "/student"
         }
+    }
+
+
+@router.get("/settings")
+def get_public_platform_settings(db: Session = Depends(get_db)):
+    """Paramètres publics non sensibles pour le site et l'inscription en ligne."""
+    inst_setting = db.query(Setting).filter(Setting.key == "institution_name").first()
+    acad_setting = db.query(Setting).filter(Setting.key == "academic_year").first()
+    gates_setting = db.query(Setting).filter(Setting.key == "approval_gates").first()
+
+    gates = {}
+    if gates_setting and gates_setting.value:
+        try:
+            gates = json.loads(gates_setting.value)
+        except Exception:
+            pass
+
+    return {
+        "institution_name": inst_setting.value if inst_setting else "معهد الفصاحة الدولي للغات الحية والترجمة",
+        "academic_year": acad_setting.value if acad_setting else "2026 / 2027",
+        "gate_discount_limit": gates.get("gate_discount_limit", True),
     }
 
 

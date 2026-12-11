@@ -1,20 +1,34 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 import json
+import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.db.session import get_db
-from app.core.security import hash_password
+from app.core.exceptions import PermissionDeniedError
+from app.core.security import get_current_user_payload, hash_password
 from app.models.branch import Branch
 from app.models.user import User
 from app.models.room import Room
 from app.models.teacher import Teacher
 from app.models.setting import Setting
 
-router = APIRouter(prefix="/branch-portal", tags=["Branch Portal Operations & Management"])
+
+def require_branch_portal_access(current_user: dict = Depends(get_current_user_payload)) -> dict:
+    """Require authenticated branch staff or admin role for branch portal endpoints."""
+    if current_user.get("role") not in ("super_admin", "branch_director", "director", "agent"):
+        raise PermissionDeniedError(message_key="permission_denied")
+    return current_user
+
+
+router = APIRouter(
+    prefix="/branch-portal",
+    tags=["Branch Portal Operations & Management"],
+    dependencies=[Depends(require_branch_portal_access)],
+)
 
 
 # Initialize branch portal schema
@@ -285,7 +299,7 @@ class CashTransactionCreatePayload(BaseModel):
     student_name: str
     course_title: str
     cashier_name: str = "أمين الصندوق"
-    amount: float
+    amount: float = Field(..., gt=0)
     payment_method: str = "cash"
     type: str = "new_enrollment"
     status: str = "verified"
@@ -295,7 +309,7 @@ class CashTransactionCreatePayload(BaseModel):
 class CashTransactionUpdatePayload(BaseModel):
     student_name: Optional[str] = None
     course_title: Optional[str] = None
-    amount: Optional[float] = None
+    amount: Optional[float] = Field(default=None, gt=0)
     payment_method: Optional[str] = None
     notes: Optional[str] = None
 
@@ -308,8 +322,8 @@ class FundTransferCreatePayload(BaseModel):
     receiver_name: str
     receiver_role: str = "أمين المساء"
     transfer_type: str = "handover"
-    handover_amount: float = 0.0
-    central_deposit_amount: float = 0.0
+    handover_amount: float = Field(default=0.0, ge=0)
+    central_deposit_amount: float = Field(default=0.0, ge=0)
     motif: Optional[str] = "تسليم واستلام العهدة اليومية وإيداع الخزينة"
     status: Optional[str] = "confirmed"
     notes: Optional[str] = None
@@ -395,8 +409,8 @@ class EnrollmentCreatePayload(BaseModel):
     group_code: str
     group_name: Optional[str] = None
     teacher_name: Optional[str] = None
-    fee_amount: float = 3500.0
-    paid_amount: float = 3500.0
+    fee_amount: float = Field(default=3500.0, ge=0)
+    paid_amount: float = Field(default=3500.0, ge=0)
     payment_status: str = "paid"
     payment_method: str = "cash"
     status: str = "active"
@@ -417,8 +431,8 @@ class EnrollmentUpdatePayload(BaseModel):
     group_code: Optional[str] = None
     group_name: Optional[str] = None
     teacher_name: Optional[str] = None
-    fee_amount: Optional[float] = None
-    paid_amount: Optional[float] = None
+    fee_amount: Optional[float] = Field(default=None, ge=0)
+    paid_amount: Optional[float] = Field(default=None, ge=0)
     payment_status: Optional[str] = None
     payment_method: Optional[str] = None
     status: Optional[str] = None
@@ -433,12 +447,12 @@ class PreRegistrationCreatePayload(BaseModel):
     parent_phone: Optional[str] = None
     track_name: str
     group_code: str
-    fee_amount: float = 3500.0
+    fee_amount: float = Field(default=3500.0, ge=0)
     notes: Optional[str] = None
 
 
 class PreRegistrationConfirmPayload(BaseModel):
-    paid_amount: float = 3500.0
+    paid_amount: float = Field(default=3500.0, ge=0)
     payment_method: str = "cash"
     cashier_name: str = "سفيان بن عمار (عون إداري)"
     gender: Optional[str] = "ذكر"
@@ -447,7 +461,7 @@ class PreRegistrationConfirmPayload(BaseModel):
 
 
 class InstallmentPaymentPayload(BaseModel):
-    amount: float
+    amount: float = Field(..., gt=0)
     payment_method: str = "cash"
     cashier_name: str = "سفيان بن عمار (عون إداري)"
     notes: Optional[str] = None
@@ -1063,7 +1077,7 @@ def create_branch_cash_transaction(payload: CashTransactionCreatePayload, db: Se
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()
-    receipt_num = payload.receipt_number or f"REC-{now.strftime('%Y')}-{datetime.now().strftime('%M%S%f')[:5]}"
+    receipt_num = payload.receipt_number or f"REC-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
     db.execute(text("""
         INSERT INTO branch_cash_transactions (
@@ -1161,7 +1175,7 @@ def create_branch_fund_transfer(payload: FundTransferCreatePayload, db: Session 
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()
-    ref_num = f"TRF-{now.strftime('%Y')}-{datetime.now().strftime('%M%S%f')[:5]}"
+    ref_num = f"TRF-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
     initial_status = payload.status or "confirmed"
 
@@ -2089,7 +2103,7 @@ def list_branch_pre_registrations(
 def create_branch_pre_registration(payload: PreRegistrationCreatePayload, db: Session = Depends(get_db)):
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
-    pre_code = f"PRE-2026-{datetime.now().strftime('%M%S%f')[:4]}"
+    pre_code = f"PRE-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
     db.execute(text("""
         INSERT INTO branch_pre_registrations (
