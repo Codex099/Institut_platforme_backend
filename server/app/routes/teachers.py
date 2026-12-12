@@ -124,9 +124,31 @@ def get_teacher_sessions(
     )
 
 
+import json
 from pydantic import BaseModel
 from app.models.user import User
 from app.core.security import hash_password
+
+DEFAULT_PAY_PARAMS = {
+    "percentage": 50.0,
+    "hourly_rate": 1200.0,
+    "session_rate": 2000.0,
+    "fixed_salary": 40000.0,
+    "per_student_rate": 1000.0,
+}
+
+def _parse_pay_params(contract_notes: Optional[str]) -> dict:
+    if not contract_notes:
+        return dict(DEFAULT_PAY_PARAMS)
+    try:
+        data = json.loads(contract_notes)
+        if isinstance(data, dict) and "pay_params" in data:
+            return {**DEFAULT_PAY_PARAMS, **data["pay_params"]}
+        if isinstance(data, dict) and "hourly_rate" in data:
+            return {**DEFAULT_PAY_PARAMS, **data}
+    except Exception:
+        pass
+    return dict(DEFAULT_PAY_PARAMS)
 
 class TeacherAccountPayload(BaseModel):
     full_name: str
@@ -135,8 +157,9 @@ class TeacherAccountPayload(BaseModel):
     phone: Optional[str] = None
     password: str
     specialties: Optional[str] = None
-    pay_mode: str = "percentage_cash"
-    pay_rate: float = 3000.0
+    pay_mode: str = "percentage"
+    pay_rate: float = 50.0
+    pay_params: Optional[dict] = None
     contract_notes: Optional[str] = None
     branch_id: int = 2
 
@@ -144,12 +167,14 @@ class PasswordResetPayload(BaseModel):
     new_password: str
 
 class TeacherAccountUpdatePayload(BaseModel):
-    full_name: str
-    phone: Optional[str] = ""
-    specialties: Optional[str] = ""
-    pay_mode: Optional[str] = "percentage_cash"
-    pay_rate: Optional[float] = 3000.0
-    branch_id: Optional[int] = 1
+    full_name: Optional[str] = None
+    phone: Optional[str] = None
+    specialties: Optional[str] = None
+    pay_mode: Optional[str] = None
+    pay_rate: Optional[float] = None
+    pay_params: Optional[dict] = None
+    branch_id: Optional[int] = None
+    is_active: Optional[bool] = None
 
 @router.get("/accounts/all")
 def get_all_teacher_accounts(branch_id: Optional[int] = None, db: Session = Depends(get_db)):
@@ -169,7 +194,8 @@ def get_all_teacher_accounts(branch_id: Optional[int] = None, db: Session = Depe
             "phone": t.phone or (t.user.phone if t.user else ""),
             "specialties": t.specialties,
             "pay_mode": t.pay_mode,
-            "pay_rate": float(t.pay_rate) if t.pay_rate else 3000.0,
+            "pay_rate": float(t.pay_rate) if t.pay_rate is not None else 50.0,
+            "pay_params": _parse_pay_params(t.contract_notes),
             "is_active": t.user.is_active if t.user else True,
             "last_login_at": t.user.last_login_at.isoformat() if t.user and t.user.last_login_at else None,
             "created_at": t.created_at.isoformat() if t.created_at else None,
@@ -200,6 +226,10 @@ def create_teacher_account(payload: TeacherAccountPayload, db: Session = Depends
         db.commit()
         db.refresh(user)
 
+    notes_value = payload.contract_notes
+    if payload.pay_params is not None:
+        notes_value = json.dumps({"pay_params": payload.pay_params}, ensure_ascii=False)
+
     teacher = db.query(Teacher).filter(Teacher.user_id == user.id).first()
     if not teacher:
         teacher = Teacher(
@@ -209,7 +239,7 @@ def create_teacher_account(payload: TeacherAccountPayload, db: Session = Depends
             specialties=payload.specialties,
             pay_mode=payload.pay_mode,
             pay_rate=payload.pay_rate,
-            contract_notes=payload.contract_notes,
+            contract_notes=notes_value,
         )
         db.add(teacher)
     else:
@@ -217,7 +247,7 @@ def create_teacher_account(payload: TeacherAccountPayload, db: Session = Depends
         teacher.specialties = payload.specialties
         teacher.pay_mode = payload.pay_mode
         teacher.pay_rate = payload.pay_rate
-        teacher.contract_notes = payload.contract_notes
+        teacher.contract_notes = notes_value
 
     db.commit()
     db.refresh(teacher)
@@ -290,14 +320,24 @@ def update_teacher_account(teacher_id: int, payload: TeacherAccountUpdatePayload
     if not teacher:
         raise NotFoundError(message_key="resource_not_found")
     if teacher.user:
-        teacher.user.full_name = payload.full_name
-        teacher.user.phone = payload.phone
-    teacher.phone = payload.phone
-    teacher.specialties = payload.specialties
-    if payload.pay_mode:
+        if payload.full_name is not None:
+            teacher.user.full_name = payload.full_name
+        if payload.phone is not None:
+            teacher.user.phone = payload.phone
+        if payload.is_active is not None:
+            teacher.user.is_active = payload.is_active
+    if payload.phone is not None:
+        teacher.phone = payload.phone
+    if payload.specialties is not None:
+        teacher.specialties = payload.specialties
+    if payload.pay_mode is not None:
         teacher.pay_mode = payload.pay_mode
-    teacher.pay_rate = payload.pay_rate
-    teacher.branch_id = payload.branch_id
+    if payload.pay_rate is not None:
+        teacher.pay_rate = payload.pay_rate
+    if payload.pay_params is not None:
+        teacher.contract_notes = json.dumps({"pay_params": payload.pay_params}, ensure_ascii=False)
+    if payload.branch_id is not None:
+        teacher.branch_id = payload.branch_id
     db.commit()
     db.refresh(teacher)
     return {"status": "success", "message": "تم تحديث بيانات الأستاذ بنجاح"}

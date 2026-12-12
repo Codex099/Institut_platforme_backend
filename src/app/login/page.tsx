@@ -215,12 +215,24 @@ export default function LoginPage() {
             </div>
 
             <div>
-              <label
-                htmlFor="login-password"
-                className="text-xs font-bold text-[#3D235A] block mb-1.5"
-              >
-                {isRTL ? "كلمة المرور:" : isFR ? "Mot de passe :" : "Password:"}
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="login-password"
+                  className="text-xs font-bold text-[#3D235A]"
+                >
+                  {isRTL ? "كلمة المرور:" : isFR ? "Mot de passe :" : "Password:"}
+                </label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-extrabold text-[#5C248B] hover:text-[#2D0C4E] hover:underline transition-colors"
+                >
+                  {isRTL
+                    ? "نسيت كلمة المرور؟"
+                    : isFR
+                      ? "Mot de passe oublié ?"
+                      : "Forgot password?"}
+                </Link>
+              </div>
               <div className="relative">
                 <input
                   id="login-password"

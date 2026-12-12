@@ -2,15 +2,17 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
-import { 
-  Lock, 
-  Printer, 
-  Search, 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  Phone, 
-  Check, 
+import { downloadCSV } from "@/lib/exportExcel";
+import {
+  Lock,
+  Printer,
+  Download,
+  Search,
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  Phone,
+  Check,
   Sparkles,
   CalendarCheck2,
   TrendingUp,
@@ -69,7 +71,7 @@ export const TeacherAttendanceTab: React.FC = () => {
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
   const [newStudentName, setNewStudentName] = useState("");
   const [newStudentPhone, setNewStudentPhone] = useState("");
-  
+
   const [showAddSessionModal, setShowAddSessionModal] = useState(false);
   const [newSessionGroupCode, setNewSessionGroupCode] = useState("");
   const [newSessionTitle, setNewSessionTitle] = useState("");
@@ -90,8 +92,8 @@ export const TeacherAttendanceTab: React.FC = () => {
     try {
       setIsLoading(true);
       const storedEmail = typeof window !== "undefined" ? localStorage.getItem("user_email") : null;
-      const url = storedEmail 
-        ? `/api/v1/teacher-portal/dashboard?teacher_email=${encodeURIComponent(storedEmail)}` 
+      const url = storedEmail
+        ? `/api/v1/teacher-portal/dashboard?teacher_email=${encodeURIComponent(storedEmail)}`
         : "/api/v1/teacher-portal/dashboard";
 
       const res = await fetch(url);
@@ -419,409 +421,294 @@ export const TeacherAttendanceTab: React.FC = () => {
   const totalCount = students.length;
   const attendanceRate = totalCount > 0 ? Math.round((presentCount / totalCount) * 100) : 100;
 
+  const handleExportCSV = () => {
+    if (filteredStudents.length === 0) {
+      triggerToast("لا يوجد طلبة لتصديرهم");
+      return;
+    }
+    const headers = ["الرقم", "اسم الطالب", "رقم الهاتف", "الحالة", "الملاحظات"];
+    const rows = filteredStudents.map((s) => [
+      s.studentNumber,
+      s.name,
+      s.phone,
+      s.status === "present" ? "حاضر" : s.status === "late" ? "متأخر" : "غائب",
+      s.note || "",
+    ]);
+    downloadCSV(`attendance_${selectedSessionCode || "group"}.csv`, headers, rows);
+    triggerToast("تم تصدير جدول الحضور بنجاح (CSV / Excel)");
+  };
+
   return (
     <div className="space-y-6 text-right w-full" dir="rtl">
-      
+
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-6 py-3.5 rounded-2xl bg-[#2D0C4E] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#F6CF57] animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 className="w-4 h-4 text-[#F6CF57]" />
+        <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#fee083]/40 animate-in fade-in slide-in-from-bottom-4">
+          <CheckCircle2 className="w-4 h-4 text-[#fee083]" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* 1. ترويسة الصفحة الرسمية مع اسم الفرع الحقيقي */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-5 w-full">
-        <div>
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <span className="px-3 py-1 rounded-full bg-purple-100 text-[#2D0C4E] text-xs font-black">
-              كشف الحضور الرسمي
-            </span>
-            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
-              إشراف: {teacherName}
-            </span>
-            <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-black">
+      {/* 1. Top Control Bar (Stitch view-attendance) */}
+      <div className="p-6 rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-4 w-full">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-xl font-extrabold text-[#2f003b]">
+              تسجيل ورصد الحضور والغياب اليومي
+            </h2>
+            <span className="px-2.5 py-0.5 rounded-full bg-[#fee083] text-[#231b00] text-[11px] font-bold">
               {branchName}
             </span>
           </div>
-
-          <h2 className="text-xl sm:text-2xl font-black text-[#2D0C4E]">
-            كشف الحضور والغياب الأكاديمي الميداني
-          </h2>
-          <p className="text-xs sm:text-sm text-[#705886] font-medium mt-1">
-            رصد الحضور المباشر للحصص، والتثبيت الفوري في قاعدة البيانات المركزية لفرع {branchName}
+          <p className="text-xs text-[#4e444e]">
+            رصد دقيق لانضباط المتدربين مع توثيق حالات التأخر والغياب والتثبيت الفوري في قاعدة البيانات.
           </p>
         </div>
 
-        {/* أزرار الإجراءات */}
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowAddStudentModal(true)}
-            className="px-4 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#e4be42] text-[#2D0C4E] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95"
+            onClick={() => setIsPrintModalOpen(true)}
+            className="px-3.5 py-2 rounded-xl bg-[#ffe7ff] text-[#2f003b] text-xs font-bold hover:bg-[#fddfff] transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>إضافة طالب للكشف</span>
+            <Printer className="w-4 h-4" />
+            <span>طباعة الكشف</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportCSV}
+            className="px-3.5 py-2 rounded-xl bg-[#ffe7ff] text-[#2f003b] text-xs font-bold hover:bg-[#fddfff] transition-all flex items-center gap-1.5 cursor-pointer"
+          >
+            <Download className="w-4 h-4" />
+            <span>تصدير Excel</span>
           </button>
 
           <button
             type="button"
             onClick={handleLockAndSubmit}
             disabled={isSaving || students.length === 0}
-            className={`px-5 py-2.5 rounded-full text-xs font-black shadow-md flex items-center gap-2 transition-all cursor-pointer ${
-              isLocked
+            className={`px-5 py-2 rounded-xl text-xs font-bold shadow-md transition-all flex items-center gap-1.5 cursor-pointer ${isLocked
                 ? "bg-emerald-700 hover:bg-emerald-800 text-white"
                 : students.length === 0
-                ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                : "bg-[#2D0C4E] hover:bg-[#431475] text-white active:scale-95"
-            }`}
+                  ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                  : "bg-[#2f003b] hover:bg-[#4a1257] text-white"
+              }`}
           >
             {isSaving ? (
-              <RefreshCw className="w-3.5 h-3.5 animate-spin text-[#F6CF57]" />
+              <RefreshCw className="w-4 h-4 animate-spin text-[#fee083]" />
             ) : (
-              <Lock className="w-3.5 h-3.5 text-[#F6CF57]" />
+              <Lock className="w-4 h-4 text-[#fee083]" />
             )}
             <span>
-              {isSaving ? "جاري الحفظ..." : isLocked ? "✓ معتمد في قاعدة البيانات (انقر للتحديث)" : "تثبيت واعتماد الكشف"}
+              {isSaving ? "جاري الحفظ..." : isLocked ? "✓ معتمد (انقر للتحديث)" : "تثبيت واعتماد الكشف"}
             </span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => setIsPrintModalOpen(true)}
-            className="px-4 py-2.5 rounded-full border border-purple-200 bg-[#FAF5FC] hover:bg-purple-100 text-[#2D0C4E] text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            <span>طباعة الكشف</span>
-          </button>
         </div>
       </div>
 
-      {/* 2. بطاقات المؤشرات الأربعة الرئيسية (Dynamic KPIs) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-        
-        {/* KPI 1: نسبة المواظبة الإجمالية */}
-        <div className="bg-white rounded-3xl p-5 border border-emerald-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-all">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-emerald-700">نسبة المواظبة الإجمالية</span>
-            <div className="w-9 h-9 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
-              <TrendingUp className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono">
-            {attendanceRate}%
-          </div>
-          <p className="text-[11px] font-bold text-emerald-600 mt-1">
-            {totalCount > 0 ? "وفق الطلاب المسجلين" : "0 طلاب في الكشف"}
-          </p>
-          <div className="absolute bottom-0 right-0 left-0 h-1 bg-emerald-500" />
-        </div>
-
-        {/* KPI 2: الحصص المنجزة */}
-        <div className="bg-white rounded-3xl p-5 border border-purple-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-all">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-[#2D0C4E]">الأفواج والحصص المتاحة</span>
-            <div className="w-9 h-9 rounded-2xl bg-purple-50 text-[#2D0C4E] flex items-center justify-center">
-              <Clock className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-[#2D0C4E] font-mono">
-            {sessions.length} <span className="text-sm font-bold text-gray-400 font-sans">أفواج</span>
-          </div>
-          <p className="text-[11px] font-bold text-purple-700 mt-1">
-            {sessions.length > 0 ? "جاهزة للرصد المباشر" : "لا توجد حصص بعد"}
-          </p>
-          <div className="absolute bottom-0 right-0 left-0 h-1 bg-[#2D0C4E]" />
-        </div>
-
-        {/* KPI 3: حالات التأخر المسجلة */}
-        <div className="bg-white rounded-3xl p-5 border border-amber-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-all">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-amber-700">حالات التأخر المسجلة</span>
-            <div className="w-9 h-9 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
-              <AlertCircle className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-600 font-mono">
-            {lateCount.toString().padStart(2, "0")} <span className="text-sm font-bold text-gray-400 font-sans">حالات</span>
-          </div>
-          <p className="text-[11px] font-bold text-gray-500 mt-1">
-            مستدرك في الحصة
-          </p>
-          <div className="absolute bottom-0 right-0 left-0 h-1 bg-amber-400" />
-        </div>
-
-        {/* KPI 4: حالات الغياب */}
-        <div className="bg-white rounded-3xl p-5 border border-rose-200 shadow-sm relative overflow-hidden group hover:shadow-md transition-all">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-rose-700">حالات الغياب المسجلة</span>
-            <div className="w-9 h-9 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
-              <AlertTriangle className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl sm:text-3xl font-black text-rose-600 font-mono">
-            {absentCount.toString().padStart(2, "0")} <span className="text-sm font-bold text-gray-400 font-sans">طلبة</span>
-          </div>
-          <p className="text-[11px] font-bold text-rose-700 mt-1">
-            قيد تبرير الغياب
-          </p>
-          <div className="absolute bottom-0 right-0 left-0 h-1 bg-rose-500" />
-        </div>
-
-      </div>
-
-      {/* 3. تبويبات اختيار الحصة (أفواج وحصص اليوم من SQLite) */}
-      <div className="bg-white rounded-3xl p-6 border border-purple-100 shadow-sm space-y-4 w-full">
-        <div className="flex items-center justify-between pb-3 border-b border-purple-100">
-          <div className="flex items-center gap-2">
-            <CalendarCheck2 className="w-5 h-5 text-[#2D0C4E]" />
-            <h3 className="font-black text-base text-[#2D0C4E]">
-              أفواج وحصص الأستاذ ({teacherName})
-            </h3>
-          </div>
-          <button
-            type="button"
-            onClick={() => setShowAddSessionModal(true)}
-            className="text-xs font-bold text-purple-700 hover:text-purple-900 flex items-center gap-1 cursor-pointer bg-purple-50 px-3 py-1.5 rounded-xl"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>إضافة حصة للجدول</span>
-          </button>
-        </div>
-
-        {sessions.length === 0 ? (
-          <div className="py-8 text-center border border-dashed border-purple-100 rounded-2xl bg-[#FAF5FC]/40 space-y-2">
-            <Clock className="w-8 h-8 text-purple-300 mx-auto" />
-            <p className="text-xs text-gray-500 font-bold">لا توجد حصص مبرمجة حالياً في قاعدة البيانات (0 حصص)</p>
-            <button
-              type="button"
-              onClick={() => setShowAddSessionModal(true)}
-              className="text-xs font-bold text-[#2D0C4E] underline cursor-pointer"
+      {/* 2. Cohort Switcher Strip */}
+      <div className="flex items-center gap-3 overflow-x-auto pb-1">
+        {sessions.map((sess) => {
+          const isSelected = selectedSessionCode === sess.groupCode;
+          return (
+            <div
+              key={sess.id}
+              onClick={() => setSelectedSessionCode(sess.groupCode)}
+              className={`px-4 py-2.5 rounded-2xl font-bold text-xs flex items-center gap-2 whitespace-nowrap cursor-pointer transition-all shrink-0 ${isSelected
+                  ? "bg-[#2f003b] text-white shadow-sm"
+                  : "bg-white border border-[#d1c2cf]/40 text-[#4e444e] hover:bg-[#ffe7ff]"
+                }`}
             >
-              + إضافة أول حصة في قاعدة البيانات
-            </button>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            {sessions.map((sess) => {
-              const isSelected = selectedSessionCode === sess.groupCode;
-              return (
-                <div
-                  key={sess.id}
-                  onClick={() => setSelectedSessionCode(sess.groupCode)}
-                  className={`p-4 rounded-3xl border transition-all cursor-pointer relative group ${
-                    isSelected
-                      ? "bg-[#2D0C4E] text-white shadow-xl border-[#2D0C4E]"
-                      : "bg-white border-purple-100 hover:border-purple-200 text-gray-800"
+              <span
+                className={`w-2 h-2 rounded-full ${isSelected ? "bg-[#fee083] animate-pulse" : "bg-[#80737f]"
                   }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-black ${
-                      isSelected
-                        ? "bg-[#F6CF57] text-[#2D0C4E]"
-                        : "bg-purple-100 text-purple-800"
-                    }`}>
-                      {isSelected ? "الفوج النشط" : sess.level}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                      <span className={`text-[11px] font-bold ${isSelected ? "text-purple-200" : "text-gray-400"}`}>
-                        {sess.timeRange}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteSession(sess.groupCode, sess.title);
-                        }}
-                        className={`p-1 rounded transition-colors ${
-                          isSelected ? "text-purple-300 hover:text-rose-300" : "text-gray-400 hover:text-rose-600"
-                        }`}
-                        title="حذف الحصة"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <h5 className="font-black text-sm mb-1">{sess.title}</h5>
-                  <div className={`flex items-center justify-between text-xs font-medium ${
-                    isSelected ? "text-purple-200" : "text-gray-500"
-                  }`}>
-                    <span>{sess.room}</span>
-                    <span>{sess.enrolledCount} طالباً مسجلاً</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+              />
+              <span>
+                {sess.title} ({sess.enrolledCount}) • {sess.timeRange}
+              </span>
+            </div>
+          );
+        })}
       </div>
 
-      {/* 4. شريط البحث والفلترة وإجراءات الكشف */}
-      <div className="bg-white rounded-3xl p-4 sm:p-5 border border-purple-100 shadow-sm flex flex-col md:flex-row items-center justify-between gap-3.5 w-full">
-        <div className="relative w-full md:w-80">
-          <Search className="w-4 h-4 text-gray-400 absolute top-1/2 right-3 -translate-y-1/2" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="بحث باسم الطالب أو الهاتف..."
-            className="w-full pl-4 pr-9 py-2 rounded-xl bg-gray-50 border border-gray-200 text-xs font-medium focus:ring-2 focus:ring-[#2D0C4E] text-right outline-none"
-          />
+      {/* 3. Attendance Stats Counters (5 Cards) */}
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
+        <div className="p-4 rounded-2xl bg-white border border-[#d1c2cf]/30 flex flex-col justify-between">
+          <span className="text-xs text-[#4e444e] font-semibold">إجمالي الفوج</span>
+          <span className="text-2xl font-bold text-[#2f003b] mt-2 font-mono">{totalCount}</span>
+          <span className="text-[11px] text-[#715c08] font-semibold">طالب مسجل</span>
         </div>
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex flex-col justify-between">
+          <span className="text-xs text-emerald-800 font-semibold">الحاضرون</span>
+          <span className="text-2xl font-bold text-emerald-900 mt-2 font-mono">{presentCount}</span>
+          <span className="text-[11px] text-emerald-700 font-bold">مكتملو النصاب</span>
+        </div>
+        <div className="p-4 rounded-2xl bg-amber-50 border border-amber-200 flex flex-col justify-between">
+          <span className="text-xs text-amber-800 font-semibold">المتأخرون</span>
+          <span className="text-2xl font-bold text-amber-900 mt-2 font-mono">{lateCount}</span>
+          <span className="text-[11px] text-amber-700 font-semibold">حالات تأخر</span>
+        </div>
+        <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 flex flex-col justify-between">
+          <span className="text-xs text-rose-800 font-semibold">الغائبون</span>
+          <span className="text-2xl font-bold text-rose-900 mt-2 font-mono">{absentCount}</span>
+          <span className="text-[11px] text-rose-700 font-semibold">حالات غياب</span>
+        </div>
+        <div className="p-4 rounded-2xl bg-white border border-[#d1c2cf]/30 flex flex-col justify-between col-span-2 md:col-span-1">
+          <span className="text-xs text-[#4e444e] font-semibold">نسبة الحضور</span>
+          <span className="text-2xl font-bold text-[#2f003b] mt-2 font-mono">{attendanceRate}%</span>
+          <span className="text-[11px] text-emerald-700 font-bold">
+            {attendanceRate >= 80 ? "نسبة ممتازة ✓" : "قيد المتابعة"}
+          </span>
+        </div>
+      </div>
 
-        <div className="flex items-center gap-2 flex-wrap w-full md:w-auto justify-between md:justify-end">
-          <div className="flex items-center gap-1.5 text-xs font-bold">
+      {/* 4. Interactive Attendance Table (Stitch view-attendance) */}
+      <div className="rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm overflow-hidden">
+        {/* Table Toolbar */}
+        <div className="p-5 bg-[#ffeffd] border-b border-[#d1c2cf]/30 flex flex-col md:flex-row items-center justify-between gap-4">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xs font-bold text-[#4e444e]">تصفية العرض:</span>
             <button
               type="button"
               onClick={() => setActiveFilter("ALL")}
-              className={`px-3 py-1.5 rounded-xl cursor-pointer ${
-                activeFilter === "ALL" ? "bg-[#2D0C4E] text-white" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
-              }`}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${activeFilter === "ALL"
+                  ? "bg-[#2f003b] text-white"
+                  : "bg-[#ffe7ff] text-[#4e444e] hover:bg-[#fddfff]"
+                }`}
             >
               الكل ({totalCount})
             </button>
             <button
               type="button"
               onClick={() => setActiveFilter("present")}
-              className={`px-3 py-1.5 rounded-xl cursor-pointer ${
-                activeFilter === "present" ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700"
-              }`}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${activeFilter === "present"
+                  ? "bg-emerald-600 text-white"
+                  : "bg-[#ffe7ff] text-[#4e444e] hover:bg-emerald-50"
+                }`}
             >
-              حاضر ({presentCount})
+              الحاضرون ({presentCount})
             </button>
             <button
               type="button"
               onClick={() => setActiveFilter("late")}
-              className={`px-3 py-1.5 rounded-xl cursor-pointer ${
-                activeFilter === "late" ? "bg-amber-500 text-white" : "bg-amber-50 text-amber-700"
-              }`}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${activeFilter === "late"
+                  ? "bg-amber-500 text-white"
+                  : "bg-[#ffe7ff] text-[#4e444e] hover:bg-amber-50"
+                }`}
             >
-              متأخر ({lateCount})
+              المتأخرون ({lateCount})
             </button>
             <button
               type="button"
               onClick={() => setActiveFilter("absent")}
-              className={`px-3 py-1.5 rounded-xl cursor-pointer ${
-                activeFilter === "absent" ? "bg-rose-600 text-white" : "bg-rose-50 text-rose-700"
-              }`}
+              className={`px-3 py-1 rounded-lg text-xs font-bold cursor-pointer transition-colors ${activeFilter === "absent"
+                  ? "bg-[#ba1a1a] text-white"
+                  : "bg-[#ffe7ff] text-[#4e444e] hover:bg-[#ffdad6]"
+                }`}
             >
-              غائب ({absentCount})
+              الغياب ({absentCount})
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={handleMarkAllPresent}
-            disabled={isLocked || students.length === 0}
-            className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40"
-          >
-            تحديد الكل كـ حاضر
-          </button>
-        </div>
-      </div>
-
-      {/* 5. جدول / قائمة الطلبة الحية */}
-      <div className="bg-white rounded-3xl p-6 border border-purple-100 shadow-sm space-y-3 w-full">
-        {filteredStudents.length === 0 ? (
-          <div className="py-12 text-center border-2 border-dashed border-purple-100 rounded-2xl bg-[#FAF5FC]/40 space-y-2">
-            <Users className="w-10 h-10 text-purple-300 mx-auto" />
-            <p className="text-sm font-bold text-gray-600">لا يوجد طلاب مسجلون في هذا الفوج حالياً</p>
+          <div className="flex items-center gap-2.5 w-full md:w-auto">
             <button
               type="button"
-              onClick={() => setShowAddStudentModal(true)}
-              className="text-xs font-bold text-[#2D0C4E] underline cursor-pointer"
+              onClick={handleMarkAllPresent}
+              disabled={isLocked || students.length === 0}
+              className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-40 whitespace-nowrap"
             >
-              + إضافة طالب جديد إلى الكشف
+              تحديد الكل كحاضر
             </button>
+            <div className="relative flex-1 md:w-64">
+              <Search className="w-3.5 h-3.5 text-[#80737f] absolute top-1/2 right-3 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="بحث باسم الطالب..."
+                className="w-full pl-3 pr-8 py-1.5 rounded-xl bg-white border border-[#d1c2cf]/40 text-xs text-[#291230] outline-none focus:border-[#2f003b]"
+              />
+            </div>
+          </div>
+        </div>
+
+        {/* Table Content */}
+        {filteredStudents.length === 0 ? (
+          <div className="py-12 text-center space-y-2.5">
+            <Users className="w-10 h-10 text-[#80737f] mx-auto" />
+            <p className="text-sm font-bold text-[#4e444e]">لا يوجد طلاب مسجلون في هذا الفوج حالياً</p>
           </div>
         ) : (
-          <div className="space-y-2.5">
-            {filteredStudents.map((std) => (
-              <div
-                key={std.id}
-                className="p-3.5 rounded-2xl border border-gray-100 hover:border-purple-200 bg-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-2xs hover:shadow-xs transition-all"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] font-black text-xs flex items-center justify-center shrink-0">
-                    {std.avatarLetter || std.name.charAt(0)}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="font-black text-sm text-[#2D0C4E]">{std.name}</h4>
-                      <span className="text-[10px] font-mono text-gray-400" dir="ltr">{std.studentNumber}</span>
-                    </div>
-                    <div className="text-[11px] text-gray-500 flex items-center gap-2 mt-0.5">
-                      <span className="font-mono" dir="ltr">{std.phone}</span>
-                      {std.note && (
-                        <>
-                          <span>•</span>
-                          <span className="text-purple-700 font-bold">{std.note}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 self-end sm:self-center">
-                  <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(std.id, "present")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                        std.status === "present"
-                          ? "bg-emerald-600 text-white shadow-sm"
-                          : "bg-gray-100 text-gray-600 hover:bg-emerald-50 hover:text-emerald-700"
-                      }`}
-                    >
-                      حاضر
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(std.id, "late")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                        std.status === "late"
-                          ? "bg-amber-500 text-white shadow-sm"
-                          : "bg-gray-100 text-gray-600 hover:bg-amber-50 hover:text-amber-700"
-                      }`}
-                    >
-                      متأخر
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleStatusChange(std.id, "absent")}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-black transition-all cursor-pointer ${
-                        std.status === "absent"
-                          ? "bg-rose-600 text-white shadow-sm"
-                          : "bg-gray-100 text-gray-600 hover:bg-rose-50 hover:text-rose-700"
-                      }`}
-                    >
-                      غائب
-                    </button>
-                  </div>
-
-                  <div className="h-5 w-px bg-gray-200" />
-
-                  <button
-                    type="button"
-                    onClick={() => setEditingStudent(std)}
-                    className="p-1.5 text-gray-400 hover:text-[#2D0C4E] hover:bg-purple-50 rounded-lg cursor-pointer transition-colors"
-                    title="تعديل"
-                  >
-                    <Edit2 className="w-3.5 h-3.5" />
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => handleDeleteStudent(std.id, std.enrollment_id, std.name)}
-                    className="p-1.5 text-gray-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer transition-colors"
-                    title="حذف الطالب"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-            ))}
+          <div className="overflow-x-auto">
+            <table className="w-full text-right text-xs">
+              <thead>
+                <tr className="bg-[#ffe7ff] text-[#4e444e] font-bold border-b border-[#d1c2cf]/30">
+                  <th className="p-3.5 pr-6">#</th>
+                  <th className="p-3.5">اسم ولقب الطالب</th>
+                  <th className="p-3.5">رقم الهاتف</th>
+                  <th className="p-3.5 text-center">أزرار الرصد عالي التباين</th>
+                  <th className="p-3.5 pl-6">الملاحظات البيداغوجية</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#ffe7ff]">
+                {filteredStudents.map((std, idx) => (
+                  <tr key={std.id} className="hover:bg-[#fff7fb] transition-colors">
+                    <td className="p-3.5 pr-6 font-bold text-[#80737f] font-mono">
+                      {String(idx + 1).padStart(2, "0")}
+                    </td>
+                    <td className="p-3.5">
+                      <div className="flex flex-col">
+                        <span className="font-bold text-[#2f003b] text-sm">{std.name}</span>
+                        <span className="text-[11px] text-[#4e444e] font-mono" dir="ltr">
+                          {std.studentNumber}
+                        </span>
+                      </div>
+                    </td>
+                    <td className="p-3.5 font-mono text-[#4e444e]" dir="ltr">
+                      {std.phone}
+                    </td>
+                    <td className="p-3.5 text-center">
+                      <div className="inline-flex items-center gap-1 bg-[#ffeffd] p-1 rounded-xl">
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(std.id, "present")}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${std.status === "present"
+                              ? "bg-emerald-600 text-white shadow-sm"
+                              : "bg-[#ffe7ff] text-[#4e444e] hover:bg-emerald-50"
+                            }`}
+                        >
+                          حاضر
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(std.id, "late")}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${std.status === "late"
+                              ? "bg-amber-500 text-white shadow-sm"
+                              : "bg-[#ffe7ff] text-[#4e444e] hover:bg-amber-50"
+                            }`}
+                        >
+                          متأخر
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleStatusChange(std.id, "absent")}
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold cursor-pointer transition-all ${std.status === "absent"
+                              ? "bg-[#ba1a1a] text-white shadow-sm"
+                              : "bg-[#ffe7ff] text-[#4e444e] hover:bg-[#ffdad6]"
+                            }`}
+                        >
+                          غائب
+                        </button>
+                      </div>
+                    </td>
+                    <td className="p-3.5 pl-6 text-[#4e444e]">
+                      {std.note || <span className="text-[#80737f]">—</span>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
       </div>
@@ -835,7 +722,7 @@ export const TeacherAttendanceTab: React.FC = () => {
                 <Users className="w-5 h-5 text-[#8957BD]" />
                 <span>إضافة طالب إلى كشف الفوج ({selectedSessionCode})</span>
               </h3>
-              <button 
+              <button
                 type="button"
                 onClick={() => setShowAddStudentModal(false)}
                 className="text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"
@@ -898,7 +785,7 @@ export const TeacherAttendanceTab: React.FC = () => {
                 <Edit2 className="w-5 h-5 text-[#8957BD]" />
                 <span>تعديل بيانات الطالب والملاحظة</span>
               </h3>
-              <button 
+              <button
                 type="button"
                 onClick={() => setEditingStudent(null)}
                 className="text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"
@@ -970,7 +857,7 @@ export const TeacherAttendanceTab: React.FC = () => {
                 <Calendar className="w-5 h-5 text-[#8957BD]" />
                 <span>إضافة حصة جديدة للجدول (SQLite)</span>
               </h3>
-              <button 
+              <button
                 type="button"
                 onClick={() => setShowAddSessionModal(false)}
                 className="text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"

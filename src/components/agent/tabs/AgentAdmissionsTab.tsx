@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { 
   UserPlus, 
   Search, 
@@ -18,10 +18,13 @@ import {
   Users
 } from "lucide-react";
 import { downloadCSV } from "@/lib/exportExcel";
+import { UnifiedStudentRegistration } from "@/components/registration/UnifiedStudentRegistration";
 
 interface AgentAdmissionsTabProps {
   enrollments: any[];
   availableSlots: any[];
+  agentBranchId?: number;
+  agentBranchName?: string;
   onEnrollStudent: (payload: any) => Promise<any>;
   onUpdateEnrollment: (id: number, payload: any) => Promise<any>;
   onDeleteEnrollment: (id: number) => Promise<any>;
@@ -32,6 +35,8 @@ interface AgentAdmissionsTabProps {
 export const AgentAdmissionsTab: React.FC<AgentAdmissionsTabProps> = ({
   enrollments,
   availableSlots,
+  agentBranchId = 1,
+  agentBranchName,
   onEnrollStudent,
   onUpdateEnrollment,
   onDeleteEnrollment,
@@ -58,9 +63,27 @@ export const AgentAdmissionsTab: React.FC<AgentAdmissionsTabProps> = ({
   const [trackName, setTrackName] = useState("اللغة الإنجليزية للكبار");
   const [groupCode, setGroupCode] = useState(availableSlots[0]?.group_code || "ENG-B1-G1");
   const [feeAmount, setFeeAmount] = useState<number>(3500);
+  const [baseFee, setBaseFee] = useState<number>(3500);
   const [paidAmount, setPaidAmount] = useState<number>(3500);
   const [paymentMethod, setPaymentMethod] = useState("cash");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Allowed Discounts from DG Settings
+  const [allowedDiscounts, setAllowedDiscounts] = useState<
+    { id: string; name: string; discount_type: "percent" | "fixed"; value: number; is_active: boolean }[]
+  >([]);
+  const [selectedDiscountId, setSelectedDiscountId] = useState<string>("");
+
+  useEffect(() => {
+    fetch("/api/v1/approvals/settings")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && Array.isArray(data.student_discount_types)) {
+          setAllowedDiscounts(data.student_discount_types.filter((d: any) => d.is_active));
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   // Edit Form State
   const [editFirstName, setEditFirstName] = useState("");
@@ -78,8 +101,10 @@ export const AgentAdmissionsTab: React.FC<AgentAdmissionsTabProps> = ({
     setParentName("");
     setParentPhone("");
     setAddress("");
+    setBaseFee(3500);
     setFeeAmount(3500);
     setPaidAmount(3500);
+    setSelectedDiscountId("");
     setShowAddModal(true);
   };
 
@@ -442,14 +467,14 @@ export const AgentAdmissionsTab: React.FC<AgentAdmissionsTabProps> = ({
         </div>
       </div>
 
-      {/* 4. نافذة إنشاء ملف وتسجيل طالب جديد (Modal) */}
+      {/* 4. نافذة إنشاء ملف وتسجيل طالب جديد (Unified Stitch 3-Step Flow) */}
       {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl border border-purple-100 shadow-xl w-full max-w-2xl overflow-hidden my-8">
-            <div className="bg-[#2D0C4E] p-4 text-white flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-start justify-center p-4 overflow-y-auto">
+          <div className="bg-[#fff7fb] rounded-3xl border border-[#ffe7ff] shadow-2xl w-full max-w-5xl overflow-hidden my-6">
+            <div className="bg-[#2f003b] p-4 text-white flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <UserPlus className="w-5 h-5 text-[#F6CF57]" />
-                <h3 className="text-sm font-black">تسجيل طالب جديد وإنشاء الملف الإداري</h3>
+                <UserPlus className="w-5 h-5 text-[#fee083]" />
+                <h3 className="text-sm font-black">بوابة تسجيل الطلبة الموحدة — التسجيل المباشر</h3>
               </div>
               <button 
                 onClick={() => setShowAddModal(false)}
@@ -459,193 +484,20 @@ export const AgentAdmissionsTab: React.FC<AgentAdmissionsTabProps> = ({
               </button>
             </div>
 
-            <form onSubmit={handleSaveNewStudent} className="p-6 space-y-4 text-xs">
-              
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-black text-gray-700 mb-1">الاسم الشخصي *</label>
-                  <input
-                    type="text"
-                    required
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    placeholder="مثال: محمد"
-                    className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-black text-gray-700 mb-1">اللقب العائلي *</label>
-                  <input
-                    type="text"
-                    required
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    placeholder="مثال: بوعلام"
-                    className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-black text-gray-700 mb-1">الجنس</label>
-                  <select
-                    value={gender}
-                    onChange={(e) => setGender(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white"
-                  >
-                    <option value="ذكر">ذكر</option>
-                    <option value="أنثى">أنثى</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block font-black text-gray-700 mb-1">المستوى الدراسي</label>
-                  <select
-                    value={schoolLevel}
-                    onChange={(e) => setSchoolLevel(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white"
-                  >
-                    <option value="ابتدائي">ابتدائي</option>
-                    <option value="متوسط">متوسط</option>
-                    <option value="ثانوي (1AS / 2AS / 3AS)">ثانوي</option>
-                    <option value="جامعي">جامعي</option>
-                    <option value="تكوين مهني / حر">تكوين حر</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block font-black text-gray-700 mb-1">هاتف الطالب</label>
-                  <input
-                    type="tel"
-                    value={studentPhone}
-                    onChange={(e) => setStudentPhone(e.target.value)}
-                    placeholder="05 / 06 / 07..."
-                    className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white font-mono"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-black text-gray-700 mb-1">اسم وهاتف الولي</label>
-                  <input
-                    type="tel"
-                    value={parentPhone}
-                    onChange={(e) => setParentPhone(e.target.value)}
-                    placeholder="هاتف الولي للتواصل والطوارئ"
-                    className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white font-mono"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-black text-gray-700 mb-1">العنوان السكني</label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  placeholder="مثال: الشطية، الشلف"
-                  className="w-full p-2.5 rounded-xl border border-gray-200 focus:outline-none focus:border-purple-600 bg-gray-50 focus:bg-white"
-                />
-              </div>
-
-              {/* اختيار الفوج والمادة */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-purple-50/50 p-4 rounded-xl border border-purple-100">
-                <div>
-                  <label className="block font-black text-purple-900 mb-1">المسار / المادة *</label>
-                  <input
-                    type="text"
-                    required
-                    value={trackName}
-                    onChange={(e) => setTrackName(e.target.value)}
-                    placeholder="مثال: اللغة الإنجليزية العامة B1"
-                    className="w-full p-2.5 rounded-xl border border-purple-200 bg-white"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-black text-purple-900 mb-1">الفوج المتاح *</label>
-                  <select
-                    value={groupCode}
-                    onChange={(e) => {
-                      setGroupCode(e.target.value);
-                      const slot = availableSlots.find(s => s.group_code === e.target.value);
-                      if (slot?.subject_name) {
-                        setTrackName(slot.subject_name);
-                      }
-                    }}
-                    className="w-full p-2.5 rounded-xl border border-purple-200 bg-white font-bold"
-                  >
-                    {availableSlots.length === 0 ? (
-                      <option value="ENG-B1-G1">ENG-B1-G1 (فوج عام)</option>
-                    ) : (
-                      availableSlots.map(s => (
-                        <option key={s.id} value={s.group_code}>
-                          {s.group_code} - {s.subject_name} ({s.enrolled_students || 0}/{s.max_capacity || 16})
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </div>
-              </div>
-
-              {/* الشق المالي والدفع المباشر */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-emerald-50/50 p-4 rounded-xl border border-emerald-100">
-                <div>
-                  <label className="block font-black text-emerald-900 mb-1">رسوم الدورة (دج)</label>
-                  <input
-                    type="number"
-                    value={feeAmount}
-                    onChange={(e) => setFeeAmount(Number(e.target.value))}
-                    className="w-full p-2 rounded-lg border border-emerald-200 bg-white font-mono font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-black text-emerald-900 mb-1">المبلغ المقبوض الآن (دج)</label>
-                  <input
-                    type="number"
-                    value={paidAmount}
-                    onChange={(e) => setPaidAmount(Number(e.target.value))}
-                    className="w-full p-2 rounded-lg border border-emerald-200 bg-white font-mono font-bold text-emerald-700"
-                  />
-                </div>
-
-                <div>
-                  <label className="block font-black text-emerald-900 mb-1">طريقة الدفع</label>
-                  <select
-                    value={paymentMethod}
-                    onChange={(e) => setPaymentMethod(e.target.value)}
-                    className="w-full p-2 rounded-lg border border-emerald-200 bg-white font-bold"
-                  >
-                    <option value="cash">نقداً (كاش بالصندوق)</option>
-                    <option value="edahabia">بطاقة ذهبية (TPE)</option>
-                    <option value="ccp">حوالة بريدية (CCP)</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 pt-4 border-t border-gray-100">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 font-bold cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                >
-                  <UserPlus className="w-4 h-4 text-[#F6CF57]" />
-                  <span>{isSubmitting ? "جارٍ الحفظ..." : "تأكيد التسجيل وإصدار الوصل"}</span>
-                </button>
-              </div>
-
-            </form>
+            <div className="p-4 sm:p-6 max-h-[85vh] overflow-y-auto">
+              <UnifiedStudentRegistration
+                channelMode="agent"
+                agentBranchId={agentBranchId}
+                agentBranchName={agentBranchName}
+                onAgentComplete={async (payload) => {
+                  await onEnrollStudent(payload);
+                }}
+                onPrintReceipt={(receipt) => {
+                  onPrintReceipt(receipt);
+                  setShowAddModal(false);
+                }}
+              />
+            </div>
           </div>
         </div>
       )}

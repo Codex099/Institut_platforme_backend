@@ -118,7 +118,7 @@ export const AgentOverviewTab: React.FC<AgentOverviewTabProps> = ({
 
         {/* إجمالي الطلبة المسجلين بالفرع */}
         <div 
-          onClick={() => onNavigateTab("students_files")}
+          onClick={() => onNavigateTab("admissions_create")}
           className="bg-white p-5 rounded-2xl border border-purple-100 shadow-2xs flex items-center justify-between cursor-pointer hover:border-purple-300 transition-all"
         >
           <div>
@@ -198,13 +198,13 @@ export const AgentOverviewTab: React.FC<AgentOverviewTabProps> = ({
           </button>
 
           <button
-            onClick={() => onNavigateTab("fund_handover")}
+            onClick={() => onNavigateTab("payments")}
             className="p-4 rounded-xl border border-purple-200 hover:border-blue-500 hover:bg-blue-50/50 flex flex-col items-center justify-center text-center gap-2 transition-all cursor-pointer group"
           >
             <div className="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center group-hover:scale-110 transition-transform">
               <ArrowRightLeft className="w-5 h-5" />
             </div>
-            <span className="text-xs font-black text-gray-800">تسليم العهدة للمدير</span>
+            <span className="text-xs font-black text-gray-800">تسليم الأموال للمدير</span>
             <span className="text-[10px] text-gray-500">محضر تسليم الصندوق اليومي</span>
           </button>
         </div>

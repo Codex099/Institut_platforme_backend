@@ -34,7 +34,7 @@ export const AgentFundHandoverTab: React.FC<AgentFundHandoverTabProps> = ({
   const [receiverName, setReceiverName] = useState("أ. كمال بن بوعلي (مدير الفرع)");
   const [handoverAmount, setHandoverAmount] = useState<number>(todayCashTotal || 0);
   const [shift, setShift] = useState("الفترة الصباحية والمسائية");
-  const [motif, setMotif] = useState("تسليم العهدة اليومية المحصلة من تسجيلات واشتراكات الطلبة");
+  const [motif, setMotif] = useState("تسليم الأموال اليومية المحصلة من تسجيلات واشتراكات الطلبة");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [lastSubmittedRef, setLastSubmittedRef] = useState<string | null>(null);
 
@@ -118,7 +118,7 @@ export const AgentFundHandoverTab: React.FC<AgentFundHandoverTabProps> = ({
         <div>
           <h2 className="text-lg font-black text-[#2D0C4E] flex items-center gap-2">
             <ArrowRightLeft className="w-5 h-5 text-purple-700" />
-            <span>تسليم العهدة لمدير الفرع (Préparation des remises de fonds)</span>
+            <span>تسليم الأموال لمدير الفرع (Préparation des remises de fonds)</span>
           </h2>
           <p className="text-xs text-gray-500 mt-1">
             إعداد محاضر تسليم الصندوق النقدي لمدير الفرع، حصر المقبوضات وإبراء الذمة المالية بنظام رقابي دقيق.
@@ -139,7 +139,7 @@ export const AgentFundHandoverTab: React.FC<AgentFundHandoverTabProps> = ({
             className="px-4 py-2 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] text-xs font-black shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
           >
             <Send className="w-4 h-4 text-[#F6CF57]" />
-            <span>تسليم عهدة جديدة +</span>
+            <span>تسليم أموال جديدة +</span>
           </button>
         </div>
       </div>
@@ -166,7 +166,7 @@ export const AgentFundHandoverTab: React.FC<AgentFundHandoverTabProps> = ({
             className="px-6 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs shadow-md flex items-center justify-center gap-2 cursor-pointer transition-transform active:scale-95"
           >
             <ArrowRightLeft className="w-4 h-4" />
-            <span>تسليم العهدة وتوقيع المحضر</span>
+            <span>تسليم الأموال وتوقيع المحضر</span>
           </button>
         </div>
       </div>

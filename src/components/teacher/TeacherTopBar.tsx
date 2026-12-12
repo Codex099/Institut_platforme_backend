@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Bell, Settings, Calendar, CheckCircle2, RefreshCw, LogOut } from "lucide-react";
+import { Bell, Calendar, RefreshCw, LogOut, UserCheck } from "lucide-react";
+import { PortalLanguageToggle } from "@/components/PortalLanguageToggle";
 
 interface TeacherTopBarProps {
   teacherName?: string;
@@ -9,105 +10,118 @@ interface TeacherTopBarProps {
   branchName?: string;
   onRefresh?: () => void;
   isRefreshing?: boolean;
+  onGoToAttendance?: () => void;
+  onGoToProfile?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 export const TeacherTopBar: React.FC<TeacherTopBarProps> = ({
-  teacherName = "د. هانز كريستيان شنايدر",
-  specialization = "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة",
-  branchName,
+  teacherName = "أ. محمد قادري",
+  branchName = "الجزائر العاصمة",
   onRefresh,
   isRefreshing = false,
+  onGoToAttendance,
+  onGoToProfile,
+  onNotify,
 }) => {
   const [todayArabic, setTodayArabic] = useState<string>("");
 
   useEffect(() => {
-    // حساب التاريخ الهجري والميلادي الدقيق باللغة العربية
     const daysArabic = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
     const monthsArabic = [
       "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
-      "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"
+      "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
     ];
     const now = new Date();
     const dayName = daysArabic[now.getDay()];
     const dayNum = String(now.getDate()).padStart(2, "0");
     const monthName = monthsArabic[now.getMonth()];
     const year = now.getFullYear();
-    setTodayArabic(`${dayName} ${dayNum} ${monthName} ${year}`);
+    setTodayArabic(`${dayName}، ${dayNum} ${monthName} ${year}`);
   }, []);
 
-  const firstLetter = teacherName
-    ? teacherName.replace(/^د\.?\s*|^أ\.?\s*/i, "").trim().charAt(0) || "م"
-    : "م";
+  const initials =
+    teacherName
+      .replace(/^د\.?\s*|^أ\.?\s*/i, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w.charAt(0))
+      .join(".") || "أ";
 
   return (
-    <header className="h-18 px-4 sm:px-6 lg:px-8 bg-white border-b border-purple-100 sticky top-0 z-30 shadow-2xs">
-      <div className="w-full max-w-[1600px] mx-auto h-full flex items-center justify-between">
-        
-        {/* 1. اليمين (في RTL): بيانات الأستاذ وصورته والفرع */}
-        <div className="flex items-center gap-3.5">
-          <div className="relative">
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#2D0C4E] to-[#5C248B] text-[#F6CF57] flex items-center justify-center font-black text-base shadow-sm border border-purple-200">
-              {firstLetter}
-            </div>
-            <span className="absolute -bottom-1 -right-1 w-3.5 h-3.5 bg-emerald-500 border-2 border-white rounded-full" />
+    <header className="h-20 px-4 sm:px-6 lg:px-8 bg-[#fff7fb]/85 backdrop-blur-xl border-b border-[#d1c2cf]/30 sticky top-0 z-30 shadow-[0_1px_8px_rgba(34,11,41,0.03)]">
+      <div className="w-full max-w-[1600px] mx-auto h-full flex items-center justify-between gap-4">
+        {/* Right (RTL): Live status & Date */}
+        <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#ffeffd] border border-[#d1c2cf]/40">
+            <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
+            <span className="text-[11px] font-bold text-[#2f003b] hidden sm:inline">
+              متصل بالمنصة
+            </span>
           </div>
-
-          <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-black text-[#2D0C4E]">
-                {teacherName}
-              </h2>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 border border-emerald-200">
-                نشط الآن
-              </span>
-            </div>
-            <p className="text-[11px] font-medium text-[#79628C]">
-              {specialization} {branchName ? `• [${branchName}]` : ""}
-            </p>
+          <div className="hidden md:flex items-center gap-2 text-xs text-[#4e444e] font-semibold">
+            <Calendar className="w-4 h-4 text-[#715c08]" />
+            <span>{todayArabic || "جاري التحديد..."} • توقيت الجزائر (GMT+1)</span>
           </div>
         </div>
 
-        {/* 2. اليسار (في RTL): شارة اليوم والتنبيهات */}
+        {/* Left (RTL): Quick Actions & Teacher Chip */}
         <div className="flex items-center gap-2.5 sm:gap-3">
-          {/* زر تحديث البيانات لحظياً */}
+          <PortalLanguageToggle compact />
           {onRefresh && (
             <button
               type="button"
               onClick={onRefresh}
               disabled={isRefreshing}
-              title="تحديث البيانات لحظياً من قاعدة البيانات"
-              className="p-2.5 rounded-xl border border-purple-100 bg-[#FAF5FC] hover:bg-purple-100/70 text-[#2D0C4E] transition-colors cursor-pointer disabled:opacity-50"
+              title="تحديث البيانات لحظياً"
+              className="w-9 h-9 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#4e444e] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
             >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-[#8957BD]" : ""}`} />
+              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-[#4a1257]" : ""}`} />
             </button>
           )}
 
-          {/* شارة التاريخ اليومي التلقائي مع تاريخ اليوم الفعلي */}
-          <div className="hidden sm:flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-[#FAF5FC] border border-purple-200 text-xs font-bold text-[#442366]">
-            <Calendar className="w-4 h-4 text-[#8957BD]" />
-            <span>اليوم الدراسي الحالي: {todayArabic || "جاري التحديد..."}</span>
-          </div>
-
-          {/* زر التنبيهات */}
           <button
             type="button"
-            title="الإشعارات الإدارية والبيداغوجية"
-            className="relative p-2.5 rounded-xl border border-purple-100 bg-[#FAF5FC] hover:bg-purple-100/70 text-[#2D0C4E] transition-colors cursor-pointer"
+            onClick={() => onNotify?.("تم تحديث مزامنة البيانات السحابية بنجاح")}
+            title="إشعارات الأستاذ"
+            className="relative w-9 h-9 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#4e444e] flex items-center justify-center transition-colors cursor-pointer"
           >
             <Bell className="w-4 h-4" />
-            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-white" />
+            <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-rose-500 rounded-full ring-2 ring-[#ffe7ff]" />
           </button>
 
-          {/* زر الإعدادات */}
+          {onGoToAttendance && (
+            <button
+              type="button"
+              onClick={onGoToAttendance}
+              title="تسجيل الحضور السريع"
+              className="w-9 h-9 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#4a1257] flex items-center justify-center transition-colors cursor-pointer"
+            >
+              <UserCheck className="w-4 h-4" />
+            </button>
+          )}
+
+          <div className="h-7 w-[1px] bg-[#d1c2cf]/50 hidden sm:block" />
+
           <button
             type="button"
-            title="الإعدادات"
-            className="p-2.5 rounded-xl border border-purple-100 bg-[#FAF5FC] hover:bg-purple-100/70 text-[#2D0C4E] transition-colors cursor-pointer"
+            onClick={onGoToProfile}
+            className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 transition-opacity text-right"
           >
-            <Settings className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-full bg-[#2f003b] text-[#fee083] flex items-center justify-center font-bold text-xs shadow-sm">
+              {initials}
+            </div>
+            <div className="hidden sm:flex flex-col">
+              <span className="text-xs font-bold text-[#2f003b] leading-tight">
+                {teacherName}
+              </span>
+              <span className="text-[11px] text-[#715c08] font-medium">
+                {branchName}
+              </span>
+            </div>
           </button>
 
-          {/* زر تسجيل الخروج */}
           <button
             type="button"
             onClick={() => {
@@ -117,12 +131,11 @@ export const TeacherTopBar: React.FC<TeacherTopBarProps> = ({
               }
             }}
             title="تسجيل الخروج"
-            className="p-2.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 transition-colors cursor-pointer"
+            className="w-9 h-9 rounded-xl bg-[#ffdad6]/70 hover:bg-[#ffdad6] text-[#ba1a1a] flex items-center justify-center transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
           </button>
         </div>
-
       </div>
     </header>
   );

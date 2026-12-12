@@ -381,8 +381,30 @@ class OfferPayload(BaseModel):
     display_order: Optional[int] = 0
 
 
+def ensure_public_offers_table(db: Session):
+    db.execute(text("""
+        CREATE TABLE IF NOT EXISTS public_offers (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            code TEXT UNIQUE,
+            title TEXT NOT NULL,
+            language_code TEXT DEFAULT 'EN',
+            levels TEXT DEFAULT 'A1 - C1',
+            certifications TEXT DEFAULT '',
+            duration_hours INTEGER DEFAULT 60,
+            price_da INTEGER DEFAULT 0,
+            description TEXT DEFAULT '',
+            features TEXT DEFAULT '[]',
+            color_tag TEXT DEFAULT '#2D0C4E',
+            is_active INTEGER DEFAULT 1,
+            display_order INTEGER DEFAULT 0
+        )
+    """))
+    db.commit()
+
+
 @router.get("/offers")
 def get_public_offers(db: Session = Depends(get_db)):
+    ensure_public_offers_table(db)
     rows = db.execute(text("SELECT id, code, title, language_code, levels, certifications, duration_hours, price_da, description, features, color_tag, is_active, display_order FROM public_offers WHERE is_active = 1 ORDER BY display_order ASC, id ASC")).fetchall()
     results = []
     for r in rows:
@@ -411,6 +433,7 @@ def get_public_offers(db: Session = Depends(get_db)):
 
 @router.get("/offers/all")
 def get_all_offers_cms(db: Session = Depends(get_db)):
+    ensure_public_offers_table(db)
     rows = db.execute(text("SELECT id, code, title, language_code, levels, certifications, duration_hours, price_da, description, features, color_tag, is_active, display_order FROM public_offers ORDER BY display_order ASC, id ASC")).fetchall()
     results = []
     for r in rows:
@@ -439,6 +462,7 @@ def get_all_offers_cms(db: Session = Depends(get_db)):
 
 @router.post("/offers")
 def create_offer(payload: OfferPayload, db: Session = Depends(get_db)):
+    ensure_public_offers_table(db)
     import time
     feat_json = json.dumps(payload.features if payload.features else [], ensure_ascii=False)
     base_code = payload.code or f"course-{payload.language_code.lower()}-{int(payload.price_da)}"

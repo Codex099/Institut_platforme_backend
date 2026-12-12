@@ -116,6 +116,16 @@ export interface SiteContent {
   home_video_2_title?: string;
   home_video_3_url?: string;
   home_video_3_title?: string;
+  // Home Stats Section (3 Cards)
+  stat_1_count?: string;
+  stat_1_label?: string;
+  stat_1_tag?: string;
+  stat_2_count?: string;
+  stat_2_label?: string;
+  stat_2_tag?: string;
+  stat_3_count?: string;
+  stat_3_label?: string;
+  stat_3_tag?: string;
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {

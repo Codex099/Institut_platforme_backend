@@ -1074,6 +1074,8 @@ def list_branch_cash_transactions(
 
 @router.post("/cash-transactions")
 def create_branch_cash_transaction(payload: CashTransactionCreatePayload, db: Session = Depends(get_db)):
+    if payload.amount <= 0:
+        raise HTTPException(status_code=400, detail="المبلغ يجب أن يكون أكبر من الصفر")
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()
@@ -1172,6 +1174,8 @@ def list_branch_fund_transfers(
 
 @router.post("/fund-transfers")
 def create_branch_fund_transfer(payload: FundTransferCreatePayload, db: Session = Depends(get_db)):
+    if payload.handover_amount <= 0:
+        raise HTTPException(status_code=400, detail="المبلغ المسلّم يجب أن يكون أكبر من الصفر")
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()

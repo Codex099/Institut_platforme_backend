@@ -6,10 +6,7 @@ import { Hero } from "@/components/Hero";
 import { StatsSection } from "@/components/StatsSection";
 import { HomeVideosSection } from "@/components/HomeVideosSection";
 import { CoursesSection } from "@/components/CoursesSection";
-import { CertificationsSection } from "@/components/CertificationsSection";
 import { BranchesSection } from "@/components/BranchesSection";
-import { FacultySection } from "@/components/FacultySection";
-import { TestimonialsSection } from "@/components/TestimonialsSection";
 import { Footer } from "@/components/Footer";
 import { Lang, I18N_DATA, applyDocumentLanguage, getStoredLanguage } from "@/lib/i18n";
 
@@ -39,10 +36,7 @@ export default function HomePage() {
         <HomeVideosSection currentLang={currentLang} />
         <StatsSection currentLang={currentLang} />
         <CoursesSection currentLang={currentLang} />
-        <CertificationsSection currentLang={currentLang} />
         <BranchesSection currentLang={currentLang} />
-        <FacultySection currentLang={currentLang} />
-        <TestimonialsSection currentLang={currentLang} />
       </main>
 
       <Footer currentLang={currentLang} />

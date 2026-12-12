@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Cairo, IBM_Plex_Sans_Arabic, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
+import { LanguageTranslator } from "@/components/LanguageTranslator";
 
 const cairo = Cairo({
   subsets: ["arabic", "latin"],
@@ -53,6 +54,7 @@ export default function RootLayout({
         className="font-sans antialiased bg-[#FAF8FC] text-[#1F0B36] min-h-screen flex flex-col"
         suppressHydrationWarning
       >
+        <LanguageTranslator />
         {children}
       </body>
     </html>

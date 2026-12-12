@@ -8,10 +8,7 @@ import { AgentAdmissionsTab } from "@/components/agent/tabs/AgentAdmissionsTab";
 import { AgentPreRegistrationsTab } from "@/components/agent/tabs/AgentPreRegistrationsTab";
 import { AgentPaymentsTab } from "@/components/agent/tabs/AgentPaymentsTab";
 import { AgentUnpaidTab } from "@/components/agent/tabs/AgentUnpaidTab";
-import { AgentStudentFilesTab } from "@/components/agent/tabs/AgentStudentFilesTab";
 import { AgentGroupsTab } from "@/components/agent/tabs/AgentGroupsTab";
-import { AgentFundHandoverTab } from "@/components/agent/tabs/AgentFundHandoverTab";
-import { AgentHistoryTab } from "@/components/agent/tabs/AgentHistoryTab";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
 
 export default function AgentPage() {
@@ -226,23 +223,7 @@ export default function AgentPage() {
     return data;
   };
 
-  // 9. Update Student Documents
-  const handleUpdateDocuments = async (enrollmentId: number, payload: any) => {
-    const res = await fetch(`/api/v1/branch-portal/enrollments/${enrollmentId}/documents`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail || "فشل تحديث وثائق الطالب");
-    }
-    const data = await res.json();
-    await fetchData();
-    return data;
-  };
-
-  // 10. Submit Handover to Branch Director
+  // 9. Submit Handover to Branch Director
   const handleSubmitHandover = async (payload: any) => {
     const res = await fetch("/api/v1/branch-portal/fund-transfers", {
       method: "POST",
@@ -368,7 +349,10 @@ export default function AgentPage() {
               {activeTab === "payments" && (
                 <AgentPaymentsTab
                   transactions={transactions}
+                  fundTransfers={fundTransfers}
+                  todayCashTotal={stats.todayCashTotal}
                   onRecordPayment={handleRecordPayment}
+                  onSubmitHandover={handleSubmitHandover}
                   onPrintReceipt={triggerPrintReceipt}
                 />
               )}
@@ -381,37 +365,12 @@ export default function AgentPage() {
                 />
               )}
 
-              {activeTab === "students_files" && (
-                <AgentStudentFilesTab
-                  enrollments={enrollments}
-                  onUpdateDocuments={handleUpdateDocuments}
-                />
-              )}
-
               {activeTab === "groups_availability" && (
                 <AgentGroupsTab
                   availableSlots={availableSlots}
                   onSelectGroupForAdmission={(groupCode, trackName) => {
                     setActiveTab("admissions_create");
                   }}
-                />
-              )}
-
-              {activeTab === "fund_handover" && (
-                <AgentFundHandoverTab
-                  fundTransfers={fundTransfers}
-                  todayCashTotal={stats.todayCashTotal}
-                  onSubmitHandover={handleSubmitHandover}
-                  onPrintHandover={triggerPrintReceipt}
-                />
-              )}
-
-              {activeTab === "agent_history" && (
-                <AgentHistoryTab
-                  transactions={transactions}
-                  enrollments={enrollments}
-                  preRegistrations={preRegistrations}
-                  fundTransfers={fundTransfers}
                 />
               )}
             </>

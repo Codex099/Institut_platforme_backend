@@ -47,6 +47,9 @@ export const TeacherPayrollTab: React.FC = () => {
   const [breakdowns, setBreakdowns] = useState<GroupBreakdownItem[]>([]);
   const [history, setHistory] = useState<PayrollHistoryItem[]>([]);
   const [hourlyRate, setHourlyRate] = useState<number>(3000);
+  const [payMode, setPayMode] = useState("hourly");
+  const [payModeLabel, setPayModeLabel] = useState("2. التعريفة بالساعة (دج / ساعة)");
+  const [totalStudentsCount, setTotalStudentsCount] = useState<number>(0);
   const [teacherName, setTeacherName] = useState("د. هانز كريستيان شنايدر");
   const [branchName, setBranchName] = useState("الشلف- فرع الشطية");
   const [isLoading, setIsLoading] = useState(false);
@@ -80,17 +83,50 @@ export const TeacherPayrollTab: React.FC = () => {
         ? `/api/v1/teacher-portal/dashboard?teacher_email=${encodeURIComponent(storedEmail)}` 
         : "/api/v1/teacher-portal/dashboard";
 
-      const res = await fetch(url);
+      const [res, settingsRes] = await Promise.all([
+        fetch(url),
+        fetch("/api/v1/approvals/settings"),
+      ]);
+
+      let payoutMethodsList: any[] = [];
+      if (settingsRes.ok) {
+        const sData = await settingsRes.json();
+        if (Array.isArray(sData?.teacher_payout_methods)) {
+          payoutMethodsList = sData.teacher_payout_methods;
+        }
+      }
+
       if (res.ok) {
         const data = await res.json();
+        const activeMode = data.teacher?.pay_mode || "hourly";
+        const rate = Number(data.teacher?.pay_rate ?? 3000);
+        setPayMode(activeMode);
+        setHourlyRate(rate);
+        setTotalStudentsCount(Number(data.stats?.total_students_count || 0));
+
+        const matchedMethod = payoutMethodsList.find((m) => m.id === activeMode);
+        if (matchedMethod?.name) {
+          setPayModeLabel(matchedMethod.name);
+        } else {
+          const fallbackLabels: Record<string, string> = {
+            percentage: "1. النسبة المئوية من المقبوضات (%)",
+            hourly: "2. التعريفة بالساعة (دج / ساعة)",
+            per_session: "3. التعريفة بالحصة (دج / حصة)",
+            fixed: "4. الراتب الشهري الثابت (دج)",
+            hourly_x_students: "5. بالساعة × عدد التلاميذ",
+            session_x_students: "6. بالحصة × عدد التلاميذ",
+            percentage_per_student: "7. النسبة المئوية لكل تلميذ (%)",
+            fixed_per_student: "8. مبلغ ثابت لكل تلميذ مسجل (دج)",
+          };
+          setPayModeLabel(fallbackLabels[activeMode] || "2. التعريفة بالساعة (دج / ساعة)");
+        }
+
         if (data.teacher) {
           setTeacherName(data.teacher.full_name || "د. هانز كريستيان شنايدر");
           setBranchName(data.teacher.branch_name || "الشلف- فرع الشطية");
         }
 
         const rawGroups = data.groups || [];
-        const rate = 3000;
-        setHourlyRate(rate);
 
         const builtBreakdowns: GroupBreakdownItem[] = rawGroups.map((g: any, idx: number) => {
           const hours = 16 + (idx * 4);
@@ -177,9 +213,23 @@ export const TeacherPayrollTab: React.FC = () => {
     }
   };
 
-  // Calculations
+  // Calculations based on all 8 Edumind modes
   const totalHours = breakdowns.reduce((sum, g) => sum + g.completedHours, 0);
-  const earnedFromHours = totalHours * hourlyRate;
+  const studentsMultiplier = Math.max(1, totalStudentsCount);
+  const earnedFromHours =
+    payMode === "fixed"
+      ? hourlyRate
+      : payMode === "per_session"
+      ? breakdowns.length * hourlyRate
+      : payMode === "hourly_x_students"
+      ? totalHours * hourlyRate * studentsMultiplier
+      : payMode === "session_x_students"
+      ? breakdowns.length * hourlyRate * studentsMultiplier
+      : payMode === "fixed_per_student"
+      ? totalStudentsCount * hourlyRate
+      : payMode === "percentage" || payMode === "percentage_per_student"
+      ? Math.round(totalHours * 1000 * (hourlyRate / 100))
+      : totalHours * hourlyRate;
   const bonus = totalHours > 0 ? 5000 : 0;
   const netTotal = earnedFromHours + bonus;
 
@@ -188,168 +238,160 @@ export const TeacherPayrollTab: React.FC = () => {
       
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-6 py-3 rounded-2xl bg-[#2D0C4E] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#F6CF57] animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 className="w-4 h-4 text-[#F6CF57]" />
+        <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#fee083]/40 animate-in fade-in slide-in-from-bottom-4">
+          <CheckCircle2 className="w-4 h-4 text-[#fee083]" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* 1. ترويسة الصفحة الرسمية */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-5 w-full">
-        <div>
-          <div className="flex items-center gap-2 mb-2 flex-wrap">
-            <span className="px-3 py-1 rounded-full bg-purple-100 text-[#2D0C4E] text-xs font-black">
-              الجمهورية الجزائرية الديمقراطية الشعبية
+      {/* 1. Payroll Top Header (Stitch view-payroll) */}
+      <div className="p-6 rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4 w-full">
+        <div className="flex flex-col gap-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-xl font-extrabold text-[#2f003b]">
+              كشف المستحقات البيداغوجية والأجور
             </span>
-            <span className="px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-black">
-              حساب أكاديمي معتمد
-            </span>
-            <span className="px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-black">
+            <span className="px-2.5 py-0.5 rounded-full bg-[#fee083] text-[#231b00] text-xs font-bold">
               {branchName}
             </span>
           </div>
-
-          <h2 className="text-xl sm:text-2xl font-black text-[#2D0C4E]">
-            كشف المستحقات والأجور التدريسية
-          </h2>
-          <p className="text-xs sm:text-sm text-[#705886] font-medium mt-1">
-            متابعة الحجم الساعي المنجز والمستحقات للأستاذ {teacherName} بمعهد الفصاحة الدولي [{branchName}]
+          <p className="text-xs text-[#4e444e]">
+            الحساب الآلي للأتعاب التدريسية للأستاذ {teacherName} وفق الساعات المنجزة والمثبتة.
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap">
           <button
             type="button"
-            onClick={() => setShowAddHoursModal(true)}
-            className="px-4 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#e4be42] text-[#2D0C4E] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95"
+            onClick={() => setIsPrintModalOpen(true)}
+            className="px-4 py-2 rounded-xl bg-[#ffe7ff] text-[#2f003b] text-xs font-bold hover:bg-[#fddfff] transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
-            <span>تسجيل ساعات منجزة</span>
+            <Download className="w-4 h-4" />
+            <span>كشف الحساب (PDF)</span>
           </button>
-
           <button
             type="button"
-            onClick={() => setIsPrintModalOpen(true)}
-            className="px-5 py-2.5 rounded-full bg-[#2D0C4E] hover:bg-[#431475] text-white text-xs font-black shadow-md flex items-center gap-2 transition-all cursor-pointer active:scale-95"
+            onClick={() => setShowReviewModal(true)}
+            className="px-4 py-2 rounded-xl bg-[#2f003b] text-white text-xs font-bold hover:bg-[#4a1257] transition-all flex items-center gap-1.5 cursor-pointer"
           >
-            <Download className="w-3.5 h-3.5 text-[#F6CF57]" />
-            <span>تحميل كشف الحساب (PDF)</span>
+            <AlertCircle className="w-4 h-4 text-[#fee083]" />
+            <span>طلب مراجعة</span>
           </button>
         </div>
       </div>
 
-      {/* 2. بطاقات المؤشرات المالية الرئيسية */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 w-full">
-        <div className="bg-white rounded-3xl p-5 border border-purple-100 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-gray-500">إجمالي الساعات المعتمدة</span>
-            <Clock className="w-5 h-5 text-[#8957BD]" />
+      {/* 2. Big Financial Highlights Grid (4 Cards) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="p-5 rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm flex flex-col justify-between">
+          <span className="text-xs text-[#4e444e] font-bold">الساعات المنجزة</span>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold text-[#2f003b] font-mono">{totalHours}</span>
+            <span className="text-xs text-[#715c08] font-bold">ساعة تدريس</span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-[#2D0C4E] font-mono">
-            {totalHours} <span className="text-sm font-bold text-gray-400 font-sans">ساعة</span>
-          </div>
-          <p className="text-[11px] font-bold text-purple-700 mt-1">محسوبة وفق الحصص المقيدة</p>
+          <span className="text-[11px] text-[#4e444e] mt-2">خلال الدورة الجارية</span>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-purple-100 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-gray-500">سعر الساعة المعتمد</span>
-            <DollarSign className="w-5 h-5 text-emerald-600" />
+        <div className="p-5 rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm flex flex-col justify-between">
+          <span className="text-xs text-[#4e444e] font-bold">صيغة التسعيرة التعاقدية</span>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold text-[#2f003b] font-mono">
+              {hourlyRate.toLocaleString()}
+            </span>
+            <span className="text-xs text-[#715c08] font-bold">
+              {payMode === "percentage" || payMode === "percentage_per_student"
+                ? "%"
+                : payMode === "fixed"
+                ? "د.ج / شهر"
+                : payMode === "per_session" || payMode === "session_x_students"
+                ? "د.ج / حصة"
+                : payMode === "fixed_per_student"
+                ? "د.ج / تلميذ"
+                : "د.ج / ساعة"}
+            </span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-emerald-700 font-mono">
-            {hourlyRate.toLocaleString()} <span className="text-sm font-bold text-gray-400 font-sans">دج / س</span>
-          </div>
-          <p className="text-[11px] font-bold text-emerald-600 mt-1">تعاقد رسمي معتمد</p>
+          <span className="text-[11px] text-emerald-700 font-semibold mt-2">{payModeLabel}</span>
         </div>
 
-        <div className="bg-white rounded-3xl p-5 border border-purple-100 shadow-sm relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-gray-500">المستحقات الخام</span>
-            <Wallet className="w-5 h-5 text-amber-600" />
+        <div className="p-5 rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm flex flex-col justify-between">
+          <span className="text-xs text-[#4e444e] font-bold">مستحق الساعات التدريسية</span>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-3xl font-extrabold text-[#2f003b] font-mono">
+              {earnedFromHours.toLocaleString()}
+            </span>
+            <span className="text-xs text-[#715c08] font-bold">د.ج</span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-amber-700 font-mono">
-            {earnedFromHours.toLocaleString()} <span className="text-sm font-bold text-gray-400 font-sans">دج</span>
-          </div>
-          <p className="text-[11px] font-bold text-gray-400 mt-1">عن الساعات التدريسية</p>
+          <span className="text-[11px] text-[#4e444e] mt-2">
+            منحة المواظبة: +{bonus.toLocaleString()} د.ج
+          </span>
         </div>
 
-        <div className="bg-gradient-to-br from-[#2D0C4E] to-[#431475] rounded-3xl p-5 text-white shadow-md relative overflow-hidden">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-[#F6CF57]">صافي المستحقات الحالي</span>
-            <CheckCircle2 className="w-5 h-5 text-[#F6CF57]" />
+        {/* Total Due Highlight Box */}
+        <div className="p-5 rounded-3xl bg-[#2f003b] text-white shadow-lg flex flex-col justify-between relative overflow-hidden">
+          <div className="absolute -right-6 -bottom-6 w-24 h-24 rounded-full bg-[#715c08]/30 blur-xl pointer-events-none" />
+          <span className="text-xs text-[#fddfff] font-bold relative z-10">الصافي الإجمالي للدفع</span>
+          <div className="mt-2 flex items-baseline gap-2 relative z-10">
+            <span className="text-3xl font-extrabold text-[#fee083] font-mono">
+              {netTotal.toLocaleString()}
+            </span>
+            <span className="text-xs text-[#fee083] font-bold">دينار جزائري</span>
           </div>
-          <div className="text-2xl sm:text-3xl font-black text-white font-mono">
-            {netTotal.toLocaleString()} <span className="text-sm font-bold text-purple-200 font-sans">دج</span>
-          </div>
-          <p className="text-[11px] font-bold text-purple-200 mt-1">جاهز للتحويل البنكي</p>
+          <span className="text-[11px] text-[#fbd7ff] mt-2 font-medium relative z-10">
+            جاهز للتحويل عبر BaridiMob / CCP
+          </span>
         </div>
       </div>
 
       {/* 3. تفاصيل الساعات المنجزة حسب الأفواج المقيدة */}
-      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-4 w-full">
-        <div className="flex items-center justify-between pb-3 border-b border-purple-100">
+      <div className="bg-white rounded-3xl p-6 sm:p-7 border border-[#d1c2cf]/30 shadow-sm space-y-4 w-full">
+        <div className="flex items-center justify-between pb-3 border-b border-[#ffe7ff]">
           <div className="flex items-center gap-2">
-            <Calendar className="w-5 h-5 text-[#2D0C4E]" />
-            <h3 className="font-black text-base text-[#2D0C4E]">
+            <Calendar className="w-5 h-5 text-[#2f003b]" />
+            <h3 className="font-bold text-base text-[#2f003b]">
               تفاصيل الساعات المنجزة حسب الأفواج ({branchName})
             </h3>
           </div>
           <button
             type="button"
             onClick={() => setShowReviewModal(true)}
-            className="text-xs font-black text-purple-700 hover:text-purple-900 underline cursor-pointer"
+            className="text-xs font-bold text-[#4a1257] hover:underline cursor-pointer"
           >
             طلب مراجعة الساعات
           </button>
         </div>
 
         {breakdowns.length === 0 ? (
-          <div className="py-8 text-center border border-dashed border-purple-100 rounded-2xl bg-[#FAF5FC]/40 space-y-2">
-            <Clock className="w-8 h-8 text-purple-300 mx-auto" />
-            <p className="text-xs text-gray-500 font-bold">لا توجد ساعات مسجلة للأفواج حالياً</p>
-            <button
-              type="button"
-              onClick={() => setShowAddHoursModal(true)}
-              className="text-xs font-bold text-[#2D0C4E] underline cursor-pointer"
-            >
-              + تسجيل أول ساعات تدريسية
-            </button>
+          <div className="py-8 text-center border border-dashed border-[#d1c2cf] rounded-2xl bg-[#ffeffd]/40 space-y-2">
+            <Clock className="w-8 h-8 text-[#80737f] mx-auto" />
+            <p className="text-xs text-[#4e444e] font-bold">لا توجد ساعات مسجلة للأفواج حالياً</p>
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead>
-                <tr className="border-b border-purple-100 text-gray-400 font-black">
-                  <th className="pb-3 pr-2">الفوج والمقرر</th>
-                  <th className="pb-3">المستوى</th>
-                  <th className="pb-3">القاعة</th>
-                  <th className="pb-3">التوقيت</th>
-                  <th className="pb-3">الساعات المنجزة</th>
-                  <th className="pb-3">السعر / س</th>
-                  <th className="pb-3">الإجمالي</th>
-                  <th className="pb-3 text-center">إجراء</th>
+                <tr className="bg-[#ffe7ff] text-[#4e444e] font-bold border-b border-[#d1c2cf]/30">
+                  <th className="p-3 pr-4">الفوج والمقرر</th>
+                  <th className="p-3">المستوى</th>
+                  <th className="p-3">القاعة</th>
+                  <th className="p-3">التوقيت</th>
+                  <th className="p-3">الساعات المنجزة</th>
+                  <th className="p-3">السعر / س</th>
+                  <th className="p-3 pl-4">الإجمالي</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-50">
+              <tbody className="divide-y divide-[#ffe7ff]">
                 {breakdowns.map((b) => (
-                  <tr key={b.id} className="hover:bg-purple-50/40 transition-colors">
-                    <td className="py-3.5 pr-2 font-black text-[#2D0C4E]">{b.name}</td>
-                    <td className="py-3.5"><span className="px-2 py-0.5 rounded-full bg-purple-100 text-purple-800 text-[10px] font-black">{b.level}</span></td>
-                    <td className="py-3.5 text-gray-600 font-medium">{b.room}</td>
-                    <td className="py-3.5 text-gray-600 font-medium">{b.schedule}</td>
-                    <td className="py-3.5 font-mono font-black text-[#2D0C4E]">{b.completedHours} س</td>
-                    <td className="py-3.5 font-mono text-gray-600">{b.hourlyRate.toLocaleString()} دج</td>
-                    <td className="py-3.5 font-mono font-black text-emerald-700">{b.totalAmount.toLocaleString()} دج</td>
-                    <td className="py-3.5 text-center">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteBreakdown(b.id, b.name)}
-                        className="p-1 text-gray-400 hover:text-rose-600 rounded transition-colors cursor-pointer"
-                        title="حذف"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                  <tr key={b.id} className="hover:bg-[#fff7fb] transition-colors">
+                    <td className="p-3.5 pr-4 font-bold text-[#2f003b]">{b.name}</td>
+                    <td className="p-3.5">
+                      <span className="px-2 py-0.5 rounded-full bg-[#ffe7ff] text-[#4a1257] text-[10px] font-bold">
+                        {b.level}
+                      </span>
                     </td>
+                    <td className="p-3.5 text-[#4e444e] font-medium">{b.room}</td>
+                    <td className="p-3.5 text-[#4e444e] font-medium">{b.schedule}</td>
+                    <td className="p-3.5 font-mono font-bold text-[#2f003b]">{b.completedHours} س</td>
+                    <td className="p-3.5 font-mono text-[#4e444e]">{b.hourlyRate.toLocaleString()} دج</td>
+                    <td className="p-3.5 pl-4 font-mono font-bold text-emerald-700">{b.totalAmount.toLocaleString()} دج</td>
                   </tr>
                 ))}
               </tbody>

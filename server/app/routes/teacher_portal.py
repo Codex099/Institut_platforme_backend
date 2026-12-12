@@ -304,6 +304,16 @@ def get_teacher_dashboard(
                 "branch_id": t.branch_id or u.branch_id or 1,
             })
 
+    parsed_params = {"percentage": 50.0, "hourly_rate": 1200.0, "session_rate": 2000.0, "fixed_salary": 40000.0, "per_student_rate": 1000.0}
+    if teacher_record and teacher_record.contract_notes:
+        try:
+            import json as _json
+            _d = _json.loads(teacher_record.contract_notes)
+            if isinstance(_d, dict) and "pay_params" in _d:
+                parsed_params.update(_d["pay_params"])
+        except Exception:
+            pass
+
     return {
         "teacher": {
             "id": teacher_record.id if teacher_record else (teacher_user.id if teacher_user else 1),
@@ -312,6 +322,9 @@ def get_teacher_dashboard(
             "email": t_email,
             "phone": t_phone,
             "specialties": t_specs,
+            "pay_mode": teacher_record.pay_mode if teacher_record and teacher_record.pay_mode else "hourly",
+            "pay_rate": float(teacher_record.pay_rate) if teacher_record and teacher_record.pay_rate is not None else 2500.0,
+            "pay_params": parsed_params,
             "branch_id": bid,
             "branch_name": b_name,
             "branch_city": b_city,

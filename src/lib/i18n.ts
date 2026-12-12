@@ -115,7 +115,7 @@ export const I18N_DATA: Record<Lang, LangStrings> = {
       presentiel_register: "التسجيل الحضوري",
       online_short: "أونلاين",
       presentiel_short: "حضوري",
-      login: "دخول المنصة",
+      login: "دخول إلى المنصة",
       register_now: "سجل الآن",
     },
     hero: {

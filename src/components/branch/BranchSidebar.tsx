@@ -2,44 +2,27 @@
 
 import React from "react";
 import Link from "next/link";
-import { 
-  Building2, 
-  BarChart3, 
-  Users2, 
-  UserCheck, 
-  WalletCards, 
-  DoorOpen, 
-  Clock, 
-  Palette, 
-  FileSpreadsheet, 
-  ShieldAlert, 
-  ExternalLink,
-  Receipt,
-  KeyRound,
-  Sparkles,
-  ClipboardCheck,
+import {
+  Building2,
+  LayoutDashboard,
   Users,
-  GraduationCap,
-  LogOut
+  BookOpen,
+  CalendarDays,
+  UserCog,
+  WalletCards,
+  Settings,
+  LogOut,
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
 import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
 
-export type BranchTab = 
-  | "overview" 
-  | "rooms"
-  | "groups" 
-  | "sessions"
-  | "subjects_colors"
-  | "students_enrollments"
-  | "student_attendance"
-  | "exams"
-  | "agents"
-  | "teachers" 
-  | "teacher_accounts"
-  | "cash" 
-  | "registrations" 
-  | "reports" 
+export type BranchTab =
+  | "overview"
+  | "students"
+  | "subjects"
+  | "timetables"
+  | "workers"
+  | "finance"
   | "settings";
 
 interface BranchSidebarProps {
@@ -51,7 +34,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
   activeTab,
   setActiveTab,
 }) => {
-  const { branch, userName, roleLabel, stats } = useBranchContext();
+  const { branch, userName, roleLabel } = useBranchContext();
   const [lang, setLang] = React.useState<"ar" | "en">("ar");
 
   React.useEffect(() => {
@@ -68,23 +51,22 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
 
   const isEN = lang === "en";
 
-  const menuItems = [
-    { id: "overview", label: isEN ? "Overview & KPIs" : "لوحة المؤشرات العامة", icon: BarChart3 },
-    { id: "rooms", label: isEN ? "Branch Classrooms" : "إدارة قاعات ومخابر الفرع", icon: DoorOpen, badge: stats.rooms_count > 0 ? `${stats.rooms_count} قاعات` : undefined },
-    { id: "groups", label: isEN ? "Weekly Timetable" : "الجدول الأسبوعي والأفواج", icon: Users2 },
-    { id: "sessions", label: isEN ? "Sessions & Time Slots" : "برمجة وتعديل الحصص الأكاديمية", icon: Clock, badge: isEN ? "Flexible" : "مرن ⏰" },
-    { id: "subjects_colors", label: isEN ? "Subject Colors & Themes" : "ألوان وتصنيفات المواد", icon: Palette, badge: "ألوان 🎨" },
-    { id: "students_enrollments", label: isEN ? "Student Group Inscriptions" : "تسجيلات واشتراكات الطلبة", icon: Users, badge: "الطلبة 👥" },
-    { id: "student_attendance", label: isEN ? "Student Attendance Sheets" : "إدارة الحضور والغياب للطلبة", icon: ClipboardCheck, badge: "مناداة 📋" },
-    { id: "exams", label: isEN ? "Exams & Results Tracking" : "متابعة الامتحانات والنتائج", icon: GraduationCap, badge: "امتحانات 🎓" },
-    { id: "agents", label: isEN ? "Branch Reception & Agents" : "أعوان الاستقبال والعمليات", icon: Users2, badge: "الاستقبال 🛎️" },
-    { id: "registrations", label: isEN ? "Admissions Desk & Tuition" : "شباك القبول والتحصيل المالي", icon: Receipt },
-    { id: "cash", label: isEN ? "Daily Cash Register" : "رصد تحصيل الصندوق اليومي", icon: WalletCards },
-    { id: "teacher_accounts", label: isEN ? "Faculty Accounts & Credentials" : "حسابات الأساتذة وكلمات المرور", icon: KeyRound, badge: isEN ? "New 🔑" : "جديد 🔑" },
-    { id: "teachers", label: isEN ? "Faculty Attendance Log" : "حضور وغياب الأساتذة", icon: UserCheck },
-    { id: "reports", label: isEN ? "Branch Reports & Budget" : "تقارير الفرع والموازنات", icon: FileSpreadsheet },
-    { id: "settings", label: isEN ? "Branch Settings & Security" : "الإعدادات والصلاحيات", icon: ShieldAlert },
+  const menuItems: { id: BranchTab; label: string; icon: React.ElementType; badge?: string }[] = [
+    { id: "overview", label: isEN ? "Branch Overview" : "لوحة مؤشرات الفرع", icon: LayoutDashboard },
+    { id: "students", label: isEN ? "Students & Enrollments" : "التلاميذ والاشتراكات", icon: Users },
+    { id: "subjects", label: isEN ? "Academic Subjects" : "المواد الدراسية", icon: BookOpen },
+    { id: "timetables", label: isEN ? "Timetables & Rooms" : "الجداول والأفواج والقاعات", icon: CalendarDays },
+    { id: "workers", label: isEN ? "Branch Staff & Teachers" : "فريق العمل بالفرع", icon: UserCog },
+    { id: "finance", label: isEN ? "Branch Cash & Finance" : "المالية وخزينة الفرع", icon: WalletCards },
+    { id: "settings", label: isEN ? "Branch Settings" : "إعدادات الفرع", icon: Settings },
   ];
+
+  const handleLogout = () => {
+    if (confirm(isEN ? "Sign out from Branch Portal?" : "هل ترغب في إنهاء الجلسة وتسجيل الخروج؟")) {
+      localStorage.clear();
+      window.location.href = "/login";
+    }
+  };
 
   return (
     <>
@@ -94,33 +76,21 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
         menuItems={menuItems}
         activeTab={activeTab}
         onSelectTab={(id) => setActiveTab(id as BranchTab)}
-        quickTabIds={["overview", "registrations", "groups", "cash"]}
+        quickTabIds={["overview", "students", "timetables", "finance"]}
         dir={isEN ? "ltr" : "rtl"}
         footerContent={
           <div className="space-y-1.5">
             <Link
               href="/"
-              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-700 hover:bg-purple-100"
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#4e444e] hover:bg-[#ffeffd]"
             >
               <span>الصفحة الرئيسية للمعهد</span>
-              <Building2 className="w-4 h-4" />
-            </Link>
-            <Link
-              href="/agent"
-              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-800 hover:bg-purple-100"
-            >
-              <span>شباك الاستقبال</span>
-              <ExternalLink className="w-4 h-4" />
+              <Building2 className="w-4 h-4 text-[#4a1257]" />
             </Link>
             <button
               type="button"
-              onClick={() => {
-                if (confirm("هل ترغب فعلاً في تسجيل الخروج من فضاء الفرع؟")) {
-                  localStorage.clear();
-                  window.location.href = "/login";
-                }
-              }}
-              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
+              onClick={handleLogout}
+              className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-red-50 cursor-pointer"
             >
               <span>تسجيل الخروج</span>
               <LogOut className="w-4 h-4" />
@@ -129,111 +99,82 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
         }
       />
 
-      <aside className="hidden lg:flex w-72 bg-[#FAF5FC] border-l border-purple-100 flex-col justify-between shrink-0 h-screen sticky top-0 py-6 px-4 select-none">
-      
-      {/* 1. شعار الفرع الديناميكي */}
-      <div>
-        <div className="flex items-center gap-3 px-3 py-2 mb-6 border-b border-purple-200/60 pb-5">
-          <div className="w-11 h-11 rounded-2xl bg-[#2D0C4E] text-white flex items-center justify-center shadow-md">
-            <Building2 className="w-6 h-6 text-[#F6CF57]" />
+      <aside className="hidden lg:flex w-[280px] bg-white border-l border-[#ffe7ff] flex-col justify-between p-5 shrink-0 shadow-xs">
+        <div className="space-y-6">
+          {/* Brand */}
+          <div className="flex items-center gap-3 px-1">
+            <div className="w-11 h-11 rounded-full overflow-hidden border border-[#fee083] bg-white shrink-0 shadow-xs">
+              <img src="/logo.jpg" alt="Logo" className="w-full h-full object-cover" />
+            </div>
+            <div className="min-w-0">
+              <h1 className="text-sm font-extrabold text-[#2f003b] truncate">
+                {branch?.name || "إدارة الفرع"}
+              </h1>
+              <p className="text-[11px] font-bold text-[#715c08] truncate">
+                {branch?.city ? `ولاية ${branch.city}` : "المعهد الدولي لتعليم اللغات"}
+              </p>
+            </div>
           </div>
-          <div className="overflow-hidden">
-            <h1 className="text-base font-black text-[#2D0C4E] leading-tight truncate">
-              {branch?.name || "معهد الفصاحة"}
-            </h1>
-            <p className="text-[11px] font-bold text-purple-700/80 truncate">
-              {branch?.city ? `فرع ولاية ${branch.city}` : "الفرع المعتمد"}
-            </p>
-          </div>
+
+          {/* Nav Menu (7 Clean Items matching Stitch) */}
+          <nav className="space-y-1.5">
+            {menuItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setActiveTab(item.id)}
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs font-extrabold transition-all cursor-pointer ${
+                    isActive
+                      ? "bg-[#2f003b] text-white shadow-sm"
+                      : "text-[#4e444e] hover:bg-[#ffeffd] hover:text-[#2f003b]"
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#fee083]" : "text-[#4a1257]"}`} />
+                    <span className="truncate">{item.label}</span>
+                  </div>
+                </button>
+              );
+            })}
+          </nav>
         </div>
 
-        {/* 2. عناصر القائمة */}
-        <nav className="space-y-1 overflow-y-auto max-h-[calc(100vh-250px)] pr-0.5">
-          {menuItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id as BranchTab)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
-                  isActive
-                    ? "bg-[#2D0C4E] text-white shadow-md font-black"
-                    : "text-gray-700 hover:bg-purple-100/70 hover:text-[#2D0C4E]"
-                }`}
-              >
-                <div className="flex items-center gap-2.5 truncate">
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? "text-[#F6CF57]" : "text-purple-600"}`} />
-                  <span className="truncate">{item.label}</span>
-                </div>
-
-                {item.badge && (
-                  <span
-                    className={`text-[10px] px-2 py-0.5 rounded-full font-black shrink-0 ${
-                      isActive
-                        ? "bg-[#F6CF57] text-[#2D0C4E]"
-                        : "bg-purple-200 text-purple-900"
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* 3. بطاقة الفرع والروابط السريعة المربوطة بالداتابايز */}
-      <div className="pt-4 border-t border-purple-200/60 space-y-3">
-        <div className="flex items-center gap-3 px-2">
-          <div className="w-10 h-10 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] font-black flex items-center justify-center text-xs shadow-sm shrink-0">
-            {branch?.city ? branch.city.slice(0, 2) : "ش.ف"}
+        {/* Footer */}
+        <div className="pt-4 border-t border-[#ffe7ff] space-y-3">
+          <div className="flex items-center gap-3 px-1">
+            <div className="w-9 h-9 rounded-full bg-[#4a1257] text-[#fee083] font-extrabold flex items-center justify-center text-xs shrink-0">
+              {(userName || "م").slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-[#2f003b] truncate">
+                {userName || "مدير الفرع"}
+              </div>
+              <div className="text-[10px] font-bold text-[#715c08] truncate">{roleLabel}</div>
+            </div>
           </div>
-          <div className="overflow-hidden">
-            <h4 className="text-xs font-black text-[#2D0C4E] truncate">
-              {branch?.name || "فرع الشلف - الشطية"}
-            </h4>
-            <p className="text-[10px] text-gray-500 font-bold truncate">
-              {roleLabel}: {branch?.director_name || userName}
-            </p>
+
+          <div className="space-y-1">
+            <Link
+              href="/"
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#4e444e] hover:bg-[#ffeffd]"
+            >
+              <span>الموقع الإلكتروني</span>
+              <Building2 className="w-3.5 h-3.5 text-[#4a1257]" />
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-red-50 cursor-pointer"
+            >
+              <span>إنهاء الجلسة وخروج</span>
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
           </div>
         </div>
-
-        <div className="space-y-1 pt-1">
-          <Link
-            href="/"
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
-          >
-            <span>الصفحة الرئيسية للمعهد</span>
-            <Building2 className="w-3.5 h-3.5 text-gray-400" />
-          </Link>
-
-          <Link
-            href="/agent"
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-colors"
-          >
-            <span>شباك الاستقبال (Espace Agent)</span>
-            <ExternalLink className="w-3.5 h-3.5 text-purple-600" />
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => {
-              if (confirm("هل ترغب فعلاً في تسجيل الخروج من فضاء الفرع؟")) {
-                localStorage.clear();
-                window.location.href = "/login";
-              }
-            }}
-            className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-          >
-            <span>تسجيل الخروج</span>
-            <LogOut className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-    </aside>
+      </aside>
     </>
   );
 };

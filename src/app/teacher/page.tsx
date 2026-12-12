@@ -2,13 +2,12 @@
 
 import React, { useState, useEffect, Suspense, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
 import { TeacherSidebar, TeacherTab } from "@/components/teacher/TeacherSidebar";
 import { TeacherTopBar } from "@/components/teacher/TeacherTopBar";
 import { TeacherDashboardTab } from "@/components/teacher/TeacherDashboardTab";
 import { TeacherAttendanceTab } from "@/components/teacher/TeacherAttendanceTab";
 import { TeacherGroupsTab } from "@/components/teacher/TeacherGroupsTab";
-import { TeacherJustificationsTab } from "@/components/teacher/TeacherJustificationsTab";
-import { TeacherMessagesTab } from "@/components/teacher/TeacherMessagesTab";
 import { TeacherPayrollTab } from "@/components/teacher/TeacherPayrollTab";
 import { TeacherProfileTab } from "@/components/teacher/TeacherProfileTab";
 
@@ -22,33 +21,40 @@ interface TeacherProfileState {
   phone: string;
 }
 
+const VALID_TABS: TeacherTab[] = ["dashboard", "attendance", "groups", "payroll", "profile"];
+
 function TeacherPortalContent() {
   const searchParams = useSearchParams();
-  const initialTab = (searchParams.get("tab") as TeacherTab) || "dashboard";
+  const rawTab = searchParams.get("tab") as TeacherTab;
+  const initialTab: TeacherTab = VALID_TABS.includes(rawTab) ? rawTab : "dashboard";
   const [activeTab, setActiveTab] = useState<TeacherTab>(initialTab);
 
   const [teacherProfile, setTeacherProfile] = useState<TeacherProfileState>({
     id: 1,
-    name: "د. هانز كريستيان شنايدر",
-    specialization: "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة",
-    branchName: "الشلف- فرع الشطية",
-    email: "h.schneider@fasaha.dz",
+    name: "أ. محمد قادري",
+    specialization: "أستاذ اللغات الحية",
+    branchName: "الجزائر العاصمة",
+    email: "teacher@fasaha.dz",
     branchId: 1,
     phone: "0550112233",
   });
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  // Sync tab with URL parameter
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage(null), 3500);
+  }, []);
+
   useEffect(() => {
     const tabParam = searchParams.get("tab") as TeacherTab;
-    if (tabParam && ["dashboard", "attendance", "groups", "justifications", "messages", "payroll", "profile"].includes(tabParam)) {
+    if (tabParam && VALID_TABS.includes(tabParam)) {
       setActiveTab(tabParam);
     }
   }, [searchParams]);
 
-  // Load teacher identity from localStorage and API
   const fetchTeacherContext = useCallback(async () => {
     try {
       setIsRefreshing(true);
@@ -66,10 +72,10 @@ function TeacherPortalContent() {
         if (data.teacher) {
           setTeacherProfile({
             id: data.teacher.id,
-            name: storedName || data.teacher.full_name || "د. هانز كريستيان شنايدر",
-            specialization: data.teacher.specialties || "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة",
-            branchName: storedBranchName || data.teacher.branch_name || "الشلف- فرع الشطية",
-            email: data.teacher.email || storedEmail || "h.schneider@fasaha.dz",
+            name: storedName || data.teacher.full_name || "أ. محمد قادري",
+            specialization: data.teacher.specialties || "أستاذ اللغات الحية",
+            branchName: storedBranchName || data.teacher.branch_name || "الجزائر العاصمة",
+            email: data.teacher.email || storedEmail || "teacher@fasaha.dz",
             branchId: data.teacher.branch_id || 1,
             phone: data.teacher.phone || "0550112233",
           });
@@ -88,36 +94,45 @@ function TeacherPortalContent() {
 
   const handleManualRefresh = () => {
     fetchTeacherContext();
-    setRefreshTrigger(prev => prev + 1);
+    setRefreshTrigger((prev) => prev + 1);
+    showToast("تم تحديث بيانات بوابة الأستاذ بنجاح");
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFBFE] flex flex-col lg:flex-row-reverse text-right" dir="rtl">
-      
-      {/* 1. القائمة الجانبية للأستاذ على اليمين */}
-      <TeacherSidebar 
-        activeTab={activeTab} 
-        setActiveTab={setActiveTab} 
+    <div className="min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row text-right" dir="rtl">
+      {/* Toast Notification (Stitch style) */}
+      {toastMessage && (
+        <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 border border-[#fee083]/40 animate-in fade-in slide-in-from-bottom-4">
+          <CheckCircle2 className="w-5 h-5 text-[#fee083] shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
+      {/* 1. القائمة الجانبية للأستاذ */}
+      <TeacherSidebar
+        activeTab={activeTab}
+        setActiveTab={setActiveTab}
         teacherName={teacherProfile.name}
         specialization={teacherProfile.specialization}
+        branchName={teacherProfile.branchName}
       />
 
       {/* 2. منطقة المحتوى الرئيسية */}
       <div className="flex-1 flex flex-col min-w-0">
-        
-        {/* الشريط العلوي مع التاريخ اليومي التلقائي وبيانات الأستاذ الحقيقية */}
-        <TeacherTopBar 
-          teacherName={teacherProfile.name} 
+        <TeacherTopBar
+          teacherName={teacherProfile.name}
           specialization={teacherProfile.specialization}
           branchName={teacherProfile.branchName}
           onRefresh={handleManualRefresh}
           isRefreshing={isRefreshing}
+          onGoToAttendance={() => setActiveTab("attendance")}
+          onGoToProfile={() => setActiveTab("profile")}
+          onNotify={showToast}
         />
 
-        {/* جسم الصفحة المتغير حسب التبويب - متناسق ومتمركز في الوسط لجميع الشاشات */}
-        <main className="p-4 sm:p-6 lg:p-8 pb-24 sm:pb-8 overflow-y-auto w-full max-w-[1600px] mx-auto">
+        <main className="p-4 sm:p-6 lg:p-8 pb-24 sm:pb-10 overflow-y-auto w-full max-w-[1600px] mx-auto">
           {activeTab === "dashboard" && (
-            <TeacherDashboardTab 
+            <TeacherDashboardTab
               onGoToAttendance={() => setActiveTab("attendance")}
               teacherProfile={teacherProfile}
               refreshSignal={refreshTrigger}
@@ -125,44 +140,28 @@ function TeacherPortalContent() {
             />
           )}
 
-          {activeTab === "attendance" && (
-            <TeacherAttendanceTab />
-          )}
+          {activeTab === "attendance" && <TeacherAttendanceTab />}
 
-          {activeTab === "groups" && (
-            <TeacherGroupsTab />
-          )}
+          {activeTab === "groups" && <TeacherGroupsTab />}
 
-          {activeTab === "justifications" && (
-            <TeacherJustificationsTab />
-          )}
+          {activeTab === "payroll" && <TeacherPayrollTab />}
 
-          {activeTab === "messages" && (
-            <TeacherMessagesTab />
-          )}
-
-          {activeTab === "payroll" && (
-            <TeacherPayrollTab />
-          )}
-
-          {activeTab === "profile" && (
-            <TeacherProfileTab />
-          )}
+          {activeTab === "profile" && <TeacherProfileTab />}
         </main>
-
       </div>
-
     </div>
   );
 }
 
 export default function TeacherPortalPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-[#FDFBFE] flex items-center justify-center text-[#2D0C4E] font-bold">
-        جاري تحميل بوابة الأستاذ...
-      </div>
-    }>
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
+          جاري تحميل بوابة الأستاذ...
+        </div>
+      }
+    >
       <TeacherPortalContent />
     </Suspense>
   );

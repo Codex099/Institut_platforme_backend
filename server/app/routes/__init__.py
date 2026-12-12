@@ -9,6 +9,7 @@ from app.routes.students import router as students_router
 from app.routes.parents import router as parents_router
 from app.routes.teachers import router as teachers_router
 from app.routes.courses import router as courses_router
+from app.routes.subjects import router as subjects_router
 from app.routes.levels import router as levels_router
 from app.routes.groups import router as groups_router
 from app.routes.rooms import router as rooms_router
@@ -75,4 +76,5 @@ api_router.include_router(exports_router)
 api_router.include_router(audit_logs_router)
 api_router.include_router(settings_router)
 api_router.include_router(approvals_router)
+api_router.include_router(subjects_router)
 

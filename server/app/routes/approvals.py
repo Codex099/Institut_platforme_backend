@@ -907,6 +907,26 @@ class PlatformSettingsPayload(BaseModel):
     gate_discount_limit: Optional[bool] = None
     gate_delete_groups: Optional[bool] = None
     gate_refund_fees: Optional[bool] = None
+    teacher_payout_methods: Optional[List[dict]] = None
+    student_discount_types: Optional[List[dict]] = None
+
+DEFAULT_PAYOUT_METHODS = [
+    {"id": "percentage", "name": "1. النسبة المئوية من المقبوضات (%)", "description": "نسبة مئوية من إجمالي تحصيل التلاميذ", "is_active": True},
+    {"id": "hourly", "name": "2. التعريفة بالساعة (دج / ساعة)", "description": "احتساب الأجر حسب الساعات المنجزة", "is_active": True},
+    {"id": "per_session", "name": "3. التعريفة بالحصة (دج / حصة)", "description": "مبلغ محدد عن كل حصة تدريسية", "is_active": True},
+    {"id": "fixed", "name": "4. الراتب الشهري الثابت (دج)", "description": "أجر شهري قار متفق عليه", "is_active": True},
+    {"id": "hourly_x_students", "name": "5. بالساعة × عدد التلاميذ", "description": "تعريفة الساعة مضروبة في عدد الطلبة الحاضرين", "is_active": True},
+    {"id": "session_x_students", "name": "6. بالحصة × عدد التلاميذ", "description": "تعريفة الحصة مضروبة في عدد الطلبة", "is_active": True},
+    {"id": "percentage_per_student", "name": "7. النسبة المئوية لكل تلميذ (%)", "description": "نسبة مئوية محتسبة على اشتراك كل تلميذ", "is_active": True},
+    {"id": "fixed_per_student", "name": "8. مبلغ ثابت لكل تلميذ مسجل (دج)", "description": "مبلغ مقطوع عن كل تلميذ مسجل في الفوج", "is_active": True},
+]
+
+DEFAULT_DISCOUNT_TYPES = [
+    {"id": "sibling", "name": "تخفيض الإخوة", "discount_type": "percent", "value": 15, "is_active": True},
+    {"id": "early_bird", "name": "التسجيل المبكر", "discount_type": "percent", "value": 10, "is_active": True},
+    {"id": "excellence", "name": "تخفيض المتفوقين", "discount_type": "percent", "value": 20, "is_active": True},
+    {"id": "social", "name": "منحة اجتماعية / يتيم", "discount_type": "percent", "value": 50, "is_active": True},
+]
 
 @router.get("/settings")
 def get_platform_settings(
@@ -919,11 +939,27 @@ def get_platform_settings(
     inst_setting = db.query(Setting).filter(Setting.key == "institution_name").first()
     acad_setting = db.query(Setting).filter(Setting.key == "academic_year").first()
     gates_setting = db.query(Setting).filter(Setting.key == "approval_gates").first()
+    payout_setting = db.query(Setting).filter(Setting.key == "teacher_payout_methods").first()
+    discount_setting = db.query(Setting).filter(Setting.key == "student_discount_types").first()
     
     gates = {}
     if gates_setting and gates_setting.value:
         try:
             gates = json.loads(gates_setting.value)
+        except Exception:
+            pass
+
+    payout_methods = DEFAULT_PAYOUT_METHODS
+    if payout_setting and payout_setting.value:
+        try:
+            payout_methods = json.loads(payout_setting.value)
+        except Exception:
+            pass
+
+    discount_types = DEFAULT_DISCOUNT_TYPES
+    if discount_setting and discount_setting.value:
+        try:
+            discount_types = json.loads(discount_setting.value)
         except Exception:
             pass
 
@@ -937,6 +973,8 @@ def get_platform_settings(
         "gate_discount_limit": gates.get("gate_discount_limit", True),
         "gate_delete_groups": gates.get("gate_delete_groups", False),
         "gate_refund_fees": gates.get("gate_refund_fees", False),
+        "teacher_payout_methods": payout_methods,
+        "student_discount_types": discount_types,
     }
 
 @router.put("/settings")
@@ -981,6 +1019,21 @@ def update_platform_settings(
         gates_s.value = json.dumps(gates)
     else:
         db.add(Setting(key="approval_gates", value=json.dumps(gates)))
+
+    if payload.teacher_payout_methods is not None:
+        pm_s = db.query(Setting).filter(Setting.key == "teacher_payout_methods").first()
+        if pm_s:
+            pm_s.value = json.dumps(payload.teacher_payout_methods, ensure_ascii=False)
+        else:
+            db.add(Setting(key="teacher_payout_methods", value=json.dumps(payload.teacher_payout_methods, ensure_ascii=False)))
+
+    if payload.student_discount_types is not None:
+        dt_s = db.query(Setting).filter(Setting.key == "student_discount_types").first()
+        if dt_s:
+            dt_s.value = json.dumps(payload.student_discount_types, ensure_ascii=False)
+        else:
+            db.add(Setting(key="student_discount_types", value=json.dumps(payload.student_discount_types, ensure_ascii=False)))
+
     db.commit()
 
     return {

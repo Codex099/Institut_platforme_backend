@@ -336,82 +336,85 @@ export const TeacherProfileTab: React.FC = () => {
     }
   };
 
+  const profileInitials =
+    arabicName
+      .replace(/^د\.?\s*|^أ\.?\s*/i, "")
+      .trim()
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => w.charAt(0))
+      .join(".") || "أ";
+
   return (
     <div className="space-y-6 text-right w-full" dir="rtl">
       
       {/* Toast Alert */}
       {toastMessage && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-6 py-3.5 rounded-2xl bg-[#2D0C4E] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#F6CF57] animate-in fade-in slide-in-from-top-3">
-          <CheckCircle2 className="w-5 h-5 text-[#F6CF57]" />
+        <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2 border border-[#fee083]/40 animate-in fade-in slide-in-from-bottom-4">
+          <CheckCircle2 className="w-5 h-5 text-[#fee083]" />
           <span>{toastMessage}</span>
         </div>
       )}
 
-      {/* 1. Purple Hero Banner */}
-      <div className="bg-[#2D0C4E] rounded-3xl p-6 sm:p-8 text-white shadow-xl relative overflow-hidden w-full">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5 mb-5">
-          <div className="space-y-1">
-            <span className="text-[11px] font-bold text-[#F6CF57] flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>سجل الرتبة التدريسية المعتمدة • [{branchName}]</span>
-            </span>
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight">
-              الملف الأكاديمي والإعدادات البيداغوجية
-            </h1>
-            <p className="text-xs text-purple-200 font-medium">
-              تسيير السيرة الذاتية، الشهادات والاعتمادات الرسمية، والحساب المالي للتحويلات
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={handleSaveProfile}
-              disabled={isSaving}
-              className="px-5 py-2.5 rounded-full bg-[#F6CF57] hover:bg-[#e4be42] text-[#2D0C4E] text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shadow-md active:scale-95 disabled:opacity-50"
-            >
-              <Save className="w-4 h-4" />
-              <span>{isSaving ? "جاري الحفظ..." : "حفظ التعديلات"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={fetchTeacherProfile}
-              className="p-2.5 rounded-full bg-white/10 hover:bg-white/20 text-white transition-all cursor-pointer"
-              title="تحديث البيانات من السيرفر"
-            >
-              <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
-            </button>
-          </div>
+      {/* 1. Profile Dossier Top Card (Stitch view-profile) */}
+      <div className="p-6 sm:p-8 rounded-3xl bg-white border border-[#d1c2cf]/30 shadow-sm flex flex-col md:flex-row gap-6 items-start w-full">
+        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-[#2f003b] text-[#fee083] flex items-center justify-center font-extrabold text-2xl sm:text-3xl shadow-md shrink-0">
+          {profileInitials}
         </div>
+        <div className="flex flex-col gap-2 flex-1 min-w-0">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-3 flex-wrap">
+                <h2 className="text-xl font-extrabold text-[#2f003b]">{arabicName}</h2>
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                  نشط بيداغوجياً
+                </span>
+              </div>
+              <p className="text-xs text-[#715c08] font-bold mt-0.5">{jobTitle}</p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSaveProfile}
+                disabled={isSaving}
+                className="px-4 py-2 rounded-xl bg-[#2f003b] hover:bg-[#4a1257] text-[#fee083] text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shadow-sm disabled:opacity-50"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isSaving ? "جاري الحفظ..." : "حفظ التعديلات"}</span>
+              </button>
+              <button
+                type="button"
+                onClick={fetchTeacherProfile}
+                className="p-2 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#2f003b] transition-all cursor-pointer"
+                title="تحديث البيانات من السيرفر"
+              >
+                <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin" : ""}`} />
+              </button>
+            </div>
+          </div>
 
-        {/* Profile Quick Stats */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] text-purple-200 block font-bold">الاسم الرسمي</span>
-            <span className="font-black text-sm text-white truncate block">{arabicName}</span>
-          </div>
-          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] text-purple-200 block font-bold">الفرع المعتمد</span>
-            <span className="font-black text-sm text-[#F6CF57] truncate block">{branchName}</span>
-          </div>
-          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] text-purple-200 block font-bold">الشهادات والاعتمادات</span>
-            <span className="font-black text-sm text-white truncate block">{certifications.length} شهادات مسجلة</span>
-          </div>
-          <div className="bg-white/10 rounded-2xl p-3 border border-white/10">
-            <span className="text-[10px] text-purple-200 block font-bold">حالة التوثيق</span>
-            <span className="font-black text-sm text-emerald-400 flex items-center gap-1">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              <span>موثق رسمياً</span>
+          <p className="text-xs text-[#4e444e] leading-relaxed max-w-4xl mt-1">
+            {bio}
+          </p>
+
+          <div className="flex flex-wrap items-center gap-5 mt-3 pt-3 border-t border-[#ffe7ff] text-xs text-[#4e444e]">
+            <span className="flex items-center gap-1.5 font-mono" dir="ltr">
+              {email}
+            </span>
+            <span className="flex items-center gap-1.5 font-mono" dir="ltr">
+              {phone}
+            </span>
+            <span className="flex items-center gap-1.5 font-bold text-[#2f003b]">
+              {branchName}
             </span>
           </div>
         </div>
       </div>
 
       {/* Navigation Sub-Tabs */}
-      <div className="flex items-center gap-2 border-b border-purple-100 pb-2 overflow-x-auto">
+      <div className="flex items-center gap-2 border-b border-[#d1c2cf]/30 pb-2 overflow-x-auto">
         {[
-          { id: "personal", label: "البيانات والشهادات الرسمية" },
+          { id: "personal", label: "البيانات الشخصية والأكاديمية" },
           { id: "settings", label: "الإعدادات والحساب المالي" },
           { id: "career", label: "المسار المهني والأكاديمي" },
         ].map((tab) => (
@@ -419,10 +422,10 @@ export const TeacherProfileTab: React.FC = () => {
             key={tab.id}
             type="button"
             onClick={() => setActiveSubTab(tab.id as typeof activeSubTab)}
-            className={`py-2.5 px-4 rounded-xl text-xs font-black transition-all cursor-pointer text-center ${
+            className={`py-2.5 px-4 rounded-xl text-xs font-bold transition-all cursor-pointer text-center ${
               activeSubTab === tab.id
-                ? "bg-[#2D0C4E] text-[#F6CF57] shadow-md"
-                : "text-gray-600 hover:bg-purple-50 hover:text-[#2D0C4E]"
+                ? "bg-[#2f003b] text-[#fee083] shadow-sm"
+                : "text-[#4e444e] hover:bg-[#ffe7ff] hover:text-[#2f003b]"
             }`}
           >
             {tab.label}
@@ -430,12 +433,12 @@ export const TeacherProfileTab: React.FC = () => {
         ))}
       </div>
 
-      {/* SUBTAB: PERSONAL (مع الشهادات والاعتمادات القابلة للتخصيص بالكامل) */}
+      {/* SUBTAB: PERSONAL */}
       {activeSubTab === "personal" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full">
           
           {/* Personal Info Form */}
-          <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-5">
+          <div className="lg:col-span-12 bg-white rounded-3xl p-6 sm:p-7 border border-[#d1c2cf]/30 shadow-sm space-y-5">
             <div className="flex items-center justify-between pb-3 border-b border-purple-100">
               <div className="flex items-center gap-2.5">
                 <User className="w-5 h-5 text-[#2D0C4E]" />
@@ -523,81 +526,6 @@ export const TeacherProfileTab: React.FC = () => {
                   <span>{isSaving ? "جاري الحفظ في قاعدة البيانات..." : "حفظ التعديلات في الملف الشخصي"}</span>
                 </button>
               </div>
-            </div>
-          </div>
-
-          {/* Certifications column - 100% Customizable with Database Persistence */}
-          <div className="lg:col-span-5 bg-white rounded-3xl p-6 sm:p-7 border border-purple-100 shadow-sm space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-purple-100">
-              <div className="flex items-center gap-2">
-                <Award className="w-5 h-5 text-[#2D0C4E]" />
-                <h3 className="font-black text-base text-[#2D0C4E]">الشهادات والاعتمادات الرسمية</h3>
-              </div>
-              <button
-                type="button"
-                onClick={handleOpenAddCert}
-                className="text-xs font-black text-purple-700 hover:text-purple-900 flex items-center gap-1 bg-purple-50 hover:bg-purple-100 px-3 py-1.5 rounded-xl transition-colors cursor-pointer"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>إضافة شهادة</span>
-              </button>
-            </div>
-
-            {certifications.length === 0 ? (
-              <div className="py-8 text-center border border-dashed border-purple-100 rounded-2xl bg-[#FAF5FC]/40 space-y-2">
-                <FileBadge className="w-8 h-8 text-purple-300 mx-auto" />
-                <p className="text-xs text-gray-500 font-bold">لا توجد شهادات مسجلة حالياً</p>
-                <button
-                  type="button"
-                  onClick={handleOpenAddCert}
-                  className="text-xs font-black text-[#2D0C4E] underline cursor-pointer"
-                >
-                  + إضافة أول شهادة أو اعتماد رسمي
-                </button>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {certifications.map((cert) => (
-                  <div key={cert.id} className={`p-4 rounded-2xl border ${cert.color} space-y-2 relative group hover:shadow-xs transition-all`}>
-                    <div className="flex items-start justify-between">
-                      <h4 className="font-black text-xs leading-snug">{cert.title}</h4>
-                      <div className="flex items-center gap-2">
-                        <span className="text-[10px] font-mono font-black opacity-80">{cert.year}</span>
-                        {/* Edit Button */}
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEditCert(cert)}
-                          className="p-1 hover:bg-black/5 rounded-lg transition-colors cursor-pointer"
-                          title="تعديل بيانات الشهادة"
-                        >
-                          <Edit2 className="w-3.5 h-3.5" />
-                        </button>
-                        {/* Delete Button */}
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCertification(cert.id, cert.title)}
-                          className="p-1 hover:bg-rose-100 text-rose-600 rounded-lg transition-colors cursor-pointer"
-                          title="حذف الشهادة"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                    <p className="text-[11px] opacity-90 leading-tight">{cert.issuer}</p>
-                    {cert.regNumber && (
-                      <span className="inline-block text-[9px] font-mono font-bold opacity-75">
-                        رقم الاعتماد: {cert.regNumber}
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-
-            <div className="pt-2 border-t border-purple-100">
-              <p className="text-[11px] text-gray-400 font-medium leading-relaxed">
-                * جميع الشهادات والاعتمادات محفوظة في قاعدة البيانات المركزية ومربوطة بملف الأستاذ وتظهر لدى الإدارة.
-              </p>
             </div>
           </div>
 
@@ -821,110 +749,6 @@ export const TeacherProfileTab: React.FC = () => {
               <h4 className="font-black text-sm text-[#2D0C4E]">أستاذ محاضر وممتحن معتمد للشهادات الأوروبية المشتركة</h4>
               <p className="text-gray-600">تدريس المستويات العليا B2 و C1 وتحضير الامتحانات الشفوية والكتابية المعيارية.</p>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Modal: إضافة أو تعديل شهادة / اعتماد رسمي (Customizable Certifications Modal) */}
-      {showCertModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-purple-100 animate-in fade-in zoom-in-95 text-right" dir="rtl">
-            <div className="flex items-center justify-between pb-4 border-b border-gray-100 mb-4">
-              <h3 className="font-black text-base text-[#2D0C4E] flex items-center gap-2">
-                <Award className="w-5 h-5 text-[#8957BD]" />
-                <span>{editingCertId ? "تعديل الشهادة أو الاعتماد الرسمي" : "إضافة شهادة أو اعتماد رسمي جديد"}</span>
-              </h3>
-              <button 
-                type="button"
-                onClick={() => setShowCertModal(false)}
-                className="text-gray-400 hover:text-gray-600 p-1 rounded-full cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSaveCertification} className="space-y-4 text-xs font-bold text-gray-700">
-              <div>
-                <label className="block mb-1">عنوان الشهادة أو التخصص *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="مثال: دكتوراه الدولة في اللسانيات المقارنة"
-                  value={certTitle}
-                  onChange={(e) => setCertTitle(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right"
-                />
-              </div>
-
-              <div>
-                <label className="block mb-1">الهيئة المانحة أو الجامعة *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="مثال: جامعة هايدلبرغ - ألمانيا (Heidelberg University)"
-                  value={certIssuer}
-                  onChange={(e) => setCertIssuer(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block mb-1">سنة الحصول *</label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="2024"
-                    value={certYear}
-                    onChange={(e) => setCertYear(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right font-mono"
-                    dir="ltr"
-                  />
-                </div>
-                <div>
-                  <label className="block mb-1">رقم الاعتماد / القيد الأكاديمي</label>
-                  <input
-                    type="text"
-                    placeholder="DOC-HD-GER-2024/88"
-                    value={certRegNumber}
-                    onChange={(e) => setCertRegNumber(e.target.value)}
-                    className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 focus:bg-white focus:border-[#2D0C4E] outline-none text-right font-mono"
-                    dir="ltr"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block mb-1">النمط اللوني للشارة</label>
-                <select
-                  value={certColor}
-                  onChange={(e) => setCertColor(e.target.value)}
-                  className="w-full p-3 rounded-xl border border-gray-200 bg-gray-50 text-right cursor-pointer"
-                >
-                  {COLOR_OPTIONS.map((c, i) => (
-                    <option key={i} value={c.value}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="pt-2 flex items-center justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowCertModal(false)}
-                  className="px-4 py-2.5 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 rounded-xl bg-[#2D0C4E] hover:bg-[#431475] text-[#F6CF57] font-black transition-all cursor-pointer shadow-md"
-                >
-                  {editingCertId ? "حفظ التعديلات" : "إضافة الشهادة"}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

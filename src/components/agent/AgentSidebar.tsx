@@ -9,10 +9,7 @@ import {
   Clock, 
   Receipt, 
   AlertCircle, 
-  FolderCheck, 
   Users, 
-  ArrowRightLeft, 
-  History, 
   LogOut,
   Sparkles,
   ExternalLink,
@@ -26,10 +23,7 @@ export type AgentTab =
   | "pre_registrations"
   | "payments"
   | "unpaid"
-  | "students_files"
-  | "groups_availability"
-  | "fund_handover"
-  | "agent_history";
+  | "groups_availability";
 
 interface AgentSidebarProps {
   activeTab: AgentTab;
@@ -78,7 +72,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
     },
     {
       id: "payments" as AgentTab,
-      label: "شباك القبض والوصولات A4",
+      label: "المالية والمدفوعات",
       icon: Receipt,
       badge: undefined,
     },
@@ -89,27 +83,9 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       badge: unpaidCount > 0 ? `${unpaidCount} غير مسدد` : undefined,
     },
     {
-      id: "students_files" as AgentTab,
-      label: "متابعة ملفات ووثائق الطلبة",
-      icon: FolderCheck,
-      badge: undefined,
-    },
-    {
       id: "groups_availability" as AgentTab,
       label: "شواغر ومقاعد الأفواج المتاحة",
       icon: Users,
-      badge: undefined,
-    },
-    {
-      id: "fund_handover" as AgentTab,
-      label: "تسليم العهدة لمدير الفرع",
-      icon: ArrowRightLeft,
-      badge: "Cahier 5.5",
-    },
-    {
-      id: "agent_history" as AgentTab,
-      label: "سجل عمليات العون الإداري",
-      icon: History,
       badge: undefined,
     },
   ];
