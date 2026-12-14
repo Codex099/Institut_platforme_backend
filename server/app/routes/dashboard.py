@@ -2,7 +2,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.branch_scope import BranchScope, get_branch_scope
-from app.core.permissions import Action, require_permission
+from app.core.exceptions import PermissionDeniedError
+from app.core.permissions import Action, Role, require_permission
 from app.db.session import get_db
 from app.schemas.dashboard import BranchDashboardResponse, GeneralDashboardResponse
 from app.services.report_service import report_service
@@ -15,6 +16,8 @@ def get_general_dashboard(
     current_user: dict = Depends(require_permission("dashboard", Action.VIEW)),
     db: Session = Depends(get_db),
 ):
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        raise PermissionDeniedError(message_key="permission_denied")
     return report_service.get_general_dashboard(db)
 
 

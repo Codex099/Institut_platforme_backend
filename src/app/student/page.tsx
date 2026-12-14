@@ -10,6 +10,7 @@ import { StudentCoursesTab } from "@/components/student/StudentCoursesTab";
 import { StudentAttendanceTab } from "@/components/student/StudentAttendanceTab";
 import { StudentPaymentsTab } from "@/components/student/StudentPaymentsTab";
 import { StudentSettingsTab } from "@/components/student/StudentSettingsTab";
+import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
 
 function StudentPortalContent() {
   const router = useRouter();
@@ -206,14 +207,16 @@ function StudentPortalContent() {
 
 export default function StudentDashboardPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
-          جاري تحميل بوابة الطالب...
-        </div>
-      }
-    >
-      <StudentPortalContent />
-    </Suspense>
+    <PortalAuthGuard allowedRoles={["student", "super_admin"]}>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
+            جاري تحميل بوابة الطالب...
+          </div>
+        }
+      >
+        <StudentPortalContent />
+      </Suspense>
+    </PortalAuthGuard>
   );
 }

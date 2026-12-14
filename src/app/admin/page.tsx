@@ -14,6 +14,7 @@ import { AdminTimetablesTab } from "@/components/admin/AdminTimetablesTab";
 import { AdminWorkersTab } from "@/components/admin/AdminWorkersTab";
 import { AdminWorkersSettingsTab } from "@/components/admin/AdminWorkersSettingsTab";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
+import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
 import {
   AdminTab,
   BranchItem,
@@ -385,14 +386,16 @@ function AdminPortalContent() {
 
 export default function AdminPortalPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
-          جاري تحميل بوابة المدير العام...
-        </div>
-      }
-    >
-      <AdminPortalContent />
-    </Suspense>
+    <PortalAuthGuard allowedRoles={["super_admin"]}>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
+            جاري تحميل بوابة المدير العام...
+          </div>
+        }
+      >
+        <AdminPortalContent />
+      </Suspense>
+    </PortalAuthGuard>
   );
 }

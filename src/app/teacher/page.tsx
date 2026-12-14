@@ -10,6 +10,7 @@ import { TeacherAttendanceTab } from "@/components/teacher/TeacherAttendanceTab"
 import { TeacherGroupsTab } from "@/components/teacher/TeacherGroupsTab";
 import { TeacherPayrollTab } from "@/components/teacher/TeacherPayrollTab";
 import { TeacherProfileTab } from "@/components/teacher/TeacherProfileTab";
+import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
 
 interface TeacherProfileState {
   id: number;
@@ -155,14 +156,16 @@ function TeacherPortalContent() {
 
 export default function TeacherPortalPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
-          جاري تحميل بوابة الأستاذ...
-        </div>
-      }
-    >
-      <TeacherPortalContent />
-    </Suspense>
+    <PortalAuthGuard allowedRoles={["teacher", "branch_director", "super_admin"]}>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
+            جاري تحميل بوابة الأستاذ...
+          </div>
+        }
+      >
+        <TeacherPortalContent />
+      </Suspense>
+    </PortalAuthGuard>
   );
 }

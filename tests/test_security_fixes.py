@@ -349,3 +349,35 @@ def test_security_headers_present(client):
     assert res.status_code == 200
     assert res.headers.get("X-Content-Type-Options") == "nosniff"
     assert res.headers.get("X-Frame-Options") == "DENY"
+
+
+def test_dashboard_and_branches_cross_branch_blocked(client, test_db_setup):
+    dir1_h = _auth(test_db_setup["tokens"]["dir1"])
+    agent1_h = _auth(test_db_setup["tokens"]["agent1"])
+    super_h = _auth(test_db_setup["tokens"]["super_admin"])
+    b2_id = test_db_setup["b2_id"]
+
+    # General dashboard restricted to super_admin
+    assert client.get("/api/v1/dashboard/general", headers=dir1_h).status_code == 403
+    assert client.get("/api/v1/dashboard/general", headers=agent1_h).status_code == 403
+    assert client.get("/api/v1/dashboard/general", headers=super_h).status_code == 200
+
+    # Branch director of branch 1 cannot view or update branch 2
+    assert client.get(f"/api/v1/branches/{b2_id}", headers=dir1_h).status_code == 403
+    assert client.put(
+        f"/api/v1/branches/{b2_id}",
+        headers=dir1_h,
+        json={"name": "Hacked Branch 2"},
+    ).status_code == 403
+
+
+def test_login_rate_limiting_enforced(client):
+    # Exceed RATE_LIMIT_LOGIN_PER_MINUTE (10 in test env)
+    statuses = []
+    for _ in range(12):
+        r = client.post(
+            "/api/v1/auth/login",
+            json={"email": "ratelimit@fasaha.dz", "password": "wrong"},
+        )
+        statuses.append(r.status_code)
+    assert 400 in statuses or 429 in statuses

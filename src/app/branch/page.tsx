@@ -16,6 +16,7 @@ import { AdminTimetablesTab } from "@/components/admin/AdminTimetablesTab";
 import { AdminWorkersTab } from "@/components/admin/AdminWorkersTab";
 import { DirectorAccount } from "@/components/admin/types";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
 
 function BranchPortalContent() {
   const searchParams = useSearchParams();
@@ -210,14 +211,16 @@ function BranchPortalContent() {
 
 export default function BranchPortalPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
-          جاري تحميل بوابة مدير الفرع...
-        </div>
-      }
-    >
-      <BranchPortalContent />
-    </Suspense>
+    <PortalAuthGuard allowedRoles={["branch_director", "director", "supervisor", "branch_supervisor", "super_admin"]}>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center text-[#2f003b] font-bold">
+            جاري تحميل بوابة مدير الفرع...
+          </div>
+        }
+      >
+        <BranchPortalContent />
+      </Suspense>
+    </PortalAuthGuard>
   );
 }

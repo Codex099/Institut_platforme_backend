@@ -2,8 +2,9 @@ from typing import List
 from fastapi import APIRouter, Depends, Request
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError
-from app.core.permissions import Action, require_permission
+from app.core.branch_scope import BranchScope, get_branch_scope
+from app.core.exceptions import NotFoundError, PermissionDeniedError
+from app.core.permissions import Action, Role, require_permission
 from app.db.session import get_db
 from app.models.attendance import Attendance
 from app.models.session import ClassSession
@@ -21,12 +22,14 @@ router = APIRouter(tags=["Attendance"])
 @router.get("/sessions/{id}/attendance", response_model=List[AttendanceResponse])
 def get_session_attendance(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("attendance", Action.VIEW)),
     db: Session = Depends(get_db),
 ):
     session = db.query(ClassSession).filter(ClassSession.id == id).first()
     if not session:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(session.branch_id)
 
     records = db.query(Attendance).filter(Attendance.session_id == id).all()
     results = []
@@ -120,12 +123,18 @@ def update_attendance_record(
 @router.get("/students/{id}/attendance", response_model=List[AttendanceResponse])
 def get_student_attendance_history(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("attendance", Action.VIEW)),
     db: Session = Depends(get_db),
 ):
     student = db.query(Student).filter(Student.id == id).first()
     if not student:
         raise NotFoundError(message_key="resource_not_found")
+    if current_user.get("role") == Role.STUDENT.value:
+        if student.user_id != int(current_user["sub"]):
+            raise PermissionDeniedError(message_key="permission_denied")
+    else:
+        scope.ensure_access(student.branch_id)
 
     records = db.query(Attendance).filter(Attendance.student_id == id).all()
     results = []

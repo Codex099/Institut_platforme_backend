@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, Request, status
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import AuthenticationError
 from app.core.security import get_current_user_payload
 from app.db.session import get_db
@@ -14,16 +15,20 @@ from app.schemas.auth import (
 )
 from app.schemas.common import StatusResponse
 from app.services.auth_service import auth_service
+from app.services.inscription_service import check_rate_limit
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
 
 @router.post("/login", response_model=TokenResponse)
 def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    ip = request.client.host if request.client else None
+    ip = request.client.host if request.client else "unknown"
     ident = data.email or data.username
     if not ident:
         raise AuthenticationError(message_key="auth_invalid_credentials")
+    limit = max(1, int(getattr(settings, "RATE_LIMIT_LOGIN_PER_MINUTE", 10) or 10))
+    check_rate_limit(f"login_ip:{ip}", limit=limit, window_seconds=60)
+    check_rate_limit(f"login_id:{ident.lower().strip()}", limit=limit, window_seconds=60)
     user = auth_service.authenticate_user(db, ident, data.password, ip_address=ip)
     return auth_service.generate_tokens(db, user)
 

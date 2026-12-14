@@ -10,8 +10,9 @@ import { AgentPaymentsTab } from "@/components/agent/tabs/AgentPaymentsTab";
 import { AgentUnpaidTab } from "@/components/agent/tabs/AgentUnpaidTab";
 import { AgentGroupsTab } from "@/components/agent/tabs/AgentGroupsTab";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
+import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
 
-export default function AgentPage() {
+function AgentPortalContent() {
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
   const [isLoading, setIsLoading] = useState(true);
 
@@ -387,5 +388,13 @@ export default function AgentPage() {
       />
 
     </div>
+  );
+}
+
+export default function AgentPage() {
+  return (
+    <PortalAuthGuard allowedRoles={["agent", "administrative_agent", "receptionist", "branch_director", "super_admin"]}>
+      <AgentPortalContent />
+    </PortalAuthGuard>
   );
 }

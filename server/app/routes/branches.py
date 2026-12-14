@@ -2,6 +2,7 @@ from typing import List
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.core.branch_scope import BranchScope, get_branch_scope
 from app.core.exceptions import NotFoundError
 from app.core.permissions import Action, require_permission
 from app.db.session import get_db
@@ -46,9 +47,11 @@ def create_branch(
 @router.get("/{id}", response_model=BranchResponse)
 def get_branch(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("branches", Action.VIEW)),
     db: Session = Depends(get_db),
 ):
+    scope.ensure_access(id)
     branch = db.query(Branch).filter(Branch.id == id, Branch.is_archived.is_(False)).first()
     if not branch:
         raise NotFoundError(message_key="resource_not_found")
@@ -59,9 +62,11 @@ def get_branch(
 def update_branch(
     id: int,
     data: BranchUpdate,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("branches", Action.UPDATE)),
     db: Session = Depends(get_db),
 ):
+    scope.ensure_access(id)
     branch = db.query(Branch).filter(Branch.id == id, Branch.is_archived.is_(False)).first()
     if not branch:
         raise NotFoundError(message_key="resource_not_found")
