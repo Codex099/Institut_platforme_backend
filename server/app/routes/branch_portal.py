@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.db.session import get_db
+from app.core.branch_scope import BranchScope, get_branch_scope
 from app.core.exceptions import PermissionDeniedError
 from app.core.security import get_current_user_payload, hash_password
 from app.models.branch import Branch
@@ -17,9 +18,22 @@ from app.models.teacher import Teacher
 from app.models.setting import Setting
 
 
-def require_branch_portal_access(current_user: dict = Depends(get_current_user_payload)) -> dict:
+def require_branch_portal_access(
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(get_current_user_payload),
+) -> dict:
     """Require authenticated branch staff or admin role for branch portal endpoints."""
     if current_user.get("role") not in ("super_admin", "branch_director", "director", "agent"):
+        raise PermissionDeniedError(message_key="permission_denied")
+    return current_user
+
+
+def require_branch_director(
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(get_current_user_payload),
+) -> dict:
+    """Require super_admin or branch_director for sensitive branch operations."""
+    if current_user.get("role") not in ("super_admin", "branch_director", "director"):
         raise PermissionDeniedError(message_key="permission_denied")
     return current_user
 
@@ -547,6 +561,7 @@ DEFAULT_SUBJECT_COLORS = [
 def get_branch_context(
     branch_id: Optional[int] = Query(None),
     user_email: Optional[str] = Query(None),
+    scope: BranchScope = Depends(get_branch_scope),
     db: Session = Depends(get_db)
 ):
     init_branch_portal_schema(db)
@@ -555,16 +570,20 @@ def get_branch_context(
     branch: Optional[Branch] = None
     user: Optional[User] = None
 
-    if user_email:
+    if user_email and scope.is_global:
         user = db.query(User).filter(User.email == user_email.strip()).first()
         if user and user.branch_id:
             branch = db.query(Branch).filter(Branch.id == user.branch_id, Branch.is_archived.is_(False)).first()
 
     if not branch and branch_id:
+        scope.ensure_access(branch_id)
         branch = db.query(Branch).filter(Branch.id == branch_id, Branch.is_archived.is_(False)).first()
 
-    if not branch:
-        # Default to first active branch
+    if not branch and not scope.is_global and scope.allowed_branch_ids:
+        branch = db.query(Branch).filter(Branch.id == scope.allowed_branch_ids[0], Branch.is_archived.is_(False)).first()
+
+    if not branch and scope.is_global:
+        # Default to first active branch for super_admin
         branch = db.query(Branch).filter(Branch.is_archived.is_(False)).first()
 
     if not branch:
@@ -1073,7 +1092,12 @@ def list_branch_cash_transactions(
 
 
 @router.post("/cash-transactions")
-def create_branch_cash_transaction(payload: CashTransactionCreatePayload, db: Session = Depends(get_db)):
+def create_branch_cash_transaction(
+    payload: CashTransactionCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     if payload.amount <= 0:
         raise HTTPException(status_code=400, detail="المبلغ يجب أن يكون أكبر من الصفر")
     init_branch_portal_schema(db)
@@ -1108,16 +1132,33 @@ def create_branch_cash_transaction(payload: CashTransactionCreatePayload, db: Se
 
 
 @router.delete("/cash-transactions/{tx_id}")
-def delete_branch_cash_transaction(tx_id: int, db: Session = Depends(get_db)):
+def delete_branch_cash_transaction(
+    tx_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    tx_branch = db.execute(text("SELECT branch_id FROM branch_cash_transactions WHERE id = :id"), {"id": tx_id}).scalar()
+    if tx_branch is not None:
+        scope.ensure_access(int(tx_branch))
     db.execute(text("DELETE FROM branch_cash_transactions WHERE id = :id"), {"id": tx_id})
     db.commit()
     return {"message": "تم حذف الحركة المالية بنجاح!"}
 
 
 @router.put("/cash-transactions/{tx_id}")
-def update_branch_cash_transaction(tx_id: int, payload: CashTransactionUpdatePayload, db: Session = Depends(get_db)):
+def update_branch_cash_transaction(
+    tx_id: int,
+    payload: CashTransactionUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    tx_branch = db.execute(text("SELECT branch_id FROM branch_cash_transactions WHERE id = :id"), {"id": tx_id}).scalar()
+    if tx_branch is not None:
+        scope.ensure_access(int(tx_branch))
     fields = []
     values = {"id": tx_id}
     if payload.student_name is not None:
@@ -1173,7 +1214,12 @@ def list_branch_fund_transfers(
 
 
 @router.post("/fund-transfers")
-def create_branch_fund_transfer(payload: FundTransferCreatePayload, db: Session = Depends(get_db)):
+def create_branch_fund_transfer(
+    payload: FundTransferCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     if payload.handover_amount <= 0:
         raise HTTPException(status_code=400, detail="المبلغ المسلّم يجب أن يكون أكبر من الصفر")
     init_branch_portal_schema(db)
@@ -1217,11 +1263,18 @@ def create_branch_fund_transfer(payload: FundTransferCreatePayload, db: Session 
 
 
 @router.put("/fund-transfers/{transfer_id}/status")
-def update_fund_transfer_status(transfer_id: int, payload: TransferStatusUpdatePayload, db: Session = Depends(get_db)):
+def update_fund_transfer_status(
+    transfer_id: int,
+    payload: TransferStatusUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
     row = db.execute(text("SELECT * FROM branch_fund_transfers WHERE id = :id"), {"id": transfer_id}).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="حركة التحويل غير موجودة.")
+    scope.ensure_access(int(row["branch_id"]))
     
     note_update = f" - [تحديث الحالة إلى {payload.status}: {payload.notes}]" if payload.notes else ""
     new_motif = (row["motif"] or "") + note_update
@@ -1272,7 +1325,13 @@ def list_branch_agents(
 
 
 @router.post("/agents")
-def create_branch_agent(payload: AgentCreatePayload, db: Session = Depends(get_db)):
+def create_branch_agent(
+    payload: AgentCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
     existing = db.query(User).filter(User.email == payload.email.strip().lower()).first()
     if existing:
@@ -1305,11 +1364,20 @@ def create_branch_agent(payload: AgentCreatePayload, db: Session = Depends(get_d
 
 
 @router.put("/agents/{agent_id}")
-def update_branch_agent(agent_id: int, payload: AgentUpdatePayload, db: Session = Depends(get_db)):
+def update_branch_agent(
+    agent_id: int,
+    payload: AgentUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
     user = db.query(User).filter(User.id == agent_id, User.role == "agent").first()
     if not user:
         raise HTTPException(status_code=404, detail="العون الإداري غير موجود.")
+    scope.ensure_access(user.branch_id)
+    if payload.branch_id is not None:
+        scope.ensure_access(payload.branch_id)
 
     if payload.full_name is not None:
         user.full_name = payload.full_name.strip()
@@ -1344,11 +1412,17 @@ def update_branch_agent(agent_id: int, payload: AgentUpdatePayload, db: Session 
 
 
 @router.delete("/agents/{agent_id}")
-def delete_branch_agent(agent_id: int, db: Session = Depends(get_db)):
+def delete_branch_agent(
+    agent_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
     user = db.query(User).filter(User.id == agent_id, User.role == "agent").first()
     if not user:
         raise HTTPException(status_code=404, detail="العون الإداري غير موجود.")
+    scope.ensure_access(user.branch_id)
 
     db.delete(user)
     db.commit()
@@ -1645,7 +1719,13 @@ def save_subject_colors(colors: List[SubjectColorItem], db: Session = Depends(ge
 # 5. Branch Settings Update (Database Real-Time)
 # ==========================================
 @router.put("/settings")
-def update_branch_settings(payload: BranchSettingsUpdatePayload, db: Session = Depends(get_db)):
+def update_branch_settings(
+    payload: BranchSettingsUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     branch = db.query(Branch).filter(Branch.id == payload.branch_id).first()
     if not branch:
         raise HTTPException(status_code=404, detail="الفرع غير موجود.")

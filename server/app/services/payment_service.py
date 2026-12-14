@@ -76,7 +76,19 @@ class PaymentService:
         # Update cash register
         register = None
         if data.cash_register_id:
-            register = db.query(CashRegister).filter(CashRegister.id == data.cash_register_id).first()
+            register = (
+                db.query(CashRegister)
+                .filter(
+                    CashRegister.id == data.cash_register_id,
+                    CashRegister.branch_id == enrollment.branch_id,
+                )
+                .first()
+            )
+            if not register:
+                raise BadRequestError(
+                    message_key="branch_access_denied",
+                    details="Cash register does not belong to this branch.",
+                )
         if not register:
             register = cash_service.get_or_create_user_register(db, enrollment.branch_id, receiver_id, receiver_name)
 

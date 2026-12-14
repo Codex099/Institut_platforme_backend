@@ -7,12 +7,76 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.db.session import get_db
+from app.core.branch_scope import BranchScope, get_branch_scope
+from app.core.exceptions import PermissionDeniedError
+from app.core.security import get_current_user_payload
 from app.models.user import User
 from app.models.teacher import Teacher
 from app.models.branch import Branch
 from app.routes.branch_portal import init_branch_portal_schema
 
-router = APIRouter(prefix="/teacher-portal", tags=["Teacher Portal Operations"])
+
+def require_teacher_portal_access(current_user: dict = Depends(get_current_user_payload)) -> dict:
+    """Require authenticated teacher or authorized staff role."""
+    if current_user.get("role") not in ("teacher", "super_admin", "branch_director", "director", "agent"):
+        raise PermissionDeniedError(message_key="permission_denied")
+    return current_user
+
+
+def _resolve_teacher_for_actor(
+    current_user: dict,
+    requested_teacher_id: Optional[int],
+    db: Session,
+) -> Teacher:
+    """Ensure a teacher can only access/modify their own record; staff must have branch access."""
+    role = current_user.get("role")
+    uid = int(current_user["sub"])
+    if role == "teacher":
+        own_teacher = db.query(Teacher).filter(Teacher.user_id == uid, Teacher.is_archived.is_(False)).first()
+        if not own_teacher:
+            raise PermissionDeniedError(message_key="teacher_forbidden_resource")
+        if requested_teacher_id is not None and requested_teacher_id != own_teacher.id:
+            raise PermissionDeniedError(message_key="permission_denied")
+        return own_teacher
+
+    if requested_teacher_id is not None:
+        teacher = db.query(Teacher).filter(Teacher.id == requested_teacher_id, Teacher.is_archived.is_(False)).first()
+        if not teacher:
+            raise HTTPException(status_code=404, detail="Teacher not found")
+        if role != "super_admin":
+            allowed = []
+            if current_user.get("branch_id") is not None:
+                allowed.append(current_user["branch_id"])
+            allowed.extend(current_user.get("granted_branches") or [])
+            if teacher.branch_id not in allowed:
+                raise PermissionDeniedError(message_key="branch_access_denied")
+        return teacher
+
+    raise PermissionDeniedError(message_key="permission_denied")
+
+
+def _ensure_branch_for_teacher_actor(current_user: dict, branch_id: int, db: Session) -> None:
+    role = current_user.get("role")
+    if role == "super_admin":
+        return
+    if role == "teacher":
+        own_teacher = db.query(Teacher).filter(Teacher.user_id == int(current_user["sub"]), Teacher.is_archived.is_(False)).first()
+        if not own_teacher or own_teacher.branch_id != branch_id:
+            raise PermissionDeniedError(message_key="branch_access_denied")
+        return
+    allowed = []
+    if current_user.get("branch_id") is not None:
+        allowed.append(current_user["branch_id"])
+    allowed.extend(current_user.get("granted_branches") or [])
+    if branch_id not in allowed:
+        raise PermissionDeniedError(message_key="branch_access_denied")
+
+
+router = APIRouter(
+    prefix="/teacher-portal",
+    tags=["Teacher Portal Operations"],
+    dependencies=[Depends(require_teacher_portal_access)],
+)
 
 
 # ==========================================
@@ -114,10 +178,21 @@ def get_teacher_dashboard(
     teacher_email: Optional[str] = None,
     teacher_id: Optional[int] = None,
     branch_id: Optional[int] = None,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
     today_str = date.today().isoformat()
+
+    if current_user.get("role") == "teacher":
+        own_teacher = _resolve_teacher_for_actor(current_user, teacher_id, db)
+        teacher_id = own_teacher.id
+        teacher_email = None
+        if branch_id is not None and branch_id != own_teacher.branch_id:
+            raise PermissionDeniedError(message_key="branch_access_denied")
+        branch_id = own_teacher.branch_id
+    elif branch_id is not None:
+        _ensure_branch_for_teacher_actor(current_user, branch_id, db)
 
     # 1. Find Teacher User
     teacher_user = None
@@ -352,8 +427,10 @@ def get_group_students_for_teacher(
     branch_id: int = Query(...),
     group_code: str = Query(...),
     session_date: Optional[str] = None,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
+    _ensure_branch_for_teacher_actor(current_user, branch_id, db)
     init_branch_portal_schema(db)
     target_date = session_date.strip() if session_date else date.today().isoformat()
     clean_gcode = group_code.strip()
@@ -446,8 +523,10 @@ def get_group_students_for_teacher(
 @router.post("/attendance/save")
 def save_teacher_attendance(
     payload: TeacherAttendanceSavePayload,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
+    _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
     target_date = payload.session_date.strip()
@@ -534,8 +613,10 @@ def save_teacher_attendance(
 @router.post("/students/quick-add")
 def quick_add_student(
     payload: QuickStudentCreatePayload,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
+    _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
     parts = payload.full_name.strip().split(maxsplit=1)
@@ -602,9 +683,13 @@ def quick_add_student(
 def quick_update_student(
     enrollment_id: int,
     payload: QuickStudentUpdatePayload,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
+    enr_branch = db.execute(text("SELECT branch_id FROM branch_enrollments WHERE id = :eid"), {"eid": enrollment_id}).scalar()
+    if enr_branch is not None:
+        _ensure_branch_for_teacher_actor(current_user, int(enr_branch), db)
     now_str = datetime.now(timezone.utc).isoformat()
     parts = payload.full_name.strip().split(maxsplit=1)
     fname = parts[0]
@@ -636,9 +721,13 @@ def quick_update_student(
 @router.delete("/students/{enrollment_id}")
 def quick_delete_student(
     enrollment_id: int,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
+    enr_branch = db.execute(text("SELECT branch_id FROM branch_enrollments WHERE id = :eid"), {"eid": enrollment_id}).scalar()
+    if enr_branch is not None:
+        _ensure_branch_for_teacher_actor(current_user, int(enr_branch), db)
     db.execute(
         text("DELETE FROM branch_enrollments WHERE id = :eid"),
         {"eid": enrollment_id},
@@ -657,8 +746,10 @@ def quick_delete_student(
 @router.post("/timetable-slots")
 def create_teacher_slot(
     payload: QuickSlotCreatePayload,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
+    _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
 
@@ -708,9 +799,13 @@ def create_teacher_slot(
 @router.delete("/timetable-slots/{slot_id}")
 def delete_teacher_slot(
     slot_id: int,
+    current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
+    slot_branch = db.execute(text("SELECT branch_id FROM branch_timetable_slots WHERE id = :sid"), {"sid": slot_id}).scalar()
+    if slot_branch is not None:
+        _ensure_branch_for_teacher_actor(current_user, int(slot_branch), db)
     db.execute(text("DELETE FROM branch_timetable_slots WHERE id = :sid"), {"sid": slot_id})
     db.commit()
     return {"status": "success", "message": "تم حذف الحصة من الجدول الأسبوعي بنجاح"}
@@ -723,8 +818,13 @@ def delete_teacher_slot(
 def get_teacher_profile(
     teacher_email: Optional[str] = None,
     teacher_id: Optional[int] = None,
-    db: Session = Depends(get_db)
+    current_user: dict = Depends(require_teacher_portal_access),
+    db: Session = Depends(get_db),
 ):
+    if current_user.get("role") == "teacher":
+        own_teacher = _resolve_teacher_for_actor(current_user, teacher_id, db)
+        teacher_id = own_teacher.id
+        teacher_email = None
     teacher_record = None
     teacher_user = None
 
@@ -781,9 +881,11 @@ def get_teacher_profile(
 @router.put("/profile")
 def update_teacher_profile(
     payload: TeacherProfileUpdatePayload,
-    db: Session = Depends(get_db)
+    current_user: dict = Depends(require_teacher_portal_access),
+    db: Session = Depends(get_db),
 ):
-    tid = payload.teacher_id or 1
+    teacher = _resolve_teacher_for_actor(current_user, payload.teacher_id, db)
+    tid = teacher.id
     db.execute(text("""
         UPDATE teachers
         SET phone = COALESCE(:phone, phone),
@@ -819,9 +921,11 @@ def update_teacher_profile(
 @router.put("/certifications")
 def save_teacher_certifications(
     payload: CertificationsListPayload,
-    db: Session = Depends(get_db)
+    current_user: dict = Depends(require_teacher_portal_access),
+    db: Session = Depends(get_db),
 ):
-    tid = payload.teacher_id or 1
+    teacher = _resolve_teacher_for_actor(current_user, payload.teacher_id, db)
+    tid = teacher.id
     certs_data = [c.model_dump() for c in payload.certifications]
     certs_json = json.dumps(certs_data, ensure_ascii=False)
 
@@ -840,10 +944,12 @@ def save_teacher_certifications(
 @router.post("/certifications")
 def add_teacher_certification(
     cert: CertificationItem,
-    teacher_id: Optional[int] = Query(1),
-    db: Session = Depends(get_db)
+    teacher_id: Optional[int] = Query(None),
+    current_user: dict = Depends(require_teacher_portal_access),
+    db: Session = Depends(get_db),
 ):
-    tid = teacher_id or 1
+    teacher = _resolve_teacher_for_actor(current_user, teacher_id, db)
+    tid = teacher.id
     current = db.execute(text("SELECT certifications FROM teachers WHERE id = :tid"), {"tid": tid}).scalar()
     certs = []
     if current:
@@ -872,10 +978,12 @@ def add_teacher_certification(
 @router.delete("/certifications/{cert_id}")
 def delete_teacher_certification(
     cert_id: str,
-    teacher_id: Optional[int] = Query(1),
-    db: Session = Depends(get_db)
+    teacher_id: Optional[int] = Query(None),
+    current_user: dict = Depends(require_teacher_portal_access),
+    db: Session = Depends(get_db),
 ):
-    tid = teacher_id or 1
+    teacher = _resolve_teacher_for_actor(current_user, teacher_id, db)
+    tid = teacher.id
     current = db.execute(text("SELECT certifications FROM teachers WHERE id = :tid"), {"tid": tid}).scalar()
     certs = []
     if current:

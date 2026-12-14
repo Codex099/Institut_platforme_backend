@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.branch_scope import BranchScope, get_branch_scope
-from app.core.permissions import Action, require_permission
+from app.core.exceptions import PermissionDeniedError
+from app.core.permissions import Action, Role, require_permission
 from app.db.session import get_db
 from app.schemas.common import PaginatedResponse, StatusResponse
 from app.schemas.user import UserCreate, UserResetPassword, UserResponse, UserSuspendRequest, UserUpdate
@@ -43,7 +44,11 @@ def create_user(
     current_user: dict = Depends(require_permission("users", Action.CREATE)),
     db: Session = Depends(get_db),
 ):
-    if data.branch_id:
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        if data.role in (Role.SUPER_ADMIN.value, Role.BRANCH_DIRECTOR.value):
+            raise PermissionDeniedError(message_key="permission_denied")
+        scope.ensure_access(data.branch_id)
+    elif data.branch_id:
         scope.ensure_access(data.branch_id)
     return user_service.create_user(db, data, creator_id=int(current_user["sub"]))
 
@@ -51,10 +56,14 @@ def create_user(
 @router.get("/{id}", response_model=UserResponse)
 def get_user(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("users", Action.VIEW)),
     db: Session = Depends(get_db),
 ):
-    return user_service.get_by_id(db, id)
+    target = user_service.get_by_id(db, id)
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        scope.ensure_access(target.branch_id)
+    return target
 
 
 @router.put("/{id}", response_model=UserResponse)
@@ -65,6 +74,13 @@ def update_user(
     current_user: dict = Depends(require_permission("users", Action.UPDATE)),
     db: Session = Depends(get_db),
 ):
+    target = user_service.get_by_id(db, id)
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        if target.role == Role.SUPER_ADMIN.value:
+            raise PermissionDeniedError(message_key="permission_denied")
+        if data.role and data.role in (Role.SUPER_ADMIN.value, Role.BRANCH_DIRECTOR.value):
+            raise PermissionDeniedError(message_key="permission_denied")
+        scope.ensure_access(target.branch_id)
     if data.branch_id:
         scope.ensure_access(data.branch_id)
     return user_service.update_user(db, id, data, updater_id=int(current_user["sub"]))
@@ -74,9 +90,15 @@ def update_user(
 def reset_password(
     id: int,
     data: UserResetPassword,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("users", Action.UPDATE)),
     db: Session = Depends(get_db),
 ):
+    target = user_service.get_by_id(db, id)
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        if target.role == Role.SUPER_ADMIN.value:
+            raise PermissionDeniedError(message_key="permission_denied")
+        scope.ensure_access(target.branch_id)
     user_service.reset_password(db, id, data.new_password, actor_id=int(current_user["sub"]))
     return StatusResponse(code="SUCCESS", message="User password reset successfully.")
 
@@ -85,19 +107,30 @@ def reset_password(
 def suspend_user(
     id: int,
     data: UserSuspendRequest,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("users", Action.UPDATE)),
     db: Session = Depends(get_db),
 ):
+    target = user_service.get_by_id(db, id)
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        if target.role == Role.SUPER_ADMIN.value:
+            raise PermissionDeniedError(message_key="permission_denied")
+        scope.ensure_access(target.branch_id)
     return user_service.suspend_user(db, id, data.is_active, actor_id=int(current_user["sub"]))
 
 
 @router.delete("/{id}", response_model=StatusResponse)
 def delete_user(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("users", Action.DELETE_ARCHIVE)),
     db: Session = Depends(get_db),
 ):
     user = user_service.get_by_id(db, id)
+    if current_user.get("role") != Role.SUPER_ADMIN.value:
+        if user.role == Role.SUPER_ADMIN.value:
+            raise PermissionDeniedError(message_key="permission_denied")
+        scope.ensure_access(user.branch_id)
     db.delete(user)
     db.commit()
     return StatusResponse(code="SUCCESS", message="User deleted successfully.")

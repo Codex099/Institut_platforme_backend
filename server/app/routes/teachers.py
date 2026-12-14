@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.core.branch_scope import BranchScope, get_branch_scope
-from app.core.exceptions import NotFoundError, PermissionDeniedError
+from app.core.exceptions import ConflictError, NotFoundError, PermissionDeniedError
 from app.core.permissions import Action, Role, require_permission
 from app.core.security import get_current_user_payload
 from app.db.session import get_db
@@ -177,9 +177,16 @@ class TeacherAccountUpdatePayload(BaseModel):
     is_active: Optional[bool] = None
 
 @router.get("/accounts/all")
-def get_all_teacher_accounts(branch_id: Optional[int] = None, db: Session = Depends(get_db)):
+def get_all_teacher_accounts(
+    branch_id: Optional[int] = None,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.VIEW)),
+    db: Session = Depends(get_db),
+):
     query = db.query(Teacher).filter(Teacher.is_archived.is_(False))
+    query = scope.apply_query_filter(query, Teacher)
     if branch_id:
+        scope.ensure_access(branch_id)
         query = query.filter(Teacher.branch_id == branch_id)
     teachers = query.all()
     results = []
@@ -203,10 +210,20 @@ def get_all_teacher_accounts(branch_id: Optional[int] = None, db: Session = Depe
     return results
 
 @router.post("/accounts/create")
-def create_teacher_account(payload: TeacherAccountPayload, db: Session = Depends(get_db)):
-    email = payload.email.strip() if payload.email else f"{payload.username.strip()}@fasaha.dz"
-    user = db.query(User).filter((User.email == email) | (User.email == f"{payload.username.strip()}@fasaha.dz")).first()
+def create_teacher_account(
+    payload: TeacherAccountPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.CREATE)),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
+    email = payload.email.strip().lower() if payload.email else f"{payload.username.strip().lower()}@fasaha.dz"
+    user = db.query(User).filter((User.email == email) | (User.email == f"{payload.username.strip().lower()}@fasaha.dz")).first()
     if user:
+        if user.role != Role.TEACHER.value:
+            raise ConflictError(message_key="conflict_error", details="Email belongs to a non-teacher account.")
+        if user.branch_id is not None:
+            scope.ensure_access(user.branch_id)
         user.password_hash = hash_password(payload.password)
         user.full_name = payload.full_name
         user.phone = payload.phone
@@ -266,10 +283,17 @@ class TeacherCredentialsPayload(BaseModel):
     password: Optional[str] = None
 
 @router.put("/accounts/{teacher_id}/credentials")
-def update_teacher_credentials(teacher_id: int, payload: TeacherCredentialsPayload, db: Session = Depends(get_db)):
+def update_teacher_credentials(
+    teacher_id: int,
+    payload: TeacherCredentialsPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     teacher = db.query(Teacher).filter(Teacher.id == teacher_id).first()
     if not teacher or not teacher.user:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(teacher.branch_id)
     
     if payload.username and payload.username.strip():
         clean_user = payload.username.strip().lower()
@@ -290,23 +314,35 @@ def update_teacher_credentials(teacher_id: int, payload: TeacherCredentialsPaylo
     }
 
 @router.put("/accounts/{teacher_id}/password")
-def reset_teacher_password(teacher_id: int, payload: PasswordResetPayload, db: Session = Depends(get_db)):
+def reset_teacher_password(
+    teacher_id: int,
+    payload: PasswordResetPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     teacher = db.query(Teacher).filter(Teacher.id == teacher_id).first()
     if not teacher or not teacher.user:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(teacher.branch_id)
     teacher.user.password_hash = hash_password(payload.new_password)
     db.commit()
     return {
         "status": "success",
         "message": f"تم تعيين كلمة المرور الجديدة للأستاذ {teacher.user.full_name} بنجاح",
-        "new_password": payload.new_password
     }
 
 @router.put("/accounts/{teacher_id}/toggle-active")
-def toggle_teacher_active(teacher_id: int, db: Session = Depends(get_db)):
+def toggle_teacher_active(
+    teacher_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     teacher = db.query(Teacher).filter(Teacher.id == teacher_id).first()
     if not teacher or not teacher.user:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(teacher.branch_id)
     teacher.user.is_active = not teacher.user.is_active
     db.commit()
     return {
@@ -315,10 +351,19 @@ def toggle_teacher_active(teacher_id: int, db: Session = Depends(get_db)):
     }
 
 @router.put("/accounts/{teacher_id}/update")
-def update_teacher_account(teacher_id: int, payload: TeacherAccountUpdatePayload, db: Session = Depends(get_db)):
+def update_teacher_account(
+    teacher_id: int,
+    payload: TeacherAccountUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     teacher = db.query(Teacher).filter(Teacher.id == teacher_id).first()
     if not teacher:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(teacher.branch_id)
+    if payload.branch_id is not None:
+        scope.ensure_access(payload.branch_id)
     if teacher.user:
         if payload.full_name is not None:
             teacher.user.full_name = payload.full_name
@@ -343,10 +388,16 @@ def update_teacher_account(teacher_id: int, payload: TeacherAccountUpdatePayload
     return {"status": "success", "message": "تم تحديث بيانات الأستاذ بنجاح"}
 
 @router.delete("/accounts/{teacher_id}")
-def delete_teacher_account(teacher_id: int, db: Session = Depends(get_db)):
+def delete_teacher_account(
+    teacher_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_permission("teachers", Action.DELETE_ARCHIVE)),
+    db: Session = Depends(get_db),
+):
     teacher = db.query(Teacher).filter(Teacher.id == teacher_id).first()
     if not teacher:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(teacher.branch_id)
     user = teacher.user
     db.delete(teacher)
     if user:

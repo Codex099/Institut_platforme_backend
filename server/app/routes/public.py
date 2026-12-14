@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import NotFoundError
+from app.core.permissions import Action, require_permission
 from app.db.session import get_db
 from app.models.announcement import Announcement
 from app.models.branch import Branch
@@ -30,6 +31,28 @@ router = APIRouter(prefix="/public", tags=["Public Portal"])
 
 from pydantic import BaseModel
 from sqlalchemy import text
+
+@router.get("/faculty")
+def get_public_faculty(branch_id: Optional[int] = None, db: Session = Depends(get_db)):
+    """Public-safe faculty directory (no email, phone, username, or salary)."""
+    from app.models.teacher import Teacher
+    query = db.query(Teacher).filter(Teacher.is_archived.is_(False))
+    if branch_id:
+        query = query.filter(Teacher.branch_id == branch_id)
+    teachers = query.all()
+    results = []
+    for t in teachers:
+        if t.user and not t.user.is_active:
+            continue
+        results.append({
+            "id": t.id,
+            "branch_id": t.branch_id,
+            "branch_name": t.branch.name if t.branch else None,
+            "full_name": t.user.full_name if t.user else "أستاذ معتمد",
+            "specialties": t.specialties,
+        })
+    return results
+
 
 @router.get("/branches")
 def get_public_branches(db: Session = Depends(get_db)):
@@ -260,7 +283,11 @@ def upload_public_document(
 
 
 @router.get("/documents/stream/{doc_id}")
-def stream_document_file(doc_id: int, db: Session = Depends(get_db)):
+def stream_document_file(
+    doc_id: int,
+    current_user: dict = Depends(require_permission("documents", Action.VIEW)),
+    db: Session = Depends(get_db),
+):
     """Permet à l'administration de consulter et prévisualiser le document archivé (PDF / Image)."""
     doc = db.query(Document).filter(Document.id == doc_id).first()
     if not doc:
@@ -270,7 +297,8 @@ def stream_document_file(doc_id: int, db: Session = Depends(get_db)):
     return FileResponse(
         path=file_path,
         filename=doc.original_name,
-        media_type=doc.mime_type
+        media_type=doc.mime_type,
+        headers={"X-Content-Type-Options": "nosniff"},
     )
 
 
@@ -315,7 +343,7 @@ from app.models.setting import Setting
 DEFAULT_SITE_CONTENT = {
     "institute_name": "معهد الفصاحة الدولي للغات الحية والترجمة",
     "institute_slogan": "المرجع الأكاديمي الوطني الرائد في تعليم اللغات والتحضير للشهادات الدولية المعتمدة",
-    "ticker_text": "📢 التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!",
+    "ticker_text": " التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!",
     "phone": "0550 12 34 56",
     "whatsapp": "0550 12 34 56",
     "email": "contact@fasaha.dz",
@@ -352,7 +380,11 @@ def get_site_content(db: Session = Depends(get_db)):
     return DEFAULT_SITE_CONTENT
 
 @router.post("/site-content")
-def update_site_content(data: dict, db: Session = Depends(get_db)):
+def update_site_content(
+    data: dict,
+    current_user: dict = Depends(require_permission("settings", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     setting = db.query(Setting).filter(Setting.key == "site_content", Setting.branch_id.is_(None)).first()
     merged = {**DEFAULT_SITE_CONTENT, **data}
     json_str = json.dumps(merged, ensure_ascii=False)
@@ -432,7 +464,10 @@ def get_public_offers(db: Session = Depends(get_db)):
 
 
 @router.get("/offers/all")
-def get_all_offers_cms(db: Session = Depends(get_db)):
+def get_all_offers_cms(
+    current_user: dict = Depends(require_permission("courses", Action.VIEW)),
+    db: Session = Depends(get_db),
+):
     ensure_public_offers_table(db)
     rows = db.execute(text("SELECT id, code, title, language_code, levels, certifications, duration_hours, price_da, description, features, color_tag, is_active, display_order FROM public_offers ORDER BY display_order ASC, id ASC")).fetchall()
     results = []
@@ -461,7 +496,11 @@ def get_all_offers_cms(db: Session = Depends(get_db)):
 
 
 @router.post("/offers")
-def create_offer(payload: OfferPayload, db: Session = Depends(get_db)):
+def create_offer(
+    payload: OfferPayload,
+    current_user: dict = Depends(require_permission("courses", Action.CREATE)),
+    db: Session = Depends(get_db),
+):
     ensure_public_offers_table(db)
     import time
     feat_json = json.dumps(payload.features if payload.features else [], ensure_ascii=False)
@@ -495,7 +534,12 @@ def create_offer(payload: OfferPayload, db: Session = Depends(get_db)):
 
 
 @router.put("/offers/{offer_id}")
-def update_offer(offer_id: int, payload: OfferPayload, db: Session = Depends(get_db)):
+def update_offer(
+    offer_id: int,
+    payload: OfferPayload,
+    current_user: dict = Depends(require_permission("courses", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     feat_json = json.dumps(payload.features if payload.features else [], ensure_ascii=False)
     db.execute(text("""
         UPDATE public_offers SET
@@ -531,7 +575,11 @@ def update_offer(offer_id: int, payload: OfferPayload, db: Session = Depends(get
 
 
 @router.delete("/offers/{offer_id}")
-def delete_offer(offer_id: int, db: Session = Depends(get_db)):
+def delete_offer(
+    offer_id: int,
+    current_user: dict = Depends(require_permission("courses", Action.DELETE_ARCHIVE)),
+    db: Session = Depends(get_db),
+):
     db.execute(text("DELETE FROM public_offers WHERE id = :id"), {"id": offer_id})
     db.commit()
     return {"status": "SUCCESS", "message": f"تم حذف العرض #{offer_id} بنجاح"}

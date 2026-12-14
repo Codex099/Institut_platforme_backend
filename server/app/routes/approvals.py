@@ -30,6 +30,13 @@ def require_admin_or_director(current_user: dict = Depends(get_current_user_payl
     return current_user
 
 
+def require_super_admin(current_user: dict = Depends(get_current_user_payload)) -> dict:
+    """Require super_admin role for central governance, approvals, and platform settings."""
+    if current_user.get("role") != "super_admin":
+        raise PermissionDeniedError(message_key="permission_denied")
+    return current_user
+
+
 router = APIRouter(
     prefix="/approvals",
     tags=["Sensitive Approvals & Director Privileges"],
@@ -233,7 +240,12 @@ def create_approval(data: CreateApprovalRequest, db: Session = Depends(get_db)):
     return {"status": "SUCCESS", "message": "تم إرسال الطلب بنجاح إلى المدير العام (Big Boss) للموافقة."}
 
 @router.put("/{req_id}/action")
-def review_approval(req_id: int, data: ReviewApprovalRequest, db: Session = Depends(get_db)):
+def review_approval(
+    req_id: int,
+    data: ReviewApprovalRequest,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     import re
     init_approvals_schema(db)
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -325,7 +337,10 @@ def review_approval(req_id: int, data: ReviewApprovalRequest, db: Session = Depe
 
 # Director Privileges
 @router.get("/directors/privileges")
-def get_director_privileges(db: Session = Depends(get_db)):
+def get_director_privileges(
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     
     # Check if empty, seed defaults for 4 branches
@@ -375,7 +390,11 @@ def get_director_privileges(db: Session = Depends(get_db)):
     return results
 
 @router.put("/directors/privileges")
-def update_director_privilege(data: DirectorPrivilegeUpdate, db: Session = Depends(get_db)):
+def update_director_privilege(
+    data: DirectorPrivilegeUpdate,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     db.execute(
@@ -446,7 +465,10 @@ class BranchFullPayload(BaseModel):
 
 
 @router.get("/directors/accounts")
-def list_director_accounts(db: Session = Depends(get_db)):
+def list_director_accounts(
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     users = db.query(User).filter(User.role == "branch_director", User.is_archived.is_(False)).all()
     results = []
@@ -496,7 +518,11 @@ def list_director_accounts(db: Session = Depends(get_db)):
 
 
 @router.post("/directors/accounts")
-def create_director_account(payload: DirectorAccountCreate, db: Session = Depends(get_db)):
+def create_director_account(
+    payload: DirectorAccountCreate,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     clean_user = payload.username.strip().lower()
     email = f"{clean_user}@fasaha.dz" if "@" not in clean_user else clean_user
@@ -596,7 +622,12 @@ def create_director_account(payload: DirectorAccountCreate, db: Session = Depend
 
 
 @router.put("/directors/accounts/{director_id}")
-def update_director_account(director_id: int, payload: DirectorAccountUpdate, db: Session = Depends(get_db)):
+def update_director_account(
+    director_id: int,
+    payload: DirectorAccountUpdate,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     user = db.query(User).filter(User.id == director_id, User.role == "branch_director").first()
     if not user:
         raise HTTPException(status_code=404, detail="Director not found")
@@ -654,7 +685,11 @@ def update_director_account(director_id: int, payload: DirectorAccountUpdate, db
 
 
 @router.delete("/directors/accounts/{director_id}")
-def delete_director_account(director_id: int, db: Session = Depends(get_db)):
+def delete_director_account(
+    director_id: int,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     user = db.query(User).filter(User.id == director_id, User.role == "branch_director").first()
     if not user:
         raise HTTPException(status_code=404, detail="Director not found")
@@ -747,7 +782,11 @@ def generate_unique_branch_code(name: str, db: Session) -> str:
 
 
 @router.post("/branches/create")
-def create_branch_custom(payload: BranchFullPayload, db: Session = Depends(get_db)):
+def create_branch_custom(
+    payload: BranchFullPayload,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     clean_name = payload.name.strip()
     if not clean_name:
@@ -817,7 +856,12 @@ def create_branch_custom(payload: BranchFullPayload, db: Session = Depends(get_d
 
 
 @router.put("/branches/{branch_id}")
-def update_branch_custom(branch_id: int, payload: BranchFullPayload, db: Session = Depends(get_db)):
+def update_branch_custom(
+    branch_id: int,
+    payload: BranchFullPayload,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     branch = db.query(Branch).filter(Branch.id == branch_id).first()
     if not branch:
         raise HTTPException(status_code=404, detail="الفرع غير موجود")
@@ -872,7 +916,11 @@ def update_branch_custom(branch_id: int, payload: BranchFullPayload, db: Session
 
 
 @router.delete("/branches/{branch_id}")
-def delete_branch_custom(branch_id: int, db: Session = Depends(get_db)):
+def delete_branch_custom(
+    branch_id: int,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     branch = db.query(Branch).filter(Branch.id == branch_id).first()
     if not branch:
         raise HTTPException(status_code=404, detail="الفرع غير موجود")
@@ -980,7 +1028,7 @@ def get_platform_settings(
 @router.put("/settings")
 def update_platform_settings(
     payload: PlatformSettingsPayload,
-    current_user: dict = Depends(require_admin_or_director),
+    current_user: dict = Depends(require_super_admin),
     db: Session = Depends(get_db),
 ):
     init_approvals_schema(db)
@@ -1076,7 +1124,11 @@ def list_filters(db: Session = Depends(get_db)):
     ]
 
 @router.post("/filters")
-def create_filter(payload: FilterItemPayload, db: Session = Depends(get_db)):
+def create_filter(
+    payload: FilterItemPayload,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     code = payload.code.strip().upper()
     existing = db.execute(text("SELECT id FROM public_filters WHERE code = :code"), {"code": code}).fetchone()
@@ -1098,7 +1150,12 @@ def create_filter(payload: FilterItemPayload, db: Session = Depends(get_db)):
     return {"status": "SUCCESS", "message": f"تمت إضافة الفلتر '{payload.label_ar}' بنجاح"}
 
 @router.put("/filters/{filter_id}")
-def update_filter(filter_id: int, payload: FilterItemPayload, db: Session = Depends(get_db)):
+def update_filter(
+    filter_id: int,
+    payload: FilterItemPayload,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     db.execute(text("""
         UPDATE public_filters
@@ -1117,7 +1174,11 @@ def update_filter(filter_id: int, payload: FilterItemPayload, db: Session = Depe
     return {"status": "SUCCESS", "message": "تم تحديث الفلتر بنجاح"}
 
 @router.delete("/filters/{filter_id}")
-def delete_filter(filter_id: int, db: Session = Depends(get_db)):
+def delete_filter(
+    filter_id: int,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     db.execute(text("DELETE FROM public_filters WHERE id = :id"), {"id": filter_id})
     db.commit()
@@ -1160,7 +1221,11 @@ def list_testimonials_admin(db: Session = Depends(get_db)):
     ]
 
 @router.post("/testimonials")
-def create_testimonial(payload: TestimonialPayload, db: Session = Depends(get_db)):
+def create_testimonial(
+    payload: TestimonialPayload,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     initials = payload.avatar_initials or "".join([w[0] for w in payload.student_name.strip().split()][:2])
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
@@ -1181,7 +1246,12 @@ def create_testimonial(payload: TestimonialPayload, db: Session = Depends(get_db
     return {"status": "SUCCESS", "message": f"تمت إضافة رأي الطالب {payload.student_name} بنجاح"}
 
 @router.put("/testimonials/{t_id}")
-def update_testimonial(t_id: int, payload: TestimonialPayload, db: Session = Depends(get_db)):
+def update_testimonial(
+    t_id: int,
+    payload: TestimonialPayload,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     initials = payload.avatar_initials or "".join([w[0] for w in payload.student_name.strip().split()][:2])
     db.execute(text("""
@@ -1202,7 +1272,11 @@ def update_testimonial(t_id: int, payload: TestimonialPayload, db: Session = Dep
     return {"status": "SUCCESS", "message": "تم تحديث رأي الطالب بنجاح"}
 
 @router.delete("/testimonials/{t_id}")
-def delete_testimonial(t_id: int, db: Session = Depends(get_db)):
+def delete_testimonial(
+    t_id: int,
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     db.execute(text("DELETE FROM testimonials WHERE id = :id"), {"id": t_id})
     db.commit()
@@ -1295,7 +1369,10 @@ def get_central_overview(
 
 
 @router.get("/central-transfers")
-def list_central_fund_transfers(db: Session = Depends(get_db)):
+def list_central_fund_transfers(
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
     rows = db.execute(
         text("SELECT * FROM branch_fund_transfers ORDER BY id DESC")
@@ -1324,10 +1401,11 @@ def list_central_fund_transfers(db: Session = Depends(get_db)):
 
 @router.put("/central-transfers/{transfer_id}/status")
 def update_central_transfer_status(
-    transfer_id: int, 
+    transfer_id: int,
     status: str = Query(..., description="confirmed | pending | contested | cancelled"),
     notes: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    current_user: dict = Depends(require_super_admin),
+    db: Session = Depends(get_db),
 ):
     init_approvals_schema(db)
     row = db.execute(text("SELECT * FROM branch_fund_transfers WHERE id = :id"), {"id": transfer_id}).mappings().first()

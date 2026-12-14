@@ -367,8 +367,9 @@ def check_student_age(data: AgeCheckRequest):
 
 @router.post("/drafts")
 def save_registration_draft(data: DraftSaveRequest, db: Session = Depends(get_db)):
-    key = (data.draft_key or "").strip() or f"drf_{secrets.token_urlsafe(12)}"
-    reg = db.query(Registration).filter(Registration.draft_key == key).first()
+    requested_key = (data.draft_key or "").strip()
+    reg = db.query(Registration).filter(Registration.draft_key == requested_key).first() if requested_key else None
+    key = reg.draft_key if reg else f"drf_{secrets.token_urlsafe(16)}"
     if reg and reg.status in {"confirmed", "approved"}:
         # Don't overwrite finalized registration
         return {"draft_key": reg.draft_key, "status": reg.status}
@@ -546,10 +547,10 @@ def get_private_document(
     if token and verify_doc_token(doc_id, token):
         authorized = True
     elif request and request.headers.get("Authorization"):
-        from app.core.security import decode_access_token
+        from app.core.security import decode_token
         try:
             bearer = request.headers["Authorization"].split(" ", 1)[1]
-            payload = decode_access_token(bearer)
+            payload = decode_token(bearer, is_refresh=False)
             if payload.get("role") in {"super_admin", "branch_director", "agent", "administrative_agent", "receptionist"}:
                 authorized = True
             elif doc.registration and doc.registration.user_id and str(doc.registration.user_id) == str(payload.get("sub")):
@@ -563,7 +564,12 @@ def get_private_document(
     path = os.path.join(PRIVATE_UPLOAD_DIR, os.path.basename(doc.file_key))
     if not os.path.exists(path):
         raise NotFoundError(message_key="document_not_found")
-    return FileResponse(path=path, filename=doc.original_name, media_type=doc.mime_type)
+    return FileResponse(
+        path=path,
+        filename=doc.original_name,
+        media_type=doc.mime_type,
+        headers={"X-Content-Type-Options": "nosniff"},
+    )
 
 
 # =====================================================================

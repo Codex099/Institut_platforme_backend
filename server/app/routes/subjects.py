@@ -5,6 +5,7 @@ from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 
+from app.core.permissions import Action, require_permission
 from app.db.session import get_db
 
 router = APIRouter(prefix="/subjects", tags=["Academic Subjects"])
@@ -142,7 +143,11 @@ def list_subjects(
 
 
 @router.post("")
-def create_subject(payload: SubjectPayload, db: Session = Depends(get_db)):
+def create_subject(
+    payload: SubjectPayload,
+    current_user: dict = Depends(require_permission("courses", Action.CREATE)),
+    db: Session = Depends(get_db),
+):
     ensure_subjects_table(db)
     name = payload.name.strip()
     code = _normalize_code(payload.code)
@@ -176,7 +181,12 @@ def create_subject(payload: SubjectPayload, db: Session = Depends(get_db)):
 
 
 @router.put("/{subject_id}")
-def update_subject(subject_id: int, payload: SubjectPayload, db: Session = Depends(get_db)):
+def update_subject(
+    subject_id: int,
+    payload: SubjectPayload,
+    current_user: dict = Depends(require_permission("courses", Action.UPDATE)),
+    db: Session = Depends(get_db),
+):
     ensure_subjects_table(db)
     existing = db.execute(text("SELECT id FROM academic_subjects WHERE id = :id"), {"id": subject_id}).fetchone()
     if not existing:
@@ -214,7 +224,11 @@ def update_subject(subject_id: int, payload: SubjectPayload, db: Session = Depen
 
 
 @router.delete("/{subject_id}")
-def delete_subject(subject_id: int, db: Session = Depends(get_db)):
+def delete_subject(
+    subject_id: int,
+    current_user: dict = Depends(require_permission("courses", Action.DELETE_ARCHIVE)),
+    db: Session = Depends(get_db),
+):
     ensure_subjects_table(db)
     existing = db.execute(text("SELECT id FROM academic_subjects WHERE id = :id"), {"id": subject_id}).fetchone()
     if not existing:

@@ -1,6 +1,8 @@
+import io
 import os
-from typing import BinaryIO, Optional
+from typing import BinaryIO, Optional, Tuple
 from fastapi import UploadFile
+from PIL import Image
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -21,12 +23,43 @@ ALLOWED_MIME_TYPES = {
 
 class DocumentService:
     @staticmethod
-    def validate_file(upload: UploadFile):
+    def validate_file(upload: UploadFile) -> Tuple[str, str]:
+        """Validate file by magic bytes and return (safe_mime_type, safe_extension)."""
         if upload.content_type not in ALLOWED_MIME_TYPES:
             raise BadRequestError(
                 message_key="validation_error",
                 details=f"Unsupported file type '{upload.content_type}'. Allowed types: PDF, Images, Excel.",
             )
+        upload.file.seek(0)
+        raw = upload.file.read()
+        upload.file.seek(0)
+        if not raw:
+            raise BadRequestError(message_key="validation_error", details="Empty file.")
+
+        if raw.startswith(b"%PDF-"):
+            return "application/pdf", ".pdf"
+        if raw.startswith(b"\x89PNG\r\n\x1a\n") or raw.startswith(b"\xff\xd8\xff") or (raw[:4] == b"RIFF" and raw[8:12] == b"WEBP"):
+            try:
+                with Image.open(io.BytesIO(raw)) as img:
+                    fmt = (img.format or "").upper()
+                    img.verify()
+                if fmt == "PNG":
+                    return "image/png", ".png"
+                if fmt in ("JPEG", "JPG"):
+                    return "image/jpeg", ".jpg"
+                if fmt == "WEBP":
+                    return "image/webp", ".webp"
+            except Exception:
+                pass
+        if raw.startswith(b"PK\x03\x04") and upload.content_type == "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet":
+            return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".xlsx"
+        if raw.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1") and upload.content_type == "application/vnd.ms-excel":
+            return "application/vnd.ms-excel", ".xls"
+
+        raise BadRequestError(
+            message_key="validation_error",
+            details="File content does not match an allowed format (JPG, PNG, WEBP, PDF, Excel).",
+        )
 
     @classmethod
     def upload_document(
@@ -39,7 +72,7 @@ class DocumentService:
         uploaded_by: Optional[int] = None,
         visibility: str = "internal",
     ) -> Document:
-        cls.validate_file(upload_file)
+        safe_mime, safe_ext = cls.validate_file(upload_file)
 
         # Check size
         upload_file.file.seek(0, os.SEEK_END)
@@ -55,8 +88,8 @@ class DocumentService:
 
         file_key = storage_service.save_file(
             file_obj=upload_file.file,
-            filename=upload_file.filename or "file.bin",
-            mime_type=upload_file.content_type,
+            filename=f"upload{safe_ext}",
+            mime_type=safe_mime,
         )
 
         doc = Document(
@@ -64,8 +97,8 @@ class DocumentService:
             owner_id=owner_id,
             kind=kind,
             file_key=file_key,
-            original_name=upload_file.filename or "uploaded_file",
-            mime_type=upload_file.content_type or "application/octet-stream",
+            original_name=upload_file.filename or f"uploaded_file{safe_ext}",
+            mime_type=safe_mime,
             file_size=file_size,
             uploaded_by=uploaded_by,
             visibility=visibility,

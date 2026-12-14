@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import AuthenticationError
+from app.db.session import get_db
 
 ph = PasswordHasher()
 security_bearer = HTTPBearer(auto_error=False)
@@ -88,9 +89,19 @@ def revoke_token(token: str) -> None:
 # We'll import get_db lazily in get_current_user to avoid circular dependencies
 def get_current_user_payload(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(security_bearer),
+    db: Session = Depends(get_db),
 ) -> Dict[str, Any]:
-    """Fast dependency to extract and validate JWT claims without querying DB."""
+    """Extract and validate JWT claims and verify user is still active in DB."""
     if not credentials or not credentials.credentials:
         raise AuthenticationError(message_key="auth_invalid_credentials")
-    return decode_token(credentials.credentials, is_refresh=False)
+    payload = decode_token(credentials.credentials, is_refresh=False)
+    try:
+        user_id = int(payload.get("sub"))
+    except (TypeError, ValueError):
+        raise AuthenticationError(message_key="auth_token_invalid")
+    from app.models.user import User
+    user = db.query(User).filter(User.id == user_id, User.is_archived.is_(False)).first()
+    if not user or not user.is_active:
+        raise AuthenticationError(message_key="auth_inactive_account")
+    return payload
 

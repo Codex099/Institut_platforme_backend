@@ -131,7 +131,7 @@ export interface SiteContent {
 export const DEFAULT_SITE_CONTENT: SiteContent = {
   institute_name: "المعهد الدولي لتعليم اللغات",
   institute_slogan: "المرجع الأكاديمي الوطني في تعليم اللغات",
-  ticker_text: "📢 التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!",
+  ticker_text: " التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!",
   phone: "0550 12 34 56",
   whatsapp: "0550 12 34 56",
   email: "contact@fasaha.dz",

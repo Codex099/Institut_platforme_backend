@@ -52,7 +52,7 @@ export const FacultySection: React.FC<FacultySectionProps> = ({ currentLang }) =
   }, []);
 
   useEffect(() => {
-    fetch("/api/v1/teachers/accounts/all")
+    fetch("/api/v1/public/faculty")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         const accounts = Array.isArray(data) ? data : data?.data ?? data?.accounts;

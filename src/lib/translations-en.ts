@@ -2861,7 +2861,7 @@ export const EN_EXACT: Record<string, string> = {
   "✓ معتمد (انقر للتحديث)": "✓ Approved (Click to refresh)",
   "💡 سيتمكن الأستاذ من تسجيل الدخول فوراً عبر صفحة": "💡 The instructor will be able to log in immediately via the page",
   "💡 نصيحة: يمكنك حفظ الوثيقة مباشرة كـ PDF أو إرسالها للطابعة عبر نافذة الطباعة المنبثقة.": "💡 Tip: You can save the document directly as a PDF or send it to your printer via the print dialog.",
-  "📢 التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!": "📢 Registrations are open for Fall 2025 Intensive German & English courses • 15% early-bird discount • Limited seats!",
+  " التسجيلات متواصلة لدورات اللغة الألمانية والإنجليزية المكثفة لفصل الخريف 2025 • خصم 15% للتسجيل المبكر • مقاعد محدودة!": "📢 Registrations are open for Fall 2025 Intensive German & English courses • 15% early-bird discount • Limited seats!",
   "🛠️ التجهيزات والوسائل:": "🛠️ Equipment & Facilities:",
   "س": "hr",
   "ساعة": "hr",
