@@ -2151,13 +2151,16 @@ def update_enrollment_documents(enrollment_id: int, payload: StudentDocumentsUpd
 
 @router.get("/pre-registrations")
 def list_branch_pre_registrations(
-    branch_id: int = Query(..., description="ID of the branch"),
+    branch_id: Optional[int] = Query(None, description="ID of the branch"),
     status: Optional[str] = Query(None),
     db: Session = Depends(get_db)
 ):
     init_branch_portal_schema(db)
-    sql = "SELECT * FROM branch_pre_registrations WHERE branch_id = :bid"
-    params = {"bid": branch_id}
+    sql = "SELECT * FROM branch_pre_registrations WHERE 1=1"
+    params = {}
+    if branch_id is not None:
+        sql += " AND branch_id = :bid"
+        params["bid"] = branch_id
     if status and status != "ALL":
         sql += " AND status = :st"
         params["st"] = status
@@ -2167,6 +2170,7 @@ def list_branch_pre_registrations(
     return [
         {
             "id": r["id"],
+            "branch_id": r["branch_id"],
             "pre_code": r["pre_code"],
             "student_name": r["student_name"],
             "phone": r["phone"] or "",

@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Depends, Request, status
+from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.exceptions import AuthenticationError
-from app.core.security import get_current_user_payload
+from app.core.exceptions import AuthenticationError, BadRequestError
+from app.core.security import get_current_user_payload, hash_password
+from app.services.otp_service import OtpService
 from app.db.session import get_db
 from app.models.user import User
 from app.schemas.auth import (
@@ -73,4 +75,41 @@ def change_password(
     user_id = int(current_user["sub"])
     auth_service.change_password(db, user_id, data.old_password, data.new_password)
     return StatusResponse(code="SUCCESS", message="Password updated successfully.")
+
+
+class ForgotPasswordSendOtpRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=180)
+
+
+class ForgotPasswordResetRequest(BaseModel):
+    email: str = Field(..., min_length=5, max_length=180)
+    otp_code: str = Field(..., min_length=6, max_length=6)
+    new_password: str = Field(..., min_length=6, max_length=128)
+
+
+@router.post("/forgot-password/send-otp", response_model=StatusResponse)
+def forgot_password_send_otp(data: ForgotPasswordSendOtpRequest, db: Session = Depends(get_db)):
+    clean_email = data.email.strip().lower()
+    user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()
+    if user:
+        OtpService.send_otp(db, clean_email, purpose="password_reset")
+    return StatusResponse(
+        code="SUCCESS",
+        message="إذا كان البريد الإلكتروني مسجلاً، فقد تم إرسال رمز التحقق المكون من 6 أرقام إلى بريدك.",
+    )
+
+
+@router.post("/forgot-password/reset", response_model=StatusResponse)
+def forgot_password_reset(data: ForgotPasswordResetRequest, db: Session = Depends(get_db)):
+    clean_email = data.email.strip().lower()
+    OtpService.verify_otp(db, clean_email, data.otp_code, purpose="password_reset")
+    user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()
+    if not user:
+        raise BadRequestError(message_key="resource_not_found", details="الحساب غير موجود.")
+    user.password_hash = hash_password(data.new_password)
+    db.commit()
+    return StatusResponse(
+        code="SUCCESS",
+        message="تم تغيير كلمة المرور بنجاح! يمكنك الآن تسجيل الدخول.",
+    )
 

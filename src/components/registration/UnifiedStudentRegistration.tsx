@@ -19,10 +19,12 @@ import {
   RotateCcw,
   FileText,
   Percent,
+  Download,
 } from "lucide-react";
 
 export interface UnifiedRegistrationProps {
   channelMode: "public" | "agent";
+  allowAllBranches?: boolean;
   agentBranchId?: number;
   agentBranchName?: string;
   onAgentComplete?: (payload: any, receiptInfo: any) => Promise<void> | void;
@@ -64,14 +66,9 @@ interface UploadedDoc {
   server_id?: number;
 }
 
-const REQUIRED_DOCS = [
-  { key: "photo", label: "صورة شخصية" },
-  { key: "birth_cert", label: "شهادة ميلاد" },
-  { key: "school_cert", label: "شهادة مدرسية أو كشف نقاط" },
-];
-
 export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
   channelMode,
+  allowAllBranches = false,
   agentBranchId = 1,
   agentBranchName = "الفرع المعتمد",
   onAgentComplete,
@@ -128,13 +125,89 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successData, setSuccessData] = useState<any>(null);
 
-  // 1. Load Branches & Settings on mount
+  // CMS Declaration Template Config
+  const [declarationTitle, setDeclarationTitle] = useState("تصريح التسجيل");
+  const [declarationFileUrl, setDeclarationFileUrl] = useState("");
+  const [declarationFileName, setDeclarationFileName] = useState("تصريح_التسجيل.pdf");
+
+  // Email OTP Verification (for public registration)
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpInput, setOtpInput] = useState("");
+  const [otpVerified, setOtpVerified] = useState(false);
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [otpMessage, setOtpMessage] = useState<string | null>(null);
+
+  const handleSendRegOtp = async () => {
+    if (!email.includes("@")) return;
+    setOtpBusy(true);
+    setOtpMessage(null);
+    try {
+      const res = await fetch("/api/v1/inscription/otp/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: email.trim().toLowerCase(), purpose: "registration" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || data.details || "تعذر إرسال رمز OTP");
+      setOtpSent(true);
+      setOtpMessage("تم إرسال رمز التحقق (6 أرقام) إلى بريدك");
+    } catch (err: any) {
+      setOtpMessage(err?.message || "تعذر إرسال رمز OTP");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyRegOtp = async () => {
+    if (otpInput.trim().length !== 6) return;
+    setOtpBusy(true);
+    setOtpMessage(null);
+    try {
+      const res = await fetch("/api/v1/inscription/otp/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          otp_code: otpInput.trim(),
+          purpose: "registration",
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.detail || data.details || "رمز التحقق غير صحيح");
+      setOtpVerified(true);
+      setOtpMessage("تم التحقق من البريد الإلكتروني بنجاح");
+    } catch (err: any) {
+      setOtpMessage(err?.message || "رمز التحقق غير صحيح");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const requiredDocs = useMemo(
+    () => [
+      { key: "photo", label: "صورة شخصية" },
+      { key: "birth_cert", label: "شهادة ميلاد" },
+      { key: "registration_declaration", label: declarationTitle || "تصريح التسجيل" },
+    ],
+    [declarationTitle]
+  );
+
+  // 1. Load Branches, Settings & Site Content on mount
   useEffect(() => {
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("token") || localStorage.getItem("access_token")
+        : null;
+    const authHdr: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
     Promise.all([
-      fetch("/api/v1/approvals/branches/all").then((r) => (r.ok ? r.json() : [])),
-      fetch("/api/v1/approvals/settings").then((r) => (r.ok ? r.json() : null)),
+      fetch("/api/v1/public/branches").then((r) => (r.ok ? r.json() : [])),
+      channelMode === "agent"
+        ? fetch("/api/v1/approvals/settings", { headers: authHdr }).then((r) => (r.ok ? r.json() : null))
+        : Promise.resolve(null),
+      fetch("/api/v1/public/site-content").then((r) => (r.ok ? r.json() : null)),
     ])
-      .then(([brs, settings]) => {
+      .then(([brs, settings, cmsData]) => {
         if (Array.isArray(brs) && brs.length > 0) {
           setBranches(brs);
           if (channelMode === "public") {
@@ -143,6 +216,17 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
         }
         if (settings && Array.isArray(settings.student_discount_types)) {
           setAllowedDiscounts(settings.student_discount_types.filter((d: any) => d.is_active));
+        }
+        if (cmsData) {
+          if (cmsData.registration_declaration_title) {
+            setDeclarationTitle(cmsData.registration_declaration_title);
+          }
+          if (cmsData.registration_declaration_file_url) {
+            setDeclarationFileUrl(cmsData.registration_declaration_file_url);
+          }
+          if (cmsData.registration_declaration_file_name) {
+            setDeclarationFileName(cmsData.registration_declaration_file_name);
+          }
         }
       })
       .catch(() => {});
@@ -333,6 +417,10 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
       setErrorMsg("يرجى إدخال رقم هاتف صحيح مكون من أرقام فقط (مثال: 0550123456)");
       return;
     }
+    if (channelMode === "public" && (!email.trim() || !email.includes("@"))) {
+      setErrorMsg("يرجى إدخال بريد إلكتروني صحيح لتأكيد التسجيل برمز التحقق (OTP)");
+      return;
+    }
     if (isMinor) {
       if (guardianName.trim().length < 2) {
         setErrorMsg("الطالب قاصر: يرجى إدخال اسم الولي الكامل بالحروف فقط");
@@ -344,9 +432,9 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
         return;
       }
     }
-    const missingDocs = REQUIRED_DOCS.filter((d) => !uploadedDocs[d.key]);
+    const missingDocs = requiredDocs.filter((d) => !uploadedDocs[d.key]);
     if (missingDocs.length > 0) {
-      setErrorMsg(`رفع جميع الوثائق إجباري للمتابعة (${missingDocs.map((d) => d.label).join("، ")})`);
+      setErrorMsg(`رفع جميع الوثائق الإجبارية مطلوب للمتابعة (${missingDocs.map((d) => d.label).join("، ")})`);
       return;
     }
     if (!consentChecked) {
@@ -358,6 +446,10 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
   };
 
   const handleConfirm = async () => {
+    if (channelMode === "public" && !otpVerified) {
+      setErrorMsg("يرجى إرسال وتأكيد رمز التحقق (OTP) المرسل إلى بريدك الإلكتروني قبل تأكيد التسجيل.");
+      return;
+    }
     setSubmitting(true);
     setErrorMsg(null);
     const activeBranch =
@@ -417,34 +509,62 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
         return;
       }
 
-      // PUBLIC REGISTRATION FLOW: create draft -> upload docs -> confirm
+      // PUBLIC REGISTRATION FLOW:
+      // 1. Create Pre-Registration (48h) so it appears immediately in Agent & GM Portals
+      const firstItem = selectedItems[0];
+      const preRes = await fetch("/api/v1/public/pre-registrations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          branch_id: studyMode === "presentiel" ? Number(selectedBranchId) : 1,
+          branch_name: studyMode === "online" ? "التعليم عن بُعد (أونلاين)" : activeBranch.name,
+          student_name: `${firstName.trim()} ${lastName.trim()}`,
+          phone: phone.trim(),
+          email: email.trim(),
+          parent_phone: isMinor ? guardianPhone.trim() : "",
+          track_name: selectedItems.map((i) => i.formation_name).join(" + ") || "مسار تكويني",
+          group_code: firstItem?.group_code || "GEN-01",
+          fee_amount: finalPrice,
+          notes: `تسجيل أولي عبر الموقع (${studyMode === "online" ? "أونلاين" : "حضوري"}) • المستوى: ${schoolLevel}${email.trim() ? ` • ${email.trim()}` : ""}`,
+        }),
+      });
+
+      if (!preRes.ok) {
+        const errData = await preRes.json().catch(() => ({}));
+        throw new Error(errData.detail || "تعذر حفظ طلب التسجيل الأولي");
+      }
+      const preData = await preRes.json();
+
+      // 2. Also save draft + upload attached files to inscription catalog
       const draftRes = await fetch("/api/v1/inscription/drafts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           mode: studyMode,
-          branch_id: studyMode === "presentiel" ? selectedBranchId : null,
-          first_name: firstName.trim(),
-          last_name: lastName.trim(),
-          phone: phone.trim(),
-          email: email.trim() || undefined,
-          birth_date: dob || undefined,
-          gender,
-          address: `${wilaya} ${address}`.trim(),
-          education_level_detail: schoolLevel,
-          guardian_name: isMinor ? guardianName.trim() : undefined,
-          guardian_phone: isMinor ? guardianPhone.trim() : undefined,
-          items: selectedItems.map((it) => ({
-            formation_id: it.formation_id,
-            group_id: it.group_id,
-          })),
+          branch_id: studyMode === "presentiel" ? Number(selectedBranchId) : null,
+          payload: {
+            pre_code: preData.pre_code,
+            first_name: firstName.trim(),
+            last_name: lastName.trim(),
+            phone: phone.trim(),
+            email: email.trim() || undefined,
+            birth_date: dob || undefined,
+            gender,
+            address: `${wilaya} ${address}`.trim(),
+            education_level_detail: schoolLevel,
+            guardian_name: isMinor ? guardianName.trim() : undefined,
+            guardian_phone: isMinor ? guardianPhone.trim() : undefined,
+            items: selectedItems.map((it) => ({
+              formation_id: it.formation_id,
+              group_id: it.group_id,
+            })),
+          },
         }),
-      });
+      }).catch(() => null);
 
-      const draftData = draftRes.ok ? await draftRes.json() : null;
+      const draftData = draftRes && draftRes.ok ? await draftRes.json() : null;
       const draftKey = draftData?.draft_key;
 
-      // Upload attached files if draft_key exists
       if (draftKey) {
         for (const doc of Object.values(uploadedDocs)) {
           if (doc.file) {
@@ -455,44 +575,20 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
             await fetch("/api/v1/inscription/documents/upload", { method: "POST", body: fd }).catch(() => {});
           }
         }
-
-        const confirmRes = await fetch("/api/v1/inscription/confirm", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            draft_key: draftKey,
-            first_name: firstName.trim(),
-            last_name: lastName.trim(),
-            phone: phone.trim(),
-            email: email.trim() || undefined,
-          }),
-        });
-        const confData = confirmRes.ok ? await confirmRes.json() : null;
-        setSuccessData({
-          reference: confData?.receipt_number || `DF-${Math.floor(100000 + Math.random() * 900000)}`,
-          studentName: `${firstName} ${lastName}`,
-          branchName: studyMode === "online" ? "الدراسة عن بعد (أونلاين)" : activeBranch.name,
-          branchPhone: activeBranch.phone || "0550 00 00 00",
-          items: selectedItems,
-          docsCount: Object.keys(uploadedDocs).length,
-          finalPrice,
-          pdfUrl: confData?.pdf_url,
-        });
-        setStep("success");
-      } else {
-        setSuccessData({
-          reference: `DF-${Math.floor(100000 + Math.random() * 900000)}`,
-          studentName: `${firstName} ${lastName}`,
-          branchName: studyMode === "online" ? "الدراسة عن بعد (أونلاين)" : activeBranch.name,
-          branchPhone: activeBranch.phone || "0550 00 00 00",
-          items: selectedItems,
-          docsCount: Object.keys(uploadedDocs).length,
-          finalPrice,
-        });
-        setStep("success");
       }
-    } catch {
-      setErrorMsg("تعذر إرسال طلب التسجيل، يرجى المحاولة مرة أخرى.");
+
+      setSuccessData({
+        reference: preData?.pre_code || `PRE-${Math.floor(100000 + Math.random() * 900000)}`,
+        studentName: `${firstName} ${lastName}`,
+        branchName: studyMode === "online" ? "الدراسة عن بعد (أونلاين)" : activeBranch.name,
+        branchPhone: activeBranch.phone || "0550 00 00 00",
+        items: selectedItems,
+        docsCount: Object.keys(uploadedDocs).length,
+        finalPrice,
+      });
+      setStep("success");
+    } catch (err: any) {
+      setErrorMsg(err?.message || "تعذر إرسال طلب التسجيل، يرجى المحاولة مرة أخرى.");
     } finally {
       setSubmitting(false);
     }
@@ -646,10 +742,16 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
             <div className="bg-white rounded-3xl p-6 border border-[#ffe7ff] shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <h2 className="text-base font-extrabold text-[#2f003b]">2. يرجى اختيار الفرع</h2>
-                {channelMode === "agent" && (
+                {channelMode === "agent" && !allowAllBranches && (
                   <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[#ffe7ff] text-[#4a1257] text-[11px] font-bold">
                     <Lock className="w-3 h-3" />
                     <span>فرع العون: {agentBranchName}</span>
+                  </span>
+                )}
+                {allowAllBranches && (
+                  <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                    <Building2 className="w-3 h-3" />
+                    <span>جميع الفروع متاحة للاختيار</span>
                   </span>
                 )}
               </div>
@@ -657,7 +759,7 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {branches.map((b) => {
                   const active = Number(selectedBranchId) === Number(b.id);
-                  const locked = channelMode === "agent" && Number(agentBranchId) !== Number(b.id);
+                  const locked = channelMode === "agent" && !allowAllBranches && Number(agentBranchId) !== Number(b.id);
                   return (
                     <button
                       key={b.id}
@@ -835,8 +937,22 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-[#4e444e] mb-1">البريد الإلكتروني</label>
-                <input type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} className="w-full p-2.5 rounded-xl border border-[#d1c2cf] bg-[#fff7fb] font-mono" />
+                <label className="block text-[#4e444e] mb-1">
+                  البريد الإلكتروني {channelMode === "public" && <span className="text-[#ba1a1a]">*</span>}
+                </label>
+                <input
+                  type="email"
+                  required={channelMode === "public"}
+                  dir="ltr"
+                  value={email}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setOtpSent(false);
+                    setOtpVerified(false);
+                    setOtpMessage(null);
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-[#d1c2cf] bg-[#fff7fb] font-mono"
+                />
               </div>
               <div className="sm:col-span-2">
                 <label className="block text-[#4e444e] mb-1">العنوان</label>
@@ -888,42 +1004,82 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
           )}
 
           {/* Required Documents */}
-          <div className="bg-white rounded-3xl p-6 border border-[#ffe7ff] shadow-sm space-y-4">
+          <div className="bg-white rounded-3xl p-6 border border-[#ffe7ff] shadow-sm space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-extrabold text-[#2f003b]">الوثائق المطلوبة *</h2>
               <span className="text-[11px] font-bold text-[#ba1a1a]">
                 رفع جميع الوثائق الثلاث إجباري لإتمام التسجيل
               </span>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {REQUIRED_DOCS.map((doc) => {
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              {requiredDocs.map((doc) => {
                 const uploaded = uploadedDocs[doc.key];
+                const isDeclaration = doc.key === "registration_declaration";
+
+                const handleDownloadDefaultDeclaration = () => {
+                  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${doc.label}</title><style>body{font-family:Arial,sans-serif;padding:40px;line-height:2;max-width:720px;margin:auto;}h2{text-align:center;color:#2f003b;border-bottom:2px solid #2f003b;padding-bottom:10px;}.box{border:1px dashed #999;padding:20px;margin-top:30px;height:100px;}</style></head><body><h2>${doc.label}</h2><p>أنا الموقع(ة) أدناه، السيد(ة): .......................................................</p><p>تاريخ ومكان الميلاد: .............................. رقم الهاتف: ..............................</p><p>أصرّح بشرفي بصحة المعلومات المقدمة وألتزم بالنظام الداخلي للمعهد الدولي لتعليم اللغات.</p><div class="box">التاريخ والإمضاء:</div></body></html>`;
+                  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `${doc.label.replace(/\s+/g, "_")}.html`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                };
+
                 return (
-                  <div key={doc.key} className="p-4 rounded-2xl border border-[#ffe7ff] bg-[#fff7fb] space-y-2.5 text-xs">
-                    <div className="font-extrabold text-[#2f003b] flex items-center justify-between">
-                      <span>{doc.label} <span className="text-[#ba1a1a]">*</span></span>
-                      {uploaded && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const copy = { ...uploadedDocs };
-                            delete copy[doc.key];
-                            setUploadedDocs(copy);
-                          }}
-                          className="text-[#ba1a1a] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                  <div key={doc.key} className="p-3 rounded-xl border border-[#ffe7ff] bg-[#fff7fb] space-y-2 text-xs flex flex-col justify-between">
+                    <div className="space-y-1.5">
+                      <div className="font-extrabold text-[#2f003b] flex items-center justify-between gap-1">
+                        <span className="truncate">{doc.label} <span className="text-[#ba1a1a]">*</span></span>
+                        {uploaded && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const copy = { ...uploadedDocs };
+                              delete copy[doc.key];
+                              setUploadedDocs(copy);
+                            }}
+                            className="text-[#ba1a1a] cursor-pointer shrink-0"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
+
+                      {isDeclaration && (
+                        <div className="flex items-center justify-between gap-2">
+                          {declarationFileUrl ? (
+                            <a
+                              href={declarationFileUrl}
+                              download={declarationFileName || "تصريح_التسجيل.pdf"}
+                              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#2f003b] hover:bg-[#4a1257] text-[#fee083] font-extrabold text-[11px] transition-colors"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>تحميل وثيقة النموذج</span>
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={handleDownloadDefaultDeclaration}
+                              className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#2f003b] hover:bg-[#4a1257] text-[#fee083] font-extrabold text-[11px] transition-colors cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" />
+                              <span>تحميل وثيقة النموذج</span>
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
+
                     {uploaded ? (
-                      <div className="p-2 rounded-xl bg-emerald-50 text-emerald-800 font-bold truncate">
+                      <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 text-emerald-800 font-bold truncate text-[11px]">
                         ✓ {uploaded.file_name}
                       </div>
                     ) : (
-                      <label className="flex items-center justify-center gap-2 p-3 rounded-xl border border-dashed border-[#4a1257]/40 bg-white text-[#4a1257] font-bold cursor-pointer hover:bg-[#ffeffd]">
-                        <Upload className="w-4 h-4" />
-                        <span>اختيار ملف / صورة</span>
+                      <label className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg border border-dashed border-[#4a1257]/40 bg-white text-[#4a1257] font-bold text-[11px] cursor-pointer hover:bg-[#ffeffd]">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{isDeclaration ? "رفع الوثيقة الممضاة" : "اختيار ملف / صورة"}</span>
                         <input
                           type="file"
                           className="hidden"
@@ -935,6 +1091,50 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
                   </div>
                 );
               })}
+            </div>
+
+            {/* Optional Document: School Certificate / Transcript */}
+            <div className="pt-2 border-t border-[#ffe7ff]">
+              <div className="p-3 rounded-xl border border-[#d1c2cf]/60 bg-[#FAF8FC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                <div className="font-extrabold text-[#2f003b] flex items-center gap-2">
+                  <span>شهادة مدرسية أو كشف نقاط</span>
+                  <span className="px-2 py-0.5 rounded-full bg-[#ffeffd] text-[#4a1257] border border-[#ffe7ff] text-[10px] font-bold">
+                    اختياري
+                  </span>
+                </div>
+
+                {uploadedDocs.school_cert ? (
+                  <div className="flex items-center gap-2">
+                    <span className="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 font-bold truncate max-w-[200px] text-[11px]">
+                      ✓ {uploadedDocs.school_cert.file_name}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const copy = { ...uploadedDocs };
+                        delete copy.school_cert;
+                        setUploadedDocs(copy);
+                      }}
+                      className="text-[#ba1a1a] cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex items-center justify-center gap-1.5 py-1.5 px-3.5 rounded-lg border border-dashed border-[#80737f]/40 bg-white text-[#4e444e] font-bold text-[11px] cursor-pointer hover:bg-[#ffeffd] hover:text-[#2f003b] shrink-0">
+                    <Upload className="w-3.5 h-3.5" />
+                    <span>اختيار ملف / صورة (اختياري)</span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept="image/*,.pdf"
+                      onChange={(e) =>
+                        handleFilePick("school_cert", "شهادة مدرسية أو كشف نقاط", e.target.files?.[0] || null)
+                      }
+                    />
+                  </label>
+                )}
+              </div>
             </div>
 
             <label className="flex items-center gap-2.5 pt-2 text-xs font-bold text-[#291230] cursor-pointer">
@@ -1002,7 +1202,7 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
                 <div>الاسم الكامل: <strong className="text-[#2f003b]">{firstName} {lastName}</strong></div>
                 <div>الهاتف: <strong className="font-mono" dir="ltr">{phone}</strong></div>
                 <div>الفرع / النمط: <strong>{studyMode === "online" ? "أونلاين" : branches.find((b) => Number(b.id) === Number(selectedBranchId))?.name}</strong></div>
-                <div>الوثائق المرفقة: <strong>{Object.keys(uploadedDocs).length} / {REQUIRED_DOCS.length}</strong></div>
+                <div>الوثائق الإجبارية المرفقة: <strong>{requiredDocs.filter((d) => uploadedDocs[d.key]).length} / {requiredDocs.length}</strong></div>
               </div>
             </div>
 
@@ -1105,6 +1305,68 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
                 </div>
               </div>
 
+              {/* Email OTP Verification in Step 3 (Review & Confirm) */}
+              {channelMode === "public" && (
+                <div className="p-4 rounded-2xl bg-[#fff7fb] border border-[#4a1257]/30 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div>
+                      <div className="font-extrabold text-[#2f003b] flex items-center gap-1.5">
+                        <span>تأكيد البريد الإلكتروني برمز التحقق (OTP)</span>
+                        <span className="text-[#ba1a1a]">*</span>
+                      </div>
+                      <div className="text-[11px] text-[#4e444e] font-mono" dir="ltr">
+                        {email}
+                      </div>
+                    </div>
+                    {!otpVerified && (
+                      <button
+                        type="button"
+                        disabled={otpBusy}
+                        onClick={handleSendRegOtp}
+                        className="px-3.5 py-2 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-[#fee083] font-bold text-[11px] cursor-pointer disabled:opacity-60"
+                      >
+                        {otpBusy ? "جاري الإرسال..." : otpSent ? "إعادة إرسال الرمز" : "إرسال رمز التحقق (OTP)"}
+                      </button>
+                    )}
+                  </div>
+
+                  {otpSent && !otpVerified && (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="text"
+                        maxLength={6}
+                        dir="ltr"
+                        value={otpInput}
+                        onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                        placeholder="أدخل الرمز (6 أرقام)"
+                        className="flex-1 p-2.5 rounded-xl border border-[#4a1257]/40 bg-white font-mono text-center text-xs font-bold"
+                      />
+                      <button
+                        type="button"
+                        disabled={otpBusy || otpInput.length !== 6}
+                        onClick={handleVerifyRegOtp}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer disabled:opacity-50"
+                      >
+                        تأكيد الرمز
+                      </button>
+                    </div>
+                  )}
+
+                  {otpVerified ? (
+                    <div className="text-xs text-emerald-700 font-bold">
+                      ✓ تم التحقق من البريد الإلكتروني بنجاح
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-[#ba1a1a] font-bold">
+                      إدخال وتأكيد رمز التحقق (OTP) إجباري لإتمام التسجيل.
+                    </div>
+                  )}
+                  {otpMessage && !otpVerified && (
+                    <div className="text-[11px] text-[#4a1257] font-semibold">{otpMessage}</div>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center justify-between pt-3 gap-3">
                 <button
                   type="button"
@@ -1115,9 +1377,9 @@ export const UnifiedStudentRegistration: React.FC<UnifiedRegistrationProps> = ({
                 </button>
                 <button
                   type="button"
-                  disabled={submitting}
+                  disabled={submitting || (channelMode === "public" && !otpVerified)}
                   onClick={handleConfirm}
-                  className="flex-1 px-6 py-3 rounded-2xl bg-[#4a1257] hover:bg-[#2f003b] text-[#fee083] font-extrabold text-sm cursor-pointer shadow-md disabled:opacity-50"
+                  className="flex-1 px-6 py-3 rounded-2xl bg-[#4a1257] hover:bg-[#2f003b] text-[#fee083] font-extrabold text-sm cursor-pointer shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {submitting
                     ? "جاري الحفظ والتأكيد..."

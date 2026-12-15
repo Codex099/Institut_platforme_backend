@@ -34,6 +34,7 @@ function AdminPortalContent() {
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   // Core Data States
   const [adminName, setAdminName] = useState("د. عبد الرحمن بن مهيدي");
@@ -95,11 +96,17 @@ function AdminPortalContent() {
         fetch("/api/v1/teachers/accounts/all", { headers }),
         fetch("/api/v1/approvals", { headers }),
         fetch("/api/v1/approvals/central-transfers", { headers }),
-        fetch("/api/v1/public/offers/all"),
+        fetch("/api/v1/public/offers/all", { headers }),
         fetch("/api/v1/public/site-content"),
         fetch("/api/v1/approvals/testimonials", { headers }),
         fetch("/api/v1/approvals/settings", { headers }),
       ]);
+
+      if (ovRes.status === 401 || brRes.status === 401) {
+        setSessionExpired(true);
+      } else {
+        setSessionExpired(false);
+      }
 
       if (ovRes.ok) setCentralOverview(await ovRes.json());
       if (brRes.ok) setBranches(await brRes.json());
@@ -214,6 +221,19 @@ function AdminPortalContent() {
         />
 
         <main className="p-4 sm:p-6 lg:p-8 pb-24 sm:pb-10 w-full max-w-[1600px] mx-auto">
+          {sessionExpired && (
+            <div className="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-900 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm font-bold">
+              <span>
+                انتهت صلاحية جلسة الدخول أو لم يتم تسجيل الدخول بحساب المدير العام — يرجى تسجيل الدخول لإظهار البيانات.
+              </span>
+              <a
+                href="/login"
+                className="px-4 py-2 rounded-xl bg-[#2f003b] text-[#fee083] font-extrabold text-xs shrink-0 text-center"
+              >
+                تسجيل الدخول الآن
+              </a>
+            </div>
+          )}
           {activeTab === "overview" && (
             <AdminOverviewTab
               adminName={adminName}

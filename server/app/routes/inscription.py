@@ -588,6 +588,19 @@ def send_inscription_otp(data: SendOtpPayload, request: Request, db: Session = D
     }
 
 
+class VerifyOtpPayload(BaseModel):
+    email: str
+    otp_code: str = Field(..., min_length=6, max_length=6)
+    purpose: str = "registration"
+
+
+@router.post("/otp/verify")
+def verify_inscription_otp(data: VerifyOtpPayload, db: Session = Depends(get_db)):
+    clean_email = sanitize_text(data.email, 180).lower()
+    verify_and_consume_otp(db, target=clean_email, otp_code=data.otp_code, purpose=data.purpose or "registration")
+    return {"status": "SUCCESS", "verified": True, "message": "تم التحقق من البريد الإلكتروني بنجاح."}
+
+
 @router.post("/confirm")
 def confirm_inscription(data: ConfirmRegistrationRequest, request: Request, db: Session = Depends(get_db)):
     ip = request.client.host if request.client else "unknown"

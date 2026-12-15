@@ -29,6 +29,7 @@ import {
   Clock,
 } from "lucide-react";
 import { downloadCSV } from "@/lib/exportExcel";
+import { UnifiedStudentRegistration } from "@/components/registration/UnifiedStudentRegistration";
 import { BranchItem, StudentRecord, authHeaders } from "./types";
 
 interface AdminStudentsTabProps {
@@ -55,6 +56,75 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
   const [sPhone, setSPhone] = useState("");
   const [sEmail, setSEmail] = useState("");
   const [sBranchId, setSBranchId] = useState<number>(branches[0]?.id || 1);
+
+  // Branch Transfer Modal
+  const [isTransferOpen, setIsTransferOpen] = useState(false);
+  const [transferTargetBranchId, setTransferTargetBranchId] = useState<number>(branches[0]?.id || 1);
+  const [transferGroups, setTransferGroups] = useState<any[]>([]);
+  const [transferGroupSearch, setTransferGroupSearch] = useState("");
+  const [transferTargetGroupCode, setTransferTargetGroupCode] = useState("");
+  const [loadingTransferGroups, setLoadingTransferGroups] = useState(false);
+  const [transferSaving, setTransferSaving] = useState(false);
+
+  useEffect(() => {
+    if (!isTransferOpen || !transferTargetBranchId) return;
+    setLoadingTransferGroups(true);
+    setTransferTargetGroupCode("");
+    setTransferGroupSearch("");
+    fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${transferTargetBranchId}`, {
+      headers: authHeaders(),
+    })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        setTransferGroups(Array.isArray(data) ? data : []);
+      })
+      .catch(() => setTransferGroups([]))
+      .finally(() => setLoadingTransferGroups(false));
+  }, [isTransferOpen, transferTargetBranchId]);
+
+  const filteredTransferGroups = transferGroups.filter((g) => {
+    const q = transferGroupSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (g.group_code || "").toLowerCase().includes(q) ||
+      (g.track_name || "").toLowerCase().includes(q) ||
+      (g.teacher_name || "").toLowerCase().includes(q)
+    );
+  });
+
+  const handleTransferStudent = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedStudent) return;
+    setTransferSaving(true);
+    try {
+      const res = await fetch(`/api/v1/students/${selectedStudent.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ branch_id: transferTargetBranchId }),
+      });
+      if (res.ok) {
+        const targetBranch = branches.find((b) => Number(b.id) === Number(transferTargetBranchId));
+        setSelectedStudent({
+          ...selectedStudent,
+          branch_id: transferTargetBranchId,
+          branch_name: targetBranch?.name || selectedStudent.branch_name,
+        });
+        setIsTransferOpen(false);
+        await fetchStudents();
+        const grpMsg = transferTargetGroupCode ? ` (الفوج: ${transferTargetGroupCode})` : "";
+        onToast(
+          `تم تحويل الطالب "${selectedStudent.full_name || `${selectedStudent.first_name || ""} ${selectedStudent.last_name || ""}`.trim()}" إلى "${targetBranch?.name || "الفرع الجديد"}"${grpMsg} بنجاح!`
+        );
+      } else {
+        const err = await res.json().catch(() => ({}));
+        onToast(err.detail || "تعذر تحويل الطالب إلى الفرع المختار");
+      }
+    } catch {
+      onToast("خطأ في الاتصال بالخادم");
+    } finally {
+      setTransferSaving(false);
+    }
+  };
 
   const fetchStudents = useCallback(async () => {
     setLoading(true);
@@ -330,7 +400,10 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
 
             <button
               type="button"
-              onClick={() => onToast("يمكن تغيير الفوج أو الفرع من وحدة التسجيلات")}
+              onClick={() => {
+                setTransferTargetBranchId(selectedStudent.branch_id || branches[0]?.id || 1);
+                setIsTransferOpen(true);
+              }}
               className="px-4 py-2 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#2f003b] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <ArrowLeftRight className="w-3.5 h-3.5 text-[#4a1257]" />
@@ -625,6 +698,135 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
             </div>
           </div>
         </div>
+
+        {/* Branch Transfer Modal (inside student detail view) */}
+        {isTransferOpen && (
+          <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-[#ffe7ff] text-right" dir="rtl">
+              <div className="flex items-center justify-between pb-4 border-b border-[#ffe7ff] mb-4">
+                <h3 className="font-extrabold text-base text-[#2f003b] flex items-center gap-2">
+                  <ArrowLeftRight className="w-4 h-4 text-[#4a1257]" />
+                  <span>تحويل الطالب إلى فرع آخر</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setIsTransferOpen(false)}
+                  className="text-[#80737f] p-1 cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+              <form onSubmit={handleTransferStudent} className="space-y-4 text-xs font-bold">
+                <div className="p-3 rounded-xl bg-[#fff7fb] border border-[#ffe7ff] space-y-1">
+                  <div className="text-[#4e444e]">الطالب:</div>
+                  <div className="text-sm font-extrabold text-[#2f003b]">
+                    {selectedStudent.full_name || `${selectedStudent.first_name || ""} ${selectedStudent.last_name || ""}`.trim()}
+                  </div>
+                  <div className="text-[11px] text-[#80737f]">
+                    الفرع الحالي:{" "}
+                    <span className="text-[#4a1257] font-bold">
+                      {selectedStudent.branch_name ||
+                        branches.find((b) => Number(b.id) === Number(selectedStudent.branch_id))?.name ||
+                        "—"}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block mb-1.5 text-[#2f003b]">الفرع الجديد المراد التحويل إليه *</label>
+                  <select
+                    value={transferTargetBranchId}
+                    onChange={(e) => setTransferTargetBranchId(Number(e.target.value))}
+                    disabled={Boolean(lockedBranchId)}
+                    className="w-full p-2.5 rounded-xl border border-[#d1c2cf] bg-[#fff7fb] outline-none disabled:opacity-60"
+                  >
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>
+                        {b.name} {b.city ? `(${b.city})` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Search & Select Available Group in Selected Branch */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <label className="text-[#2f003b]">الأفواج المتوفرة في الفرع المختار</label>
+                    <span className="text-[11px] text-[#80737f]">
+                      {loadingTransferGroups ? "جاري الجلب..." : `${filteredTransferGroups.length} فوج`}
+                    </span>
+                  </div>
+
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 text-[#80737f] absolute top-1/2 right-3 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={transferGroupSearch}
+                      onChange={(e) => setTransferGroupSearch(e.target.value)}
+                      placeholder="اكتب اسم الفوج أو المادة للبحث..."
+                      className="w-full pr-8 pl-3 py-2 rounded-xl border border-[#d1c2cf] bg-[#fff7fb] text-xs outline-none focus:border-[#4a1257]"
+                    />
+                  </div>
+
+                  <div className="max-h-44 overflow-y-auto space-y-1.5 pr-0.5">
+                    {loadingTransferGroups ? (
+                      <div className="py-4 text-center text-[#80737f]">جاري تحميل أفواج الفرع...</div>
+                    ) : filteredTransferGroups.length === 0 ? (
+                      <div className="py-4 text-center text-[#80737f] bg-[#fff7fb] rounded-xl border border-[#ffe7ff]">
+                        لا توجد أفواج مطابقة في هذا الفرع (يمكنك تأكيد التحويل للفرع مباشرة)
+                      </div>
+                    ) : (
+                      filteredTransferGroups.map((g, idx) => {
+                        const code = g.group_code || `GRP-${g.id || idx}`;
+                        const active = transferTargetGroupCode === code;
+                        return (
+                          <button
+                            key={g.id || `${code}-${idx}`}
+                            type="button"
+                            onClick={() => setTransferTargetGroupCode(active ? "" : code)}
+                            className={`w-full text-right p-2.5 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-2 ${
+                              active
+                                ? "bg-[#4a1257] text-white border-[#4a1257]"
+                                : "bg-[#fff7fb] text-[#2f003b] border-[#ffe7ff] hover:border-[#4a1257]/40"
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="font-extrabold truncate">
+                                {code} — {g.track_name || "مسار تكويني"}
+                              </div>
+                              <div className={`text-[10px] mt-0.5 ${active ? "text-[#fddfff]" : "text-[#80737f]"}`}>
+                                {g.day_of_week || ""} {g.start_time ? `(${g.start_time} - ${g.end_time || ""})` : ""}
+                                {g.teacher_name ? ` • ${g.teacher_name}` : ""}
+                              </div>
+                            </div>
+                            {active && <CheckCircle2 className="w-4 h-4 text-[#fee083] shrink-0" />}
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsTransferOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-[#d1c2cf] cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={transferSaving}
+                    className="px-5 py-2 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-[#fee083] font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    {transferSaving ? "جاري التحويل..." : "تأكيد التحويل"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -778,8 +980,55 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
         </div>
       </div>
 
-      {/* Add / Edit Student Modal */}
-      {isAddOpen && (
+      {/* Add Student Modal (Unified Portal just like Agent) */}
+      {isAddOpen && !editingStudent && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="bg-[#fff7fb] rounded-3xl max-w-5xl w-full shadow-2xl border border-[#ffe7ff] overflow-hidden my-4" dir="rtl">
+            <div className="bg-[#2f003b] text-white px-6 py-4 flex items-center justify-between">
+              <div className="flex items-center gap-2.5">
+                <Plus className="w-5 h-5 text-[#fee083]" />
+                <h3 className="font-extrabold text-sm sm:text-base">
+                  بوابة تسجيل الطلبة الموحدة — تسجيل طالب جديد
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddOpen(false)}
+                className="text-white/75 hover:text-white p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="p-4 sm:p-6 max-h-[85vh] overflow-y-auto">
+              <UnifiedStudentRegistration
+                channelMode="agent"
+                allowAllBranches={!lockedBranchId}
+                agentBranchId={lockedBranchId || branches[0]?.id || 1}
+                agentBranchName={
+                  branches.find((b) => Number(b.id) === Number(lockedBranchId || branches[0]?.id))?.name ||
+                  "الفرع المعتمد"
+                }
+                onAgentComplete={async (payload) => {
+                  const res = await fetch("/api/v1/branch-portal/enrollments", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", ...authHeaders() },
+                    body: JSON.stringify(payload),
+                  });
+                  if (!res.ok) {
+                    const err = await res.json().catch(() => ({}));
+                    throw new Error(err.detail || "تعذر تسجيل الطالب");
+                  }
+                  await fetchStudents();
+                  onToast("تم تسجيل الطالب وتقييده بنجاح!");
+                }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Edit Student Modal */}
+      {isAddOpen && editingStudent && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-[#ffe7ff] text-right" dir="rtl">
             <div className="flex items-center justify-between pb-4 border-b border-[#ffe7ff] mb-4">
@@ -842,6 +1091,76 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
                 </button>
                 <button type="submit" className="px-5 py-2 rounded-xl bg-[#4a1257] text-[#fee083] font-extrabold cursor-pointer">
                   {editingStudent ? "حفظ التعديلات" : "حفظ الطالب"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Branch Transfer Modal */}
+      {isTransferOpen && selectedStudent && (
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-[#ffe7ff] text-right" dir="rtl">
+            <div className="flex items-center justify-between pb-4 border-b border-[#ffe7ff] mb-4">
+              <h3 className="font-extrabold text-base text-[#2f003b] flex items-center gap-2">
+                <ArrowLeftRight className="w-4 h-4 text-[#4a1257]" />
+                <span>تحويل الطالب إلى فرع آخر</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => setIsTransferOpen(false)}
+                className="text-[#80737f] p-1 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <form onSubmit={handleTransferStudent} className="space-y-4 text-xs font-bold">
+              <div className="p-3 rounded-xl bg-[#fff7fb] border border-[#ffe7ff] space-y-1">
+                <div className="text-[#4e444e]">الطالب:</div>
+                <div className="text-sm font-extrabold text-[#2f003b]">
+                  {selectedStudent.full_name || `${selectedStudent.first_name || ""} ${selectedStudent.last_name || ""}`.trim()}
+                </div>
+                <div className="text-[11px] text-[#80737f]">
+                  الفرع الحالي:{" "}
+                  <span className="text-[#4a1257] font-bold">
+                    {selectedStudent.branch_name ||
+                      branches.find((b) => Number(b.id) === Number(selectedStudent.branch_id))?.name ||
+                      "—"}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block mb-1.5 text-[#2f003b]">الفرع الجديد المراد التحويل إليه *</label>
+                <select
+                  value={transferTargetBranchId}
+                  onChange={(e) => setTransferTargetBranchId(Number(e.target.value))}
+                  disabled={Boolean(lockedBranchId)}
+                  className="w-full p-2.5 rounded-xl border border-[#d1c2cf] bg-[#fff7fb] outline-none disabled:opacity-60"
+                >
+                  {branches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} {b.city ? `(${b.city})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="pt-2 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsTransferOpen(false)}
+                  className="px-4 py-2 rounded-xl border border-[#d1c2cf] cursor-pointer"
+                >
+                  إلغاء
+                </button>
+                <button
+                  type="submit"
+                  disabled={transferSaving}
+                  className="px-5 py-2 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-[#fee083] font-extrabold cursor-pointer disabled:opacity-60"
+                >
+                  {transferSaving ? "جاري التحويل..." : "تأكيد التحويل"}
                 </button>
               </div>
             </form>

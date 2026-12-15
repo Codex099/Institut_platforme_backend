@@ -265,6 +265,72 @@ class EmailService:
         print("=" * 50 + "\n")
         return True
 
+    @classmethod
+    def send_registration_confirmation_email(
+        cls,
+        to_email: str,
+        student_name: str,
+        pre_code: str,
+        branch_name: str,
+        track_name: str,
+        group_code: str,
+        fee_amount: float,
+    ) -> bool:
+        """Envoie un email de confirmation de pré-inscription avec les détails de réservation."""
+        subject = f"تأكيد استلام طلب التسجيل ({pre_code}) - {settings.BREVO_SENDER_NAME}"
+        html_content = f"""
+        <div dir="rtl" style="font-family: Arial, sans-serif; max-width: 600px; margin: auto; border: 1px solid #ffe7ff; border-radius: 16px; overflow: hidden; background: #ffffff;">
+          <div style="background: #2f003b; color: #ffffff; padding: 24px; text-align: center;">
+            <h2 style="margin: 0; color: #fee083;">تم استلام وتأكيد طلب التسجيل بنجاح</h2>
+            <p style="margin: 8px 0 0; font-size: 13px; color: #f5d8ff;">{settings.BREVO_SENDER_NAME}</p>
+          </div>
+          <div style="padding: 24px; color: #291230; font-size: 14px; line-height: 1.8;">
+            <p>مرحباً <strong>{student_name}</strong>،</p>
+            <p>نشكرك على التسجيل في المعهد الدولي لتعليم اللغات. تم حفظ طلبك وحجز مقعدك الأولي بنجاح:</p>
+            <div style="background: #fff7fb; border: 1px solid #ffe7ff; border-radius: 12px; padding: 16px; margin: 16px 0;">
+              <p style="margin: 4px 0;"><strong>رمز الحجز المرجعي:</strong> <span style="color: #4a1257; font-family: monospace;">{pre_code}</span></p>
+              <p style="margin: 4px 0;"><strong>الفرع / النمط:</strong> {branch_name}</p>
+              <p style="margin: 4px 0;"><strong>المسار التعليمي:</strong> {track_name}</p>
+              <p style="margin: 4px 0;"><strong>الفوج:</strong> <span style="font-family: monospace;">{group_code}</span></p>
+              <p style="margin: 4px 0;"><strong>المبلغ الإجمالي:</strong> <strong style="color: #047857;">{int(round(fee_amount)):,} دج</strong></p>
+            </div>
+            <p style="font-size: 13px; color: #4e444e;">يرجى التوجه إلى إدارة الفرع خلال <strong>48 ساعة</strong> مصحوباً برمز الحجز المرجعي لإتمام تسديد الرسوم وتثبيت المقعد نهائياً.</p>
+          </div>
+        </div>
+        """
+
+        if settings.SMTP_HOST and settings.SMTP_USER and settings.SMTP_PASSWORD:
+            if cls.send_via_smtp(to_email=to_email, subject=subject, html_content=html_content):
+                return True
+
+        api_key = settings.BREVO_API_KEY.strip() if settings.BREVO_API_KEY else ""
+        if api_key:
+            payload = {
+                "sender": {
+                    "name": settings.BREVO_SENDER_NAME,
+                    "email": settings.BREVO_SENDER_EMAIL,
+                },
+                "to": [{"email": to_email, "name": student_name or to_email}],
+                "subject": subject,
+                "htmlContent": html_content,
+            }
+            headers = {
+                "accept": "application/json",
+                "api-key": api_key,
+                "content-type": "application/json",
+            }
+            try:
+                with httpx.Client(timeout=10.0) as client:
+                    response = client.post(settings.BREVO_API_URL, json=payload, headers=headers)
+                    if response.status_code in (200, 201, 202):
+                        logger.info("✅ Email confirmation inscription envoyé via Brevo à %s", to_email)
+                        return True
+                    logger.error("❌ Échec confirmation inscription Brevo (%s): %s", response.status_code, response.text)
+            except Exception as e:
+                logger.error("❌ Exception confirmation inscription Brevo : %s", e)
+
+        return False
+
 
 email_service = EmailService()
 

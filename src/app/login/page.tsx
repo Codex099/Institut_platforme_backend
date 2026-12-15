@@ -82,6 +82,7 @@ export default function LoginPage() {
 
       const tokenData = await res.json();
       localStorage.setItem("token", tokenData.access_token);
+      localStorage.setItem("access_token", tokenData.access_token);
 
       const meRes = await fetch("/api/v1/auth/me", {
         headers: {

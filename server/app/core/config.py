@@ -72,8 +72,8 @@ class Settings(BaseSettings):
     # Email & OTP (Brevo or SMTP)
     BREVO_API_KEY: Optional[str] = ""
     BREVO_API_URL: str = "https://api.brevo.com/v3"
-    BREVO_SENDER_EMAIL: str = "contact@ecole-chlef.dz"
-    BREVO_SENDER_NAME: str = "Dar El Fassaha"
+    BREVO_SENDER_EMAIL: str = "internationalinstituteofteachi@gmail.com"
+    BREVO_SENDER_NAME: str = "English Institute"
     
     # Standard SMTP (Gmail, Outlook, Hostinger, etc.)
     SMTP_HOST: Optional[str] = ""

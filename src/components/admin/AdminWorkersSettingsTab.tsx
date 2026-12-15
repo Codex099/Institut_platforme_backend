@@ -785,6 +785,94 @@ export const AdminWorkersSettingsTab: React.FC<AdminWorkersSettingsTabProps> = (
               </div>
             </div>
 
+            <div className="md:col-span-2 pt-4 mt-2 border-t border-[#ffe7ff] space-y-4">
+              <div>
+                <h3 className="text-sm font-extrabold text-[#2f003b]">وثيقة تصريح التسجيل في بوابة التسجيل (الوثيقة النموذج)</h3>
+                <p className="text-[11px] text-[#4e444e] mt-0.5">
+                  تحديد عنوان خيار التصريح ورفع ملف النموذج (PDF أو صورة) الذي يقوم الطلبة بتحميله وطباعته والإمضاء عليه ثم إعادة رفعه
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-2xl bg-[#fff7fb] border border-[#ffe7ff]">
+                <div>
+                  <label className="block mb-1.5 text-[#2f003b] font-bold">عنوان الخيار في استمارة التسجيل</label>
+                  <input
+                    type="text"
+                    value={siteContent.registration_declaration_title || ""}
+                    onChange={(e) =>
+                      setSiteContent({ ...siteContent, registration_declaration_title: e.target.value })
+                    }
+                    placeholder="تصريح التسجيل"
+                    className="w-full p-2.5 rounded-xl border border-[#d1c2cf] bg-white"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <label className="block text-[#2f003b] font-bold">الوثيقة النموذج للتحميل (PDF / Word / صورة)</label>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-white font-bold text-xs cursor-pointer transition-colors">
+                      <UploadCloud className="w-4 h-4 text-[#fee083]" />
+                      <span>
+                        {siteContent.registration_declaration_file_url
+                          ? "تغيير الوثيقة النموذج"
+                          : "رفع الوثيقة النموذج"}
+                      </span>
+                      <input
+                        type="file"
+                        className="hidden"
+                        accept=".pdf,.doc,.docx,image/*"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          const reader = new FileReader();
+                          reader.onload = () => {
+                            if (typeof reader.result === "string") {
+                              setSiteContent((prev: any) => ({
+                                ...prev,
+                                registration_declaration_file_url: reader.result,
+                                registration_declaration_file_name: file.name,
+                              }));
+                              onToast(`تم تحميل النموذج "${file.name}" — اضغط حفظ التغييرات لنشره`);
+                            }
+                          };
+                          reader.readAsDataURL(file);
+                        }}
+                      />
+                    </label>
+
+                    {siteContent.registration_declaration_file_url && (
+                      <>
+                        <a
+                          href={siteContent.registration_declaration_file_url}
+                          download={siteContent.registration_declaration_file_name || "declaration_template.pdf"}
+                          className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold text-xs hover:bg-emerald-100"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span className="max-w-[160px] truncate">
+                            {siteContent.registration_declaration_file_name || "النموذج الحالي"}
+                          </span>
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSiteContent((prev: any) => ({
+                              ...prev,
+                              registration_declaration_file_url: "",
+                              registration_declaration_file_name: "",
+                            }))
+                          }
+                          className="p-2.5 rounded-xl bg-rose-50 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                          title="حذف النموذج"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <div className="md:col-span-2 pt-2 border-t border-[#ffe7ff]">
               <span className="text-[#4a1257]">آراء الطلاب المسجلة: {testimonials.length} شهادة نشطة</span>
             </div>

@@ -380,6 +380,7 @@ def get_site_content(db: Session = Depends(get_db)):
     return DEFAULT_SITE_CONTENT
 
 @router.post("/site-content")
+@router.put("/site-content")
 def update_site_content(
     data: dict,
     current_user: dict = Depends(require_permission("settings", Action.UPDATE)),
@@ -868,6 +869,82 @@ def get_public_platform_settings(db: Session = Depends(get_db)):
         "academic_year": acad_setting.value if acad_setting else "2026 / 2027",
         "gate_discount_limit": gates.get("gate_discount_limit", True),
     }
+
+
+class PublicPreRegistrationPayload(BaseModel):
+    branch_id: int = 1
+    branch_name: Optional[str] = ""
+    student_name: str
+    phone: str
+    email: Optional[str] = ""
+    parent_phone: Optional[str] = ""
+    track_name: str
+    group_code: Optional[str] = "GEN-01"
+    fee_amount: float = 0.0
+    notes: Optional[str] = ""
+
+
+@router.post("/pre-registrations")
+def create_public_pre_registration(payload: PublicPreRegistrationPayload, db: Session = Depends(get_db)):
+    from datetime import datetime, timezone
+    import uuid
+    from app.routes.branch_portal import init_branch_portal_schema
+    from app.services.email_service import email_service
+
+    init_branch_portal_schema(db)
+    now = datetime.now(timezone.utc)
+    pre_code = f"PRE-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
+
+    db.execute(text("""
+        INSERT INTO branch_pre_registrations (
+            branch_id, pre_code, student_name, phone, parent_phone,
+            track_name, group_code, fee_amount, status, notes,
+            created_at, expires_at
+        ) VALUES (
+            :bid, :pre_code, :student_name, :phone, :parent_phone,
+            :track_name, :group_code, :fee_amount, 'pending', :notes,
+            datetime('now'), datetime('now', '+48 hours')
+        )
+    """), {
+        "bid": payload.branch_id,
+        "pre_code": pre_code,
+        "student_name": payload.student_name.strip(),
+        "phone": payload.phone.strip(),
+        "parent_phone": (payload.parent_phone or "").strip(),
+        "track_name": payload.track_name.strip(),
+        "group_code": (payload.group_code or "GEN-01").strip(),
+        "fee_amount": payload.fee_amount,
+        "notes": (payload.notes or "").strip(),
+    })
+    db.commit()
+
+    email_sent = False
+    clean_email = (payload.email or "").strip()
+    if "@" in clean_email:
+        try:
+            branch_label = (payload.branch_name or "").strip()
+            if not branch_label:
+                br = db.query(Branch).filter(Branch.id == payload.branch_id).first()
+                branch_label = br.name if br else f"فرع #{payload.branch_id}"
+            email_sent = email_service.send_registration_confirmation_email(
+                to_email=clean_email,
+                student_name=payload.student_name.strip(),
+                pre_code=pre_code,
+                branch_name=branch_label,
+                track_name=payload.track_name.strip(),
+                group_code=(payload.group_code or "GEN-01").strip(),
+                fee_amount=payload.fee_amount,
+            )
+        except Exception:
+            email_sent = False
+
+    return {
+        "pre_code": pre_code,
+        "branch_id": payload.branch_id,
+        "status": "pending",
+        "confirmation_email_sent": email_sent,
+    }
+
 
 
 

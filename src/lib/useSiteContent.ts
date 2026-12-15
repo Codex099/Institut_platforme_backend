@@ -126,6 +126,10 @@ export interface SiteContent {
   stat_3_count?: string;
   stat_3_label?: string;
   stat_3_tag?: string;
+  // Registration Declaration Template (CMS)
+  registration_declaration_title?: string;
+  registration_declaration_file_url?: string;
+  registration_declaration_file_name?: string;
 }
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
@@ -138,6 +142,9 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   working_hours: "السبت - الخميس: 08:30 إلى 19:30",
   hero_title: "ريادة تدريس اللغات الحية والترجمة المعتمدة",
   hero_subtitle: "برامج مكثفة، شهادات دولية معترف بها رسمياً، وكادر تدريسي معتمد دولياً لفتح آفاق الدراسة والهجرة والعمل الاحترافي.",
+  registration_declaration_title: "تصريح التسجيل",
+  registration_declaration_file_url: "",
+  registration_declaration_file_name: "",
   hero_badge: "المركز الأول في معدلات النجاح الدولي 2024 / 2025",
   hero_primary_btn: "سجل الآن في الدورات المكثفة",
   stat_graduates: "12,500+ خريج متميز",
