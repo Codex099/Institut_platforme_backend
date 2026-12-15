@@ -9,8 +9,9 @@ from sqlalchemy.orm import Session
 from sqlalchemy import text
 
 from app.db.session import get_db
+from app.core.branch_scope import BranchScope, get_branch_scope
 from app.core.exceptions import PermissionDeniedError
-from app.core.security import get_current_user_payload, hash_password
+from app.core.security import get_current_user_payload, hash_password, verify_password
 from app.models.user import User
 from app.models.branch import Branch
 from app.models.teacher import Teacher
@@ -195,9 +196,30 @@ class DirectorPrivilegeUpdate(BaseModel):
     can_edit_room_capacity: bool
 
 @router.get("")
-def list_approvals(db: Session = Depends(get_db)):
+def list_approvals(
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_approvals_access),
+    db: Session = Depends(get_db),
+):
     init_approvals_schema(db)
-    rows = db.execute(text("SELECT id, action_type, branch_name, requested_by, target_item, details, reason, status, review_note, reviewed_by, reviewed_at, created_at FROM approval_requests ORDER BY id DESC")).fetchall()
+    sql = "SELECT id, action_type, branch_name, requested_by, target_item, details, reason, status, review_note, reviewed_by, reviewed_at, created_at FROM approval_requests"
+    params: Dict[str, Any] = {}
+    if not scope.is_global:
+        if not scope.allowed_branch_ids:
+            return []
+        branch_names = [
+            b.name
+            for b in db.query(Branch).filter(Branch.id.in_(scope.allowed_branch_ids)).all()
+            if b.name
+        ]
+        if not branch_names:
+            return []
+        placeholders = ", ".join(f":bn_{i}" for i in range(len(branch_names)))
+        sql += f" WHERE branch_name IN ({placeholders})"
+        for i, bn in enumerate(branch_names):
+            params[f"bn_{i}"] = bn
+    sql += " ORDER BY id DESC"
+    rows = db.execute(text(sql), params).fetchall()
     results = []
     for r in rows:
         results.append({
@@ -704,8 +726,17 @@ def delete_director_account(
 # === Branches Management ===
 
 @router.get("/branches/all")
-def list_branches_all(db: Session = Depends(get_db)):
-    branches = db.query(Branch).filter(Branch.is_archived.is_(False)).all()
+def list_branches_all(
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_admin_or_director),
+    db: Session = Depends(get_db),
+):
+    query = db.query(Branch).filter(Branch.is_archived.is_(False))
+    if not scope.is_global:
+        if not scope.allowed_branch_ids:
+            return []
+        query = query.filter(Branch.id.in_(scope.allowed_branch_ids))
+    branches = query.all()
     results = []
     default_images = [
         "https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=800&q=80",
@@ -1045,7 +1076,12 @@ def update_platform_settings(
         if payload.dashboard_lang:
             super_admin.preferred_lang = payload.dashboard_lang
         if payload.admin_new_password and payload.admin_new_password.strip():
-            super_admin.password_hash = hash_password(payload.admin_new_password.strip())
+            new_pwd = payload.admin_new_password.strip()
+            if len(new_pwd) < 6:
+                raise HTTPException(status_code=400, detail="كلمة المرور الجديدة يجب أن تتكون من 6 أحرف على الأقل.")
+            if not payload.admin_current_password or not verify_password(payload.admin_current_password, super_admin.password_hash):
+                raise HTTPException(status_code=403, detail="كلمة المرور الحالية للمدير العام غير صحيحة أو مفقودة.")
+            super_admin.password_hash = hash_password(new_pwd)
         db.commit()
         db.refresh(super_admin)
 

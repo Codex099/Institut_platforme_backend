@@ -19,6 +19,7 @@ import {
   Building2
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 import { BranchRoom } from "./BranchRoomsTab";
 
 export interface BranchSlot {
@@ -80,7 +81,9 @@ export const BranchSessionsTab: React.FC = () => {
     if (!branchId) return;
     try {
       setLoading(true);
-      const res = await fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setSlots(data);
@@ -95,7 +98,9 @@ export const BranchSessionsTab: React.FC = () => {
   const fetchRooms = useCallback(async () => {
     if (!branchId) return;
     try {
-      const res = await fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setRooms(data);
@@ -109,7 +114,9 @@ export const BranchSessionsTab: React.FC = () => {
   const fetchTeachers = useCallback(async () => {
     if (!branchId) return;
     try {
-      const res = await fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data)) {
@@ -135,7 +142,7 @@ export const BranchSessionsTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/branch-portal/timetable-slots", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           day: newDay,
@@ -171,7 +178,7 @@ export const BranchSessionsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/timetable-slots/${editingSlot.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           start_time: editingSlot.start_time,
           end_time: editingSlot.end_time,
@@ -204,6 +211,7 @@ export const BranchSessionsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/timetable-slots/${slotId}`, {
         method: "DELETE",
+        headers: getAuthHeaders(),
       });
       if (res.ok) {
         showToast(`تم حذف الحصة "${code}" بنجاح.`);

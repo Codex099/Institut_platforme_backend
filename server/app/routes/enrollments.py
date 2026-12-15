@@ -88,6 +88,10 @@ def confirm_enrollment(
     current_user: dict = Depends(require_permission("enrollments", Action.VALIDATE)),
     db: Session = Depends(get_db),
 ):
+    enr = db.query(Enrollment).filter(Enrollment.id == id).first()
+    if not enr:
+        raise NotFoundError(message_key="enrollment_not_found")
+    scope.ensure_access(enr.branch_id)
     ip = request.client.host if request.client else None
     return enrollment_service.confirm_enrollment(
         db=db,
@@ -109,6 +113,10 @@ def cancel_enrollment(
     current_user: dict = Depends(require_permission("enrollments", Action.DELETE_ARCHIVE)),
     db: Session = Depends(get_db),
 ):
+    enr = db.query(Enrollment).filter(Enrollment.id == id).first()
+    if not enr:
+        raise NotFoundError(message_key="enrollment_not_found")
+    scope.ensure_access(enr.branch_id)
     return enrollment_service.cancel_enrollment(
         db=db,
         enrollment_id=id,
@@ -125,6 +133,10 @@ def extend_reservation(
     current_user: dict = Depends(require_permission("enrollments", Action.UPDATE)),
     db: Session = Depends(get_db),
 ):
+    enr = db.query(Enrollment).filter(Enrollment.id == id).first()
+    if not enr:
+        raise NotFoundError(message_key="enrollment_not_found")
+    scope.ensure_access(enr.branch_id)
     return enrollment_service.extend_reservation(
         db=db,
         enrollment_id=id,

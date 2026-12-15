@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
 import { downloadCSV } from "@/lib/exportExcel";
 import { 
@@ -116,7 +117,9 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
     if (!branchId) return;
     try {
       setLoading(true);
-      const res = await fetch(`/api/v1/branch-portal/enrollments?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/enrollments?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setEnrollments(data);
@@ -145,8 +148,10 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
 
     // Fetch branch timetable slots for groups dropdown
     if (branchId) {
-      fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`)
-        .then((res) => res.json())
+      fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      })
+        .then((res) => (res.ok ? res.json() : null))
         .then((slots) => {
           if (Array.isArray(slots) && slots.length > 0) {
             setDbSlots(slots);
@@ -169,7 +174,7 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/branch-portal/enrollments", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           matricule: finalMatricule,
@@ -228,7 +233,7 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/enrollments/${editingItem.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           first_name: editFirstName.trim(),
           last_name: editLastName.trim(),
@@ -256,6 +261,7 @@ export const BranchStudentsEnrollmentsTab: React.FC = () => {
       try {
         const res = await fetch(`/api/v1/branch-portal/enrollments/${item.id}`, {
           method: "DELETE",
+          headers: getAuthHeaders(),
         });
         if (res.ok) {
           showToast(`تم إلغاء تسجيل الطالب "${item.full_name}" بنجاح.`);

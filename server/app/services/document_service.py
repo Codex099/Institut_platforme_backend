@@ -5,8 +5,9 @@ from fastapi import UploadFile
 from PIL import Image
 from sqlalchemy.orm import Session
 
+from app.core.branch_scope import BranchScope
 from app.core.config import settings
-from app.core.exceptions import BadRequestError, NotFoundError
+from app.core.exceptions import BadRequestError, NotFoundError, PermissionDeniedError
 from app.models.document import Document
 from app.services.audit_service import audit_service
 from app.services.storage_service import storage_service
@@ -30,11 +31,17 @@ class DocumentService:
                 message_key="validation_error",
                 details=f"Unsupported file type '{upload.content_type}'. Allowed types: PDF, Images, Excel.",
             )
+        max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
         upload.file.seek(0)
-        raw = upload.file.read()
+        raw = upload.file.read(max_bytes + 1)
         upload.file.seek(0)
         if not raw:
             raise BadRequestError(message_key="validation_error", details="Empty file.")
+        if len(raw) > max_bytes:
+            raise BadRequestError(
+                message_key="validation_error",
+                details=f"File exceeds maximum allowed size of {settings.MAX_UPLOAD_SIZE_MB}MB.",
+            )
 
         if raw.startswith(b"%PDF-"):
             return "application/pdf", ".pdf"
@@ -142,6 +149,85 @@ class DocumentService:
             user_id=actor_id,
         )
         db.commit()
+
+    @staticmethod
+    def resolve_owner_branch_id(db: Session, doc: Document) -> Optional[int]:
+        """Resolve owning branch_id for a Document record."""
+        from sqlalchemy import text
+        from app.models.enrollment import Enrollment
+        from app.models.expense import Expense
+        from app.models.payment import Payment
+        from app.models.student import Student
+        from app.models.user import User
+
+        otype = (doc.owner_type or "").lower()
+        oid = doc.owner_id or 0
+        if otype == "student" and oid > 0:
+            st = db.query(Student).filter(Student.id == oid).first()
+            if st:
+                return st.branch_id
+        elif otype == "enrollment" and oid > 0:
+            enr = db.query(Enrollment).filter(Enrollment.id == oid).first()
+            if enr:
+                return enr.branch_id
+            bid = db.execute(
+                text("SELECT branch_id FROM branch_enrollments WHERE id = :oid"),
+                {"oid": oid},
+            ).scalar()
+            if bid is not None:
+                return int(bid)
+        elif otype == "expense" and oid > 0:
+            exp = db.query(Expense).filter(Expense.id == oid).first()
+            if exp:
+                return exp.branch_id
+        elif otype == "payment" and oid > 0:
+            pay = db.query(Payment).filter(Payment.id == oid).first()
+            if pay and pay.enrollment:
+                return pay.enrollment.branch_id
+        if doc.uploaded_by:
+            u = db.query(User).filter(User.id == doc.uploaded_by).first()
+            if u and u.branch_id is not None:
+                return u.branch_id
+        return None
+
+    @classmethod
+    def ensure_document_access(
+        cls,
+        db: Session,
+        doc: Document,
+        scope: BranchScope,
+        current_user: dict,
+    ) -> None:
+        """Enforce ownership (for students/parents) and branch isolation (for staff)."""
+        role = current_user.get("role")
+        uid = int(current_user["sub"])
+        if role == "super_admin":
+            return
+
+        if role in ("student", "parent"):
+            from app.models.enrollment import Enrollment
+            from app.models.student import Student
+
+            if doc.uploaded_by == uid:
+                return
+            if doc.owner_type == "student" and doc.owner_id > 0:
+                st = db.query(Student).filter(Student.id == doc.owner_id).first()
+                if st and st.user_id == uid:
+                    return
+            if doc.owner_type == "enrollment" and doc.owner_id > 0:
+                enr = db.query(Enrollment).filter(Enrollment.id == doc.owner_id).first()
+                if enr and enr.student and enr.student.user_id == uid:
+                    return
+            raise PermissionDeniedError(message_key="permission_denied")
+
+        owner_branch_id = cls.resolve_owner_branch_id(db, doc)
+        if owner_branch_id is not None:
+            scope.ensure_access(owner_branch_id)
+            return
+
+        if doc.uploaded_by == uid:
+            return
+        raise PermissionDeniedError(message_key="branch_access_denied")
 
 
 document_service = DocumentService()

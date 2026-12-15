@@ -32,8 +32,7 @@ def create_announcement(
     current_user: dict = Depends(require_permission("announcements", Action.CREATE)),
     db: Session = Depends(get_db),
 ):
-    if data.branch_id:
-        scope.ensure_access(data.branch_id)
+    scope.ensure_access(data.branch_id)
     ann = Announcement(**data.model_dump())
     db.add(ann)
     db.commit()
@@ -44,12 +43,14 @@ def create_announcement(
 @router.delete("/{id}", response_model=StatusResponse)
 def delete_announcement(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("announcements", Action.DELETE_ARCHIVE)),
     db: Session = Depends(get_db),
 ):
     ann = db.query(Announcement).filter(Announcement.id == id).first()
     if not ann:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(ann.branch_id)
     ann.is_archived = True
     db.commit()
     return StatusResponse(code="SUCCESS", message="Announcement archived.")

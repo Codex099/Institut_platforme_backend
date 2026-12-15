@@ -1,5 +1,6 @@
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
+import html
 import json
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -719,8 +720,10 @@ def get_branch_context(
 @router.get("/team")
 def get_branch_team(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     
     users = db.query(User).filter(
@@ -821,8 +824,10 @@ def get_branch_team(
 @router.get("/rooms")
 def list_branch_rooms(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
 
     # Fetch rooms
@@ -847,7 +852,13 @@ def list_branch_rooms(
 
 
 @router.post("/rooms")
-def create_branch_room(payload: RoomCreatePayload, db: Session = Depends(get_db)):
+def create_branch_room(
+    payload: RoomCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
 
     room = Room(
@@ -876,12 +887,19 @@ def create_branch_room(payload: RoomCreatePayload, db: Session = Depends(get_db)
 
 
 @router.put("/rooms/{room_id}")
-def update_branch_room(room_id: int, payload: RoomUpdatePayload, db: Session = Depends(get_db)):
+def update_branch_room(
+    room_id: int,
+    payload: RoomUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
 
     room = db.query(Room).filter(Room.id == room_id, Room.is_archived.is_(False)).first()
     if not room:
         raise HTTPException(status_code=404, detail="القاعة غير موجودة.")
+    scope.ensure_access(room.branch_id)
 
     if payload.name is not None:
         room.name = payload.name.strip()
@@ -910,12 +928,18 @@ def update_branch_room(room_id: int, payload: RoomUpdatePayload, db: Session = D
 
 
 @router.delete("/rooms/{room_id}")
-def delete_branch_room(room_id: int, db: Session = Depends(get_db)):
+def delete_branch_room(
+    room_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
 
     room = db.query(Room).filter(Room.id == room_id).first()
     if not room:
         raise HTTPException(status_code=404, detail="القاعة غير موجودة.")
+    scope.ensure_access(room.branch_id)
 
     room.is_archived = True
     db.commit()
@@ -1175,8 +1199,10 @@ def create_branch_timetable_slots_batch(
 @router.get("/cash-transactions")
 def list_branch_cash_transactions(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     rows = db.execute(
         text("SELECT * FROM branch_cash_transactions WHERE branch_id = :bid ORDER BY id DESC"),
@@ -1253,8 +1279,9 @@ def delete_branch_cash_transaction(
 ):
     init_branch_portal_schema(db)
     tx_branch = db.execute(text("SELECT branch_id FROM branch_cash_transactions WHERE id = :id"), {"id": tx_id}).scalar()
-    if tx_branch is not None:
-        scope.ensure_access(int(tx_branch))
+    if tx_branch is None:
+        raise HTTPException(status_code=404, detail="الحركة المالية غير موجودة.")
+    scope.ensure_access(int(tx_branch))
     db.execute(text("DELETE FROM branch_cash_transactions WHERE id = :id"), {"id": tx_id})
     db.commit()
     return {"message": "تم حذف الحركة المالية بنجاح!"}
@@ -1270,8 +1297,11 @@ def update_branch_cash_transaction(
 ):
     init_branch_portal_schema(db)
     tx_branch = db.execute(text("SELECT branch_id FROM branch_cash_transactions WHERE id = :id"), {"id": tx_id}).scalar()
-    if tx_branch is not None:
-        scope.ensure_access(int(tx_branch))
+    if tx_branch is None:
+        raise HTTPException(status_code=404, detail="الحركة المالية غير موجودة.")
+    scope.ensure_access(int(tx_branch))
+    if payload.amount is not None and payload.amount <= 0:
+        raise HTTPException(status_code=400, detail="المبلغ يجب أن يكون أكبر من الصفر")
     fields = []
     values = {"id": tx_id}
     if payload.student_name is not None:
@@ -1299,8 +1329,10 @@ def update_branch_cash_transaction(
 @router.get("/fund-transfers")
 def list_branch_fund_transfers(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     rows = db.execute(
         text("SELECT * FROM branch_fund_transfers WHERE branch_id = :bid ORDER BY id DESC"),
@@ -1405,8 +1437,10 @@ def update_fund_transfer_status(
 @router.get("/agents")
 def list_branch_agents(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     agents = db.query(User).filter(
         User.branch_id == branch_id,
@@ -1546,15 +1580,20 @@ def delete_branch_agent(
 def get_branch_agent_operations(
     branch_id: int = Query(..., description="ID of the branch"),
     agent_id: Optional[int] = Query(None),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     
     agent_name_filter = None
     if agent_id:
-        agent = db.query(User).filter(User.id == agent_id).first()
-        if agent:
-            agent_name_filter = agent.full_name
+        agent = db.query(User).filter(User.id == agent_id, User.role == "agent").first()
+        if not agent:
+            raise HTTPException(status_code=404, detail="العون الإداري غير موجود.")
+        if agent.branch_id != branch_id:
+            raise PermissionDeniedError(message_key="permission_denied", details="العون الإداري لا ينتمي لهذا الفرع.")
+        agent_name_filter = agent.full_name
 
     # 1. Cash transactions
     sql_tx = "SELECT * FROM branch_cash_transactions WHERE branch_id = :bid"
@@ -1637,8 +1676,10 @@ def get_branch_agent_operations(
 @router.get("/admissions")
 def list_branch_admissions(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     rows = db.execute(
         text("SELECT * FROM branch_admissions WHERE branch_id = :bid ORDER BY id DESC"),
@@ -1668,7 +1709,14 @@ def list_branch_admissions(
 
 
 @router.post("/admissions")
-def create_branch_admission(payload: AdmissionCreatePayload, db: Session = Depends(get_db)):
+def create_branch_admission(
+    payload: AdmissionCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
+    if payload.fee_amount < 0:
+        raise HTTPException(status_code=400, detail="قيمة الرسوم لا يمكن أن تكون سالبة.")
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()
@@ -1721,8 +1769,17 @@ def create_branch_admission(payload: AdmissionCreatePayload, db: Session = Depen
 
 
 @router.delete("/admissions/{adm_id}")
-def delete_branch_admission(adm_id: int, db: Session = Depends(get_db)):
+def delete_branch_admission(
+    adm_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    adm_branch = db.execute(text("SELECT branch_id FROM branch_admissions WHERE id = :id"), {"id": adm_id}).scalar()
+    if adm_branch is None:
+        raise HTTPException(status_code=404, detail="سجل التسجيل غير موجود.")
+    scope.ensure_access(int(adm_branch))
     db.execute(text("DELETE FROM branch_admissions WHERE id = :id"), {"id": adm_id})
     db.commit()
     return {"message": "تم حذف سجل التسجيل بنجاح!"}
@@ -1734,8 +1791,10 @@ def delete_branch_admission(adm_id: int, db: Session = Depends(get_db)):
 @router.get("/reports")
 def get_branch_live_reports(
     branch_id: int = Query(..., description="ID of the branch"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
 
     cash_total = db.execute(
@@ -1816,7 +1875,11 @@ def get_subject_colors(db: Session = Depends(get_db)):
 
 
 @router.put("/subject-colors")
-def save_subject_colors(colors: List[SubjectColorItem], db: Session = Depends(get_db)):
+def save_subject_colors(
+    colors: List[SubjectColorItem],
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     setting = db.query(Setting).filter(Setting.key == "subject_colors").first()
     data_str = json.dumps([c.model_dump() for c in colors], ensure_ascii=False)
     if not setting:
@@ -1856,14 +1919,21 @@ def update_branch_settings(
     if payload.google_maps_url is not None:
         branch.google_maps_url = payload.google_maps_url.strip()
 
-    # Update director credentials if provided
+    # Update director credentials if provided (strictly scoped to this branch's director)
     dir_user = None
     if branch.director_id:
-        dir_user = db.query(User).filter(User.id == branch.director_id).first()
-    
+        candidate = db.query(User).filter(User.id == branch.director_id).first()
+        if candidate and candidate.branch_id == branch.id and candidate.role in ("branch_director", "director"):
+            dir_user = candidate
+
     if not dir_user and payload.user_email:
-        dir_user = db.query(User).filter(User.email == payload.user_email.strip()).first()
-        if dir_user:
+        candidate = db.query(User).filter(
+            User.email == payload.user_email.strip().lower(),
+            User.branch_id == branch.id,
+            User.role.in_(["branch_director", "director"]),
+        ).first()
+        if candidate:
+            dir_user = candidate
             branch.director_id = dir_user.id
 
     if dir_user:
@@ -1922,8 +1992,10 @@ def list_branch_enrollments(
     group_code: Optional[str] = Query(None),
     status: Optional[str] = Query(None),
     search: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
 
     sql = "SELECT * FROM branch_enrollments WHERE branch_id = :bid"
@@ -2140,11 +2212,17 @@ def update_branch_enrollment(
 
 
 @router.delete("/enrollments/{enrollment_id}")
-def delete_branch_enrollment(enrollment_id: int, db: Session = Depends(get_db)):
+def delete_branch_enrollment(
+    enrollment_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
     row = db.execute(text("SELECT * FROM branch_enrollments WHERE id = :id"), {"id": enrollment_id}).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="اشتراك الطالب غير موجود.")
+    scope.ensure_access(int(row["branch_id"]))
 
     # Decrement enrolled count in slot
     db.execute(text("""
@@ -2160,7 +2238,14 @@ def delete_branch_enrollment(enrollment_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/enrollments/{enrollment_id}/pay-installment")
-def pay_enrollment_installment(enrollment_id: int, payload: InstallmentPaymentPayload, db: Session = Depends(get_db)):
+def pay_enrollment_installment(
+    enrollment_id: int,
+    payload: InstallmentPaymentPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    if payload.amount <= 0:
+        raise HTTPException(status_code=400, detail="المبلغ يجب أن يكون أكبر من الصفر")
     init_branch_portal_schema(db)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()
@@ -2168,6 +2253,7 @@ def pay_enrollment_installment(enrollment_id: int, payload: InstallmentPaymentPa
     row = db.execute(text("SELECT * FROM branch_enrollments WHERE id = :id"), {"id": enrollment_id}).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="اشتراك الطالب غير موجود.")
+    scope.ensure_access(int(row["branch_id"]))
 
     new_paid = float(row["paid_amount"]) + float(payload.amount)
     fee = float(row["fee_amount"])
@@ -2212,8 +2298,20 @@ def pay_enrollment_installment(enrollment_id: int, payload: InstallmentPaymentPa
 
 
 @router.put("/enrollments/{enrollment_id}/documents")
-def update_enrollment_documents(enrollment_id: int, payload: StudentDocumentsUpdatePayload, db: Session = Depends(get_db)):
+def update_enrollment_documents(
+    enrollment_id: int,
+    payload: StudentDocumentsUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    existing_enr = db.execute(
+        text("SELECT branch_id FROM branch_enrollments WHERE id = :id"),
+        {"id": enrollment_id},
+    ).mappings().first()
+    if not existing_enr:
+        raise HTTPException(status_code=404, detail="اشتراك الطالب غير موجود.")
+    scope.ensure_access(int(existing_enr["branch_id"]))
     now_str = datetime.now(timezone.utc).isoformat()
 
     updates = ["updated_at = :now_str"]
@@ -2252,13 +2350,15 @@ def update_enrollment_documents(enrollment_id: int, payload: StudentDocumentsUpd
                 dest_email = user_row[0]
                 from app.services.email_service import email_service
                 subject = f"طلب استكمال وثائق الملف الإداري - معهد الفصاحة"
+                safe_name = html.escape(str(s_name or ""))
+                safe_notes = html.escape(str(payload.doc_notes or ""))
                 content = f"""
                 <div dir="rtl" style="font-family: Arial, sans-serif; line-height: 1.6; color: #2D0C4E; max-width: 600px; margin: auto; padding: 20px; border: 1px solid #e5e7eb; border-radius: 12px;">
                     <h2 style="color: #2D0C4E; border-bottom: 2px solid #8957BD; padding-bottom: 8px;">معهد الفصاحة الدولي - إشعار استكمال الملف الإداري</h2>
-                    <p>عزيزي(تي) الطالب(ة) <strong>{s_name}</strong>،</p>
+                    <p>عزيزي(تي) الطالب(ة) <strong>{safe_name}</strong>،</p>
                     <p>بعد مراجعة وتدقيق ملفك الإداري المودع لدى أمانة الفرع، يرجى موافاتنا بالوثائق التكميلية التالية في أقرب وقت:</p>
                     <div style="background-color: #fef3c7; border: 1px solid #f59e0b; padding: 12px 16px; border-radius: 8px; color: #92400e; font-weight: bold; margin: 15px 0;">
-                        {payload.doc_notes}
+                        {safe_notes}
                     </div>
                     <p>يمكنك التوجه مباشرة إلى شباك الاستقبال بالفرع لإيداع الوثائق المطلوبة أو الاستفسار مع العون الإداري.</p>
                     <p style="font-size: 12px; color: #6b7280; margin-top: 25px; border-top: 1px solid #e5e7eb; padding-top: 10px;">أمانة وشؤون الطلاب • معهد الفصاحة الدولي</p>
@@ -2475,15 +2575,26 @@ def confirm_branch_pre_registration(
         }
     except HTTPException:
         raise
-    except Exception as e:
+    except Exception:
         import traceback
         traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Server error: {str(e)}")
+        raise HTTPException(status_code=500, detail="تعذر تأكيد الحجز المسبق بسبب خطأ داخلي في الخادم.")
 
 
 @router.delete("/pre-registrations/{pre_id}")
-def delete_branch_pre_registration(pre_id: int, db: Session = Depends(get_db)):
+def delete_branch_pre_registration(
+    pre_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    pre_branch = db.execute(
+        text("SELECT branch_id FROM branch_pre_registrations WHERE id = :id"),
+        {"id": pre_id},
+    ).scalar()
+    if pre_branch is None:
+        raise HTTPException(status_code=404, detail="طلب الحجز المسبق غير موجود.")
+    scope.ensure_access(int(pre_branch))
     db.execute(text("DELETE FROM branch_pre_registrations WHERE id = :id"), {"id": pre_id})
     db.commit()
     return {"message": "تم إلغاء أو حذف طلب الحجز المسبق بنجاح!"}
@@ -2498,8 +2609,10 @@ def get_branch_attendance(
     branch_id: int = Query(..., description="ID of the branch"),
     group_code: str = Query(..., description="Group code"),
     session_date: str = Query(..., description="Date of session YYYY-MM-DD"),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
 
     # 1. Check if records already exist for this date & group
@@ -2558,7 +2671,12 @@ def get_branch_attendance(
 
 
 @router.post("/attendance/save")
-def save_branch_attendance(payload: AttendanceSavePayload, db: Session = Depends(get_db)):
+def save_branch_attendance(
+    payload: AttendanceSavePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
 
@@ -2606,8 +2724,10 @@ def save_branch_attendance(payload: AttendanceSavePayload, db: Session = Depends
 def get_branch_attendance_stats(
     branch_id: int = Query(...),
     group_code: str = Query(...),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
 
     total_enrolled = db.execute(text("""
@@ -2652,8 +2772,10 @@ def get_branch_attendance_stats(
 def list_branch_exams(
     branch_id: int = Query(...),
     group_code: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
+    scope.ensure_access(branch_id)
     init_branch_portal_schema(db)
     query = "SELECT * FROM branch_exams WHERE branch_id = :bid"
     params: Dict[str, Any] = {"bid": branch_id}
@@ -2695,7 +2817,12 @@ def list_branch_exams(
 
 
 @router.post("/exams")
-def create_branch_exam(payload: ExamCreatePayload, db: Session = Depends(get_db)):
+def create_branch_exam(
+    payload: ExamCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
 
@@ -2749,8 +2876,17 @@ def create_branch_exam(payload: ExamCreatePayload, db: Session = Depends(get_db)
 
 
 @router.delete("/exams/{exam_id}")
-def delete_branch_exam(exam_id: int, db: Session = Depends(get_db)):
+def delete_branch_exam(
+    exam_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_branch_director),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    exam_branch = db.execute(text("SELECT branch_id FROM branch_exams WHERE id = :id"), {"id": exam_id}).scalar()
+    if exam_branch is None:
+        raise HTTPException(status_code=404, detail="الامتحان غير موجود")
+    scope.ensure_access(int(exam_branch))
     db.execute(text("DELETE FROM branch_exam_results WHERE exam_id = :id"), {"id": exam_id})
     db.execute(text("DELETE FROM branch_exams WHERE id = :id"), {"id": exam_id})
     db.commit()
@@ -2758,11 +2894,16 @@ def delete_branch_exam(exam_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/exams/{exam_id}/results")
-def get_exam_results(exam_id: int, db: Session = Depends(get_db)):
+def get_exam_results(
+    exam_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
     exam = db.execute(text("SELECT * FROM branch_exams WHERE id = :id"), {"id": exam_id}).mappings().first()
     if not exam:
         raise HTTPException(status_code=404, detail="الامتحان غير موجود")
+    scope.ensure_access(int(exam["branch_id"]))
 
     rows = db.execute(text("""
         SELECT * FROM branch_exam_results WHERE exam_id = :eid ORDER BY student_name ASC
@@ -2799,8 +2940,17 @@ def get_exam_results(exam_id: int, db: Session = Depends(get_db)):
 
 
 @router.put("/exams/{exam_id}/results")
-def save_exam_results(exam_id: int, payload: ExamResultsSavePayload, db: Session = Depends(get_db)):
+def save_exam_results(
+    exam_id: int,
+    payload: ExamResultsSavePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    exam = db.execute(text("SELECT branch_id FROM branch_exams WHERE id = :id"), {"id": exam_id}).mappings().first()
+    if not exam:
+        raise HTTPException(status_code=404, detail="الامتحان غير موجود")
+    scope.ensure_access(int(exam["branch_id"]))
     now_str = datetime.now(timezone.utc).isoformat()
 
     for item in payload.grades:

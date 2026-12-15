@@ -19,6 +19,7 @@ import {
   Check
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 
 export interface BranchRoom {
   id: number;
@@ -58,7 +59,9 @@ export const BranchRoomsTab: React.FC = () => {
     if (!branchId) return;
     try {
       setLoading(true);
-      const res = await fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setRooms(data);
@@ -81,7 +84,7 @@ export const BranchRoomsTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/branch-portal/rooms", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           name: newName.trim(),
@@ -115,7 +118,7 @@ export const BranchRoomsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/rooms/${editingRoom.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           name: editingRoom.name.trim(),
           capacity: Number(editingRoom.capacity) || 16,
@@ -148,6 +151,7 @@ export const BranchRoomsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/rooms/${roomId}`, {
         method: "DELETE",
+        headers: getAuthHeaders(),
       });
       if (res.ok) {
         showToast(`تم حذف وأرشفة القاعة "${roomName}" بنجاح.`);

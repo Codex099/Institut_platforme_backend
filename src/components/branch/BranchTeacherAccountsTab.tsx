@@ -24,6 +24,7 @@ import {
   Trash2
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 
 export interface TeacherAccount {
   id: number;
@@ -100,7 +101,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
     try {
       setLoading(true);
       const url = branchId ? `/api/v1/teachers/accounts/all?branch_id=${branchId}` : "/api/v1/teachers/accounts/all";
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         setTeachers(data);
@@ -143,7 +144,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/teachers/accounts/create", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           full_name: newFullName,
           username: newUsername,
@@ -199,7 +200,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/teachers/accounts/${selectedTeacher.id}/password`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ new_password: resetPasswordVal }),
       });
 
@@ -248,7 +249,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/teachers/accounts/${editingTeacher.id}/update`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           full_name: editFullName,
           phone: editPhone,
@@ -285,6 +286,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
       try {
         const res = await fetch(`/api/v1/teachers/accounts/${teacher.id}`, {
           method: "DELETE",
+          headers: getAuthHeaders(),
         });
         if (res.ok) {
           showToast(`تم حذف حساب الأستاذ "${teacher.full_name}" من قاعدة البيانات بنجاح.`);
@@ -303,6 +305,7 @@ export const BranchTeacherAccountsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/teachers/accounts/${teacher.id}/toggle-active`, {
         method: "PUT",
+        headers: getAuthHeaders(),
       });
       if (res.ok) {
         const data = await res.json();

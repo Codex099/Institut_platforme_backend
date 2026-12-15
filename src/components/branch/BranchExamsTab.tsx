@@ -22,6 +22,7 @@ import {
   AlertCircle
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 import { downloadCSV } from "@/lib/exportExcel";
 import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 
@@ -95,7 +96,9 @@ export const BranchExamsTab: React.FC = () => {
   const fetchExams = async () => {
     try {
       setLoading(true);
-      const res = await fetch(`/api/v1/branch-portal/exams?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/exams?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setExams(Array.isArray(data) ? data : []);
@@ -115,7 +118,9 @@ export const BranchExamsTab: React.FC = () => {
   const handleOpenGrading = async (exam: ExamItem) => {
     setSelectedExam(exam);
     try {
-      const res = await fetch(`/api/v1/branch-portal/exams/${exam.id}/results`);
+      const res = await fetch(`/api/v1/branch-portal/exams/${exam.id}/results`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setResultsList(data.results || []);
@@ -136,7 +141,7 @@ export const BranchExamsTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/branch-portal/exams", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           exam_title: examTitle.trim(),
@@ -168,7 +173,7 @@ export const BranchExamsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/exams/${selectedExam.id}/results`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           exam_id: selectedExam.id,
           grades: resultsList.map((r) => ({
@@ -197,7 +202,10 @@ export const BranchExamsTab: React.FC = () => {
   const handleDeleteExam = async (examId: number, title: string) => {
     if (!confirm(`هل أنت متأكد من حذف امتحان "${title}" وجميع نتائجه المسجلة؟`)) return;
     try {
-      const res = await fetch(`/api/v1/branch-portal/exams/${examId}`, { method: "DELETE" });
+      const res = await fetch(`/api/v1/branch-portal/exams/${examId}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         showToast("تم حذف الامتحان بنجاح");
         if (selectedExam?.id === examId) {
