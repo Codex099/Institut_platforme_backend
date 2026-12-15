@@ -2956,7 +2956,6 @@ export const EN_EXACT: Record<string, string> = {
   "سلاسل تمارين أسبوعية وحلول مواضيع نموذجية": "Weekly exercise sheets and model exam solutions",
   "طلاب": "students",
   "طلبات": "requests",
-  "فروع": "branches",
   "مادة": "subjects",
   "متابعة دورية ومستمرة لمستوى الطالب": "Regular and continuous student progress tracking",
   "مسار تكويني": "training track",
