@@ -11,6 +11,7 @@ interface AddGroupModalProps {
   onClose: () => void;
   onAddSlot?: (newSlot: TimetableSlot) => void;
   onSuccess?: () => void;
+  branches?: { id: number; name: string; city?: string }[];
 }
 
 interface TeacherOption {
@@ -41,13 +42,51 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
   onClose,
   onAddSlot,
   onSuccess,
+  branches: branchesProp,
 }) => {
-  const { branch, branchId } = useBranchContext();
+  const { branch, branchId, userRole, allBranches } = useBranchContext();
   const { isEN, dir } = usePortalLanguage();
+
+  const isSuperAdmin = userRole === "super_admin";
+  const [selectedBranchId, setSelectedBranchId] = useState<number>(branchId || 1);
+  const [availableBranches, setAvailableBranches] = useState<{ id: number; name: string; city?: string }[]>([]);
+
+  useEffect(() => {
+    if (branchId && !isSuperAdmin) {
+      setSelectedBranchId(branchId);
+    }
+  }, [branchId, isSuperAdmin]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    if (branchesProp && branchesProp.length > 0) {
+      setAvailableBranches(branchesProp);
+      if (!selectedBranchId) setSelectedBranchId(branchesProp[0].id);
+      return;
+    }
+    if (allBranches && allBranches.length > 0) {
+      setAvailableBranches(allBranches);
+      return;
+    }
+    if (isSuperAdmin) {
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const authHdr: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      fetch("/api/v1/branches", { headers: authHdr })
+        .then((res) => (res.ok ? res.json() : []))
+        .then((data) => {
+          if (Array.isArray(data) && data.length > 0) {
+            setAvailableBranches(data);
+            setSelectedBranchId((prev) => prev || data[0].id);
+          }
+        })
+        .catch(() => {});
+    }
+  }, [isOpen, branchesProp, allBranches, isSuperAdmin, selectedBranchId]);
+
+  const effectiveBranchId = isSuperAdmin ? (selectedBranchId || branchId || 1) : (branchId || 1);
 
   const [groupName, setGroupName] = useState("الإنجليزية للأعمال - B2.1");
   const [language, setLanguage] = useState("english");
-  const [levelBadge, setLevelBadge] = useState("B2.1");
   const [teacher, setTeacher] = useState("");
   const [capacity, setCapacity] = useState(16);
   const [saving, setSaving] = useState(false);
@@ -63,12 +102,12 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
   const [subjectsList, setSubjectsList] = useState<{ id: number; name: string; code: string; cycle: string }[]>([]);
 
   useEffect(() => {
-    if (!isOpen || !branchId) return;
+    if (!isOpen || !effectiveBranchId) return;
     const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
     const authHdr: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
     // Fetch real staff/teachers of this branch from DB
-    fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`, { headers: authHdr })
+    fetch(`/api/v1/branch-portal/team?branch_id=${effectiveBranchId}`, { headers: authHdr })
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (Array.isArray(data) && data.length > 0) {
@@ -91,7 +130,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
         }
       })
       .catch(() => {});
-  }, [isOpen, branchId]);
+  }, [isOpen, effectiveBranchId]);
 
   if (!isOpen) return null;
 
@@ -134,7 +173,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
 
     const slotsPayload = schedules.map((sch) => {
       return {
-        branch_id: branchId,
+        branch_id: effectiveBranchId,
         day: sch.day,
         group_code: groupCode,
         subject_name: groupName.trim(),
@@ -146,7 +185,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
         time_range: `${sch.startTime.trim()} - ${sch.endTime.trim()}`,
         enrolled_students: 0,
         max_capacity: capacity,
-        level_badge: levelBadge.trim() || "B2",
+        level_badge: "",
       };
     });
 
@@ -207,34 +246,48 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
         </div>
 
         {/* نموذج الإدخال */}
-        <form onSubmit={handleSubmit} className="space-y-4 text-xs font-bold text-gray-700">
-          
-          {/* 1. مسمى الفوج والمستوى */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="sm:col-span-2">
-              <label className="block mb-1 text-gray-800">
-                مسمى الفوج أو المادة التدريسية:
-              </label>
-              <input
-                type="text"
-                required
-                value={groupName}
-                onChange={(e) => setGroupName(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 focus:bg-white text-right font-bold text-xs sm:text-sm focus:ring-2 focus:ring-[#2D0C4E] outline-none"
-              />
-            </div>
+        <form onSubmit={handleSubmit} className="space-y-4 text-xs font-bold text-gray-700" dir={dir}>
+
+          {isSuperAdmin && (
             <div>
               <label className="block mb-1 text-gray-800">
-                المستوى الدراسي (Badge):
+                {isEN ? "Target Branch *" : "الفرع المعني بالفوج *"}
               </label>
-              <input
-                type="text"
-                value={levelBadge}
-                onChange={(e) => setLevelBadge(e.target.value)}
-                placeholder="A1, B2, C1..."
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 font-mono font-bold text-xs sm:text-sm outline-none text-center"
-              />
+              <select
+                value={effectiveBranchId}
+                onChange={(e) => setSelectedBranchId(Number(e.target.value))}
+                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 font-bold text-xs outline-none"
+              >
+                {availableBranches.length > 0 ? (
+                  availableBranches.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name} {b.city ? `(${b.city})` : ""}
+                    </option>
+                  ))
+                ) : (
+                  <option value={effectiveBranchId}>
+                    {branch?.name || (isEN ? `Branch #${effectiveBranchId}` : `الفرع #${effectiveBranchId}`)}
+                  </option>
+                )}
+              </select>
             </div>
+          )}
+          
+          {/* 1. اسم الفوج */}
+          <div>
+            <label className="block mb-1 text-gray-800">
+              {isEN ? "Group Name *" : "اسم الفوج *"}
+            </label>
+            <input
+              type="text"
+              required
+              value={groupName}
+              onChange={(e) => setGroupName(e.target.value)}
+              placeholder={isEN ? "e.g. Business English - B2.1" : "مثال: الإنجليزية للأعمال - B2.1"}
+              className={`w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 focus:bg-white ${
+                isEN ? "text-left" : "text-right"
+              } font-bold text-xs sm:text-sm focus:ring-2 focus:ring-[#2D0C4E] outline-none`}
+            />
           </div>
 
           {/* 2. المسار واللغة التدريسية + الأستاذ المعتمد */}

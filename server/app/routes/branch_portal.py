@@ -17,6 +17,7 @@ from app.models.user import User
 from app.models.room import Room
 from app.models.teacher import Teacher
 from app.models.setting import Setting
+from app.services.user_service import user_service
 
 
 def require_branch_portal_access(
@@ -1432,15 +1433,15 @@ def create_branch_agent(
 ):
     scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
-    existing = db.query(User).filter(User.email == payload.email.strip().lower()).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم بالفعل.")
+    clean_email = payload.email.strip().lower()
+    clean_phone = payload.phone.strip() if payload.phone and payload.phone.strip() else None
+    user_service.ensure_unique_contact(db, email=clean_email, phone=clean_phone)
 
     new_user = User(
-        email=payload.email.strip().lower(),
+        email=clean_email,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
-        phone=payload.phone or "",
+        phone=clean_phone,
         role="agent",
         branch_id=payload.branch_id,
         is_active=True,
@@ -1481,12 +1482,12 @@ def update_branch_agent(
     if payload.full_name is not None:
         user.full_name = payload.full_name.strip()
     if payload.email is not None:
-        chk = db.query(User).filter(User.email == payload.email.strip().lower(), User.id != agent_id).first()
-        if chk:
-            raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم لحساب آخر.")
+        user_service.ensure_unique_contact(db, email=payload.email, exclude_user_id=agent_id)
         user.email = payload.email.strip().lower()
     if payload.phone is not None:
-        user.phone = payload.phone.strip()
+        clean_phone = payload.phone.strip() if payload.phone.strip() else None
+        user_service.ensure_unique_contact(db, phone=clean_phone, exclude_user_id=agent_id)
+        user.phone = clean_phone
     if payload.password and payload.password.strip():
         user.password_hash = hash_password(payload.password.strip())
     if payload.is_active is not None:

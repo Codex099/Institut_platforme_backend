@@ -9,7 +9,7 @@ class User(Base, TimestampMixin, SoftDeleteMixin):
 
     id = Column(Integer, primary_key=True, index=True)
     email = Column(String(180), unique=True, index=True, nullable=False)
-    phone = Column(String(50), nullable=True, index=True)
+    phone = Column(String(50), unique=True, nullable=True, index=True)
     password_hash = Column(String(255), nullable=False)
     full_name = Column(String(150), nullable=False)
     role = Column(String(50), nullable=False, default=Role.STUDENT.value, index=True)

@@ -85,6 +85,7 @@ export const AdminTimetablesTab: React.FC<AdminTimetablesTabProps> = ({
         isOpen={isAddGroupOpen}
         onClose={() => setIsAddGroupOpen(false)}
         onSuccess={fetchSchedules}
+        branches={branches}
       />
 
       {/* Filters */}

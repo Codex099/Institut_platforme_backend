@@ -37,14 +37,44 @@ class UserService:
         return user
 
     @staticmethod
+    def ensure_unique_contact(
+        db: Session,
+        email: Optional[str] = None,
+        phone: Optional[str] = None,
+        exclude_user_id: Optional[int] = None,
+    ) -> None:
+        """Ensure email and non-empty phone are unique across all users."""
+        if email and email.strip():
+            clean_email = email.strip().lower()
+            q = db.query(User).filter(User.email == clean_email)
+            if exclude_user_id is not None:
+                q = q.filter(User.id != exclude_user_id)
+            if q.first():
+                raise ConflictError(
+                    message_key="conflict_error",
+                    details="البريد الإلكتروني مستخدم بالفعل لحساب آخر / Email already registered.",
+                )
+
+        if phone and phone.strip():
+            clean_phone = phone.strip()
+            q = db.query(User).filter(User.phone == clean_phone)
+            if exclude_user_id is not None:
+                q = q.filter(User.id != exclude_user_id)
+            if q.first():
+                raise ConflictError(
+                    message_key="conflict_error",
+                    details="رقم الهاتف مستخدم بالفعل لحساب آخر / Phone number already registered.",
+                )
+
+    @staticmethod
     def create_user(db: Session, data: UserCreate, creator_id: Optional[int] = None) -> User:
-        existing = db.query(User).filter(User.email == data.email.lower().strip()).first()
-        if existing:
-            raise ConflictError(message_key="conflict_error", details="Email already registered")
+        clean_email = data.email.lower().strip()
+        clean_phone = data.phone.strip() if data.phone and data.phone.strip() else None
+        UserService.ensure_unique_contact(db, email=clean_email, phone=clean_phone)
 
         user = User(
-            email=data.email.lower().strip(),
-            phone=data.phone,
+            email=clean_email,
+            phone=clean_phone,
             password_hash=hash_password(data.password),
             full_name=data.full_name,
             role=data.role,
@@ -91,14 +121,17 @@ class UserService:
         before = {"email": user.email, "role": user.role, "branch_id": user.branch_id, "is_active": user.is_active}
 
         if data.email and data.email.lower().strip() != user.email:
-            existing = db.query(User).filter(User.email == data.email.lower().strip(), User.id != user_id).first()
-            if existing:
-                raise ConflictError(message_key="conflict_error", details="Email already in use")
+            UserService.ensure_unique_contact(db, email=data.email, exclude_user_id=user_id)
             user.email = data.email.lower().strip()
+        if data.phone is not None and data.phone.strip() != (user.phone or ""):
+            UserService.ensure_unique_contact(db, phone=data.phone, exclude_user_id=user_id)
 
         for field, value in data.model_dump(exclude_unset=True).items():
             if field != "email" and hasattr(user, field):
-                setattr(user, field, value)
+                if field == "phone":
+                    setattr(user, field, value.strip() if value and value.strip() else None)
+                else:
+                    setattr(user, field, value)
 
         db.flush()
         audit_service.log(

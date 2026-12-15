@@ -538,3 +538,68 @@ def test_group_capacity_permissions_and_enforcement(client, test_db_setup):
         json={"max_capacity": 1},
     )
     assert r_shrink.status_code == 409
+
+
+def test_unique_email_and_phone_enforced(client, test_db_setup):
+    super_h = _auth(test_db_setup["tokens"]["super_admin"])
+    dir1_h = _auth(test_db_setup["tokens"]["dir1"])
+    b1_id = test_db_setup["b1_id"]
+
+    # Create a teacher with unique email + phone
+    r1 = client.post(
+        "/api/v1/teachers/accounts/create",
+        headers=dir1_h,
+        json={
+            "username": "uniqteacher1",
+            "email": "uniqteacher1@fasaha.dz",
+            "password": "Password123!",
+            "full_name": "Unique Teacher 1",
+            "phone": "0555998877",
+            "branch_id": b1_id,
+        },
+    )
+    assert r1.status_code == 200
+
+    # Duplicate email on teacher creation -> 409
+    r_dup_email = client.post(
+        "/api/v1/teachers/accounts/create",
+        headers=dir1_h,
+        json={
+            "username": "uniqteacher1",
+            "email": "uniqteacher1@fasaha.dz",
+            "password": "Password123!",
+            "full_name": "Dup Email Teacher",
+            "phone": "0555998800",
+            "branch_id": b1_id,
+        },
+    )
+    assert r_dup_email.status_code == 409
+
+    # Duplicate phone on agent creation -> 409
+    r_dup_phone = client.post(
+        "/api/v1/branch-portal/agents",
+        headers=dir1_h,
+        json={
+            "full_name": "Dup Phone Agent",
+            "email": "dupphoneagent@fasaha.dz",
+            "password": "Password123!",
+            "phone": "0555998877",
+            "branch_id": b1_id,
+        },
+    )
+    assert r_dup_phone.status_code == 409
+
+    # Duplicate phone on /users -> 409
+    r_dup_user_phone = client.post(
+        "/api/v1/users",
+        headers=super_h,
+        json={
+            "email": "dupphoneuser@fasaha.dz",
+            "password": "Password123!",
+            "full_name": "Dup Phone User",
+            "phone": "0555998877",
+            "role": "agent",
+            "branch_id": b1_id,
+        },
+    )
+    assert r_dup_user_phone.status_code == 409

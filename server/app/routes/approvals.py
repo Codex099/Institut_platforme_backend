@@ -14,6 +14,7 @@ from app.core.security import get_current_user_payload, hash_password
 from app.models.user import User
 from app.models.branch import Branch
 from app.models.teacher import Teacher
+from app.services.user_service import user_service
 
 
 def require_approvals_access(current_user: dict = Depends(get_current_user_payload)) -> dict:
@@ -543,28 +544,22 @@ def create_director_account(
                     detail=f"الفرع '{target_branch.name}' لديه مدير مشرف بالفعل ({existing_dir.full_name}). لا يمكن تعيين أكثر من مدير لنفس الفرع. يرجى اختيار فرع آخر أو تعديل المدير من صفحة إدارة الفروع."
                 )
     
-    existing = db.query(User).filter(User.email == email).first()
-    if existing:
-        existing.full_name = payload.full_name
-        existing.phone = payload.phone
-        existing.password_hash = hash_password(payload.password)
-        existing.branch_id = payload.branch_id
-        existing.is_active = True
-        user = existing
-    else:
-        user = User(
-            email=email,
-            phone=payload.phone,
-            password_hash=hash_password(payload.password),
-            full_name=payload.full_name,
-            role="branch_director",
-            branch_id=payload.branch_id,
-            is_active=True,
-            preferred_lang="ar",
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+    clean_phone = payload.phone.strip() if payload.phone and payload.phone.strip() else None
+    user_service.ensure_unique_contact(db, email=email, phone=clean_phone)
+
+    user = User(
+        email=email,
+        phone=clean_phone,
+        password_hash=hash_password(payload.password),
+        full_name=payload.full_name,
+        role="branch_director",
+        branch_id=payload.branch_id,
+        is_active=True,
+        preferred_lang="ar",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
 
     # Link branch to this director user if branch_id provided
     if payload.branch_id:
@@ -632,11 +627,17 @@ def update_director_account(
     if not user:
         raise HTTPException(status_code=404, detail="Director not found")
 
-    user.full_name = payload.full_name
-    user.phone = payload.phone
+    new_email = None
     if payload.username:
         clean_user = payload.username.strip().lower()
-        user.email = f"{clean_user}@fasaha.dz" if "@" not in clean_user else clean_user
+        new_email = f"{clean_user}@fasaha.dz" if "@" not in clean_user else clean_user
+    clean_phone = payload.phone.strip() if payload.phone and payload.phone.strip() else None
+    user_service.ensure_unique_contact(db, email=new_email, phone=clean_phone, exclude_user_id=user.id)
+
+    user.full_name = payload.full_name
+    user.phone = clean_phone
+    if new_email:
+        user.email = new_email
     if payload.password and payload.password.strip():
         user.password_hash = hash_password(payload.password.strip())
     if payload.branch_id is not None:

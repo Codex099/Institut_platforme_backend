@@ -72,7 +72,9 @@ export function useBranchContext() {
       setLoading(true);
       const targetId = bid || branchId || 1;
       const email = typeof window !== "undefined" ? localStorage.getItem("user_email") || "" : "";
-      const res = await fetch(`/api/v1/branch-portal/context?branch_id=${targetId}&user_email=${encodeURIComponent(email)}`);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      const res = await fetch(`/api/v1/branch-portal/context?branch_id=${targetId}&user_email=${encodeURIComponent(email)}`, { headers });
       if (res.ok) {
         const data = await res.json();
         if (data.branch) {
