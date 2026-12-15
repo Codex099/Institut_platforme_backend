@@ -27,6 +27,10 @@ import {
   History,
   CheckCircle2,
   Clock,
+  Upload,
+  FileText,
+  UserPlus,
+  Archive,
 } from "lucide-react";
 import { downloadCSV } from "@/lib/exportExcel";
 import { UnifiedStudentRegistration } from "@/components/registration/UnifiedStudentRegistration";
@@ -43,9 +47,14 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [branchFilter, setBranchFilter] = useState(lockedBranchId ? String(lockedBranchId) : "ALL");
+  const [programFilter, setProgramFilter] = useState("ALL");
+  const [levelFilter, setLevelFilter] = useState("ALL");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [pageSize, setPageSize] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
 
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
+  const [transferStudent, setTransferStudent] = useState<any>(null);
   const [detailTab, setDetailTab] = useState<"groups" | "attendance" | "payments" | "documents">("groups");
   const [studentDetails, setStudentDetails] = useState<any>(null);
 
@@ -94,26 +103,30 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
 
   const handleTransferStudent = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedStudent) return;
+    const targetStd = transferStudent || selectedStudent;
+    if (!targetStd) return;
     setTransferSaving(true);
     try {
-      const res = await fetch(`/api/v1/students/${selectedStudent.id}`, {
+      const res = await fetch(`/api/v1/students/${targetStd.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...authHeaders() },
         body: JSON.stringify({ branch_id: transferTargetBranchId }),
       });
       if (res.ok) {
         const targetBranch = branches.find((b) => Number(b.id) === Number(transferTargetBranchId));
-        setSelectedStudent({
-          ...selectedStudent,
-          branch_id: transferTargetBranchId,
-          branch_name: targetBranch?.name || selectedStudent.branch_name,
-        });
+        if (selectedStudent && selectedStudent.id === targetStd.id) {
+          setSelectedStudent({
+            ...selectedStudent,
+            branch_id: transferTargetBranchId,
+            branch_name: targetBranch?.name || selectedStudent.branch_name,
+          });
+        }
         setIsTransferOpen(false);
+        setTransferStudent(null);
         await fetchStudents();
         const grpMsg = transferTargetGroupCode ? ` (الفوج: ${transferTargetGroupCode})` : "";
         onToast(
-          `تم تحويل الطالب "${selectedStudent.full_name || `${selectedStudent.first_name || ""} ${selectedStudent.last_name || ""}`.trim()}" إلى "${targetBranch?.name || "الفرع الجديد"}"${grpMsg} بنجاح!`
+          `تم تحويل الطالب "${targetStd.full_name || `${targetStd.first_name || ""} ${targetStd.last_name || ""}`.trim()}" إلى "${targetBranch?.name || "الفرع الجديد"}"${grpMsg} بنجاح!`
         );
       } else {
         const err = await res.json().catch(() => ({}));
@@ -210,7 +223,9 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
         body: JSON.stringify({ status: nextStatus }),
       });
       if (res.ok) {
-        setSelectedStudent({ ...std, status: nextStatus });
+        if (selectedStudent && selectedStudent.id === std.id) {
+          setSelectedStudent({ ...std, status: nextStatus });
+        }
         onToast(nextStatus === "active" ? "تم تفعيل حساب الطالب بنجاح" : "تم تجميد حساب الطالب مؤقتاً");
         fetchStudents();
       } else {
@@ -229,9 +244,65 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
       (s.phone || "").includes(q) ||
       (s.student_code || "").toLowerCase().includes(q);
     const matchB = branchFilter === "ALL" || String(s.branch_id) === branchFilter;
+    const matchP =
+      programFilter === "ALL" ||
+      String((s as any).program_name || (s as any).track_name || "").includes(programFilter);
+    const matchL =
+      levelFilter === "ALL" ||
+      String((s as any).level || "").toUpperCase().includes(levelFilter);
     const matchS = statusFilter === "ALL" || (s.status || "active") === statusFilter;
-    return matchQ && matchB && matchS;
+    return matchQ && matchB && matchP && matchL && matchS;
   });
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedStudents = filtered.slice((safePage - 1) * pageSize, safePage * pageSize);
+
+  const resetFilters = () => {
+    setSearch("");
+    setBranchFilter(lockedBranchId ? String(lockedBranchId) : "ALL");
+    setProgramFilter("ALL");
+    setLevelFilter("ALL");
+    setStatusFilter("ALL");
+    setCurrentPage(1);
+  };
+
+  const activeFilterCount =
+    (search.trim() ? 1 : 0) +
+    (branchFilter !== "ALL" && !lockedBranchId ? 1 : 0) +
+    (programFilter !== "ALL" ? 1 : 0) +
+    (levelFilter !== "ALL" ? 1 : 0) +
+    (statusFilter !== "ALL" ? 1 : 0);
+
+  const renderStatusPill = (status?: string) => {
+    const st = status || "active";
+    if (st === "pending" || st === "pre_registered") {
+      return (
+        <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#ffe7ff] text-[#2f003b]">
+          مسجل أولياً
+        </span>
+      );
+    }
+    if (st === "suspended") {
+      return (
+        <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#ffdad6] text-[#93000a]">
+          معلق
+        </span>
+      );
+    }
+    if (st === "archived") {
+      return (
+        <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#d1c2cf]/40 text-[#4e444e]">
+          مؤرشف
+        </span>
+      );
+    }
+    return (
+      <span className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[#fee083]/70 text-[#231b00]">
+        نشط
+      </span>
+    );
+  };
 
   const handleExport = () => {
     const headers = ["الاسم", "الهاتف", "البريد", "الفرع", "الحالة"];
@@ -832,29 +903,43 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
   }
 
   // =========================================================
-  // VIEW 1: STUDENTS LIST
+  // VIEW 1: STUDENTS LIST (Stitch SUB-VIEW 3A)
   // =========================================================
   return (
-    <div className="flex flex-col gap-6 text-right" dir="rtl">
-      <div className="bg-white rounded-2xl p-6 border border-[#ffe7ff] shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="flex flex-col gap-5 text-right" dir="rtl">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-[#2f003b] flex items-center gap-2">
-            <Users className="w-6 h-6 text-[#4a1257]" />
-            <span>قائمة التلاميذ والملف الأكاديمي ({filtered.length})</span>
-          </h2>
-          <p className="text-xs text-[#4e444e] mt-1">
-            البحث والفلترة عبر جميع فروع المعهد، معاينة الملف التفصيلي الكامل، وتصدير القوائم
+          <h1 className="text-[26px] md:text-[28px] leading-[40px] font-bold text-[#2f003b]">قائمة الطلبة</h1>
+          <p className="text-[15px] text-[#4e444e] mt-0.5">
+            إدارة شاملة لملفات التلاميذ، التسجيلات، والأرصدة المالية
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => onToast("ميزة استيراد ملف Excel قيد التجهيز")}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[#291230] text-sm font-semibold hover:bg-[#ffeffd] transition-all cursor-pointer"
+          >
+            <Upload className="w-4 h-4" />
+            <span>استيراد Excel</span>
+          </button>
           <button
             type="button"
             onClick={handleExport}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#2f003b] text-xs font-bold cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[#291230] text-sm font-semibold hover:bg-[#ffeffd] transition-all cursor-pointer"
           >
             <Download className="w-4 h-4" />
             <span>تصدير Excel</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[#291230] text-sm font-semibold hover:bg-[#ffeffd] transition-all cursor-pointer"
+          >
+            <FileText className="w-4 h-4" />
+            <span>PDF</span>
           </button>
           <button
             type="button"
@@ -865,118 +950,345 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
               setSEmail("");
               setIsAddOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-white text-xs font-bold cursor-pointer shadow-sm"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-white text-sm font-semibold shadow-sm transition-all cursor-pointer"
           >
-            <Plus className="w-4 h-4 text-[#fee083]" />
+            <UserPlus className="w-4 h-4" />
             <span>طالب جديد</span>
           </button>
         </div>
       </div>
 
-      {/* Filters Toolbar */}
-      <div className="bg-white rounded-2xl p-4 border border-[#ffe7ff] shadow-sm grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <div className="relative sm:col-span-2">
-          <Search className="w-4 h-4 text-[#80737f] absolute top-1/2 right-3 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="بحث بالاسم، الهاتف، أو رقم القيد..."
-            className="w-full pr-9 pl-4 py-2 rounded-xl bg-[#fff7fb] border border-[#d1c2cf]/50 text-xs outline-none focus:border-[#4a1257]"
-          />
+      {/* Cascading Filters Card */}
+      <div className="bg-white rounded-xl border border-[#d1c2cf]/50 p-5 shadow-[0_4px_20px_-2px_rgba(34,11,41,0.05)] space-y-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="lg:col-span-2 relative">
+            <Search className="w-4 h-4 text-[#4e444e] absolute right-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setCurrentPage(1);
+              }}
+              placeholder="ابحث بالاسم، رقم الطالب، أو الهاتف..."
+              className="w-full pr-10 pl-4 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[13px] outline-none focus:border-[#2f003b] focus:ring-2 focus:ring-[#2f003b]/10"
+            />
+          </div>
+          <select
+            value={branchFilter}
+            disabled={Boolean(lockedBranchId)}
+            onChange={(e) => {
+              setBranchFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[13px] outline-none focus:border-[#2f003b] disabled:opacity-60"
+          >
+            <option value="ALL">كل الفروع</option>
+            {branches.map((b) => (
+              <option key={b.id} value={String(b.id)}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+          <select
+            value={programFilter}
+            onChange={(e) => {
+              setProgramFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[13px] outline-none focus:border-[#2f003b]"
+          >
+            <option value="ALL">كل التكوينات</option>
+            <option value="الإنجليزية">اللغة الإنجليزية</option>
+            <option value="الفرنسية">اللغة الفرنسية</option>
+            <option value="الألمانية">اللغة الألمانية</option>
+            <option value="العربية">اللغة العربية</option>
+            <option value="دعم">دروس الدعم المدرسي</option>
+          </select>
+          <select
+            value={levelFilter}
+            onChange={(e) => {
+              setLevelFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[13px] outline-none focus:border-[#2f003b]"
+          >
+            <option value="ALL">كل المستويات</option>
+            <option value="A1">A1 - مبتدئ</option>
+            <option value="A2">A2 - أساسي</option>
+            <option value="B1">B1 - متوسط</option>
+            <option value="B2">B2 - فوق المتوسط</option>
+            <option value="C1">C1 - متقدم</option>
+          </select>
+          <select
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setCurrentPage(1);
+            }}
+            className="w-full px-3.5 py-2.5 rounded-xl border border-[#d1c2cf] bg-white text-[13px] outline-none focus:border-[#2f003b]"
+          >
+            <option value="ALL">كل الحالات</option>
+            <option value="active">نشط</option>
+            <option value="pending">مسجل أولياً</option>
+            <option value="suspended">معلق</option>
+            <option value="archived">مؤرشف</option>
+          </select>
         </div>
-        <select
-          value={branchFilter}
-          onChange={(e) => setBranchFilter(e.target.value)}
-          className="px-3 py-2 rounded-xl bg-[#fff7fb] border border-[#d1c2cf]/50 text-xs font-bold text-[#2f003b] outline-none"
-        >
-          <option value="ALL">كل الفروع</option>
-          {branches.map((b) => (
-            <option key={b.id} value={String(b.id)}>
-              {b.name}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={() => {
-            setSearch("");
-            setBranchFilter("ALL");
-            setStatusFilter("ALL");
-          }}
-          className="px-3 py-2 rounded-xl bg-[#ffeffd] hover:bg-[#fddfff] text-[#4a1257] text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
-        >
-          <RotateCcw className="w-3.5 h-3.5" />
-          <span>إعادة تعيين</span>
-        </button>
+
+        {/* Active Filter Chips & Reset */}
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[#d1c2cf]/30">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold text-[#4e444e]">الفلاتر النشطة:</span>
+            {activeFilterCount === 0 ? (
+              <span className="text-[11px] text-[#4e444e]/70">لا توجد فلاتر محددة</span>
+            ) : (
+              <>
+                {search.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => setSearch("")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ffe7ff] text-[#2f003b] text-[11px] font-semibold cursor-pointer"
+                  >
+                    <span>بحث: {search}</span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+                {branchFilter !== "ALL" && !lockedBranchId && (
+                  <button
+                    type="button"
+                    onClick={() => setBranchFilter("ALL")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ffe7ff] text-[#2f003b] text-[11px] font-semibold cursor-pointer"
+                  >
+                    <span>
+                      الفرع: {branches.find((b) => String(b.id) === branchFilter)?.name || branchFilter}
+                    </span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+                {programFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setProgramFilter("ALL")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ffe7ff] text-[#2f003b] text-[11px] font-semibold cursor-pointer"
+                  >
+                    <span>التكوين: {programFilter}</span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+                {levelFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setLevelFilter("ALL")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ffe7ff] text-[#2f003b] text-[11px] font-semibold cursor-pointer"
+                  >
+                    <span>المستوى: {levelFilter}</span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+                {statusFilter !== "ALL" && (
+                  <button
+                    type="button"
+                    onClick={() => setStatusFilter("ALL")}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#ffe7ff] text-[#2f003b] text-[11px] font-semibold cursor-pointer"
+                  >
+                    <span>الحالة: {statusFilter}</span>
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-4">
+            <span className="text-xs font-semibold text-[#2f003b]">
+              عرض {paginatedStudents.length} من أصل {filtered.length} طلاب
+            </span>
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#4e444e] hover:text-[#2f003b] transition-colors cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>إعادة تعيين</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       {/* Students Table */}
-      <div className="bg-white rounded-2xl border border-[#ffe7ff] shadow-sm overflow-hidden">
+      <div className="bg-white rounded-xl border border-[#d1c2cf]/50 shadow-[0_4px_20px_-2px_rgba(34,11,41,0.05)] overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-[#ffeffd] text-[#2f003b] font-bold border-b border-[#ffe7ff]">
+          <table className="w-full text-right whitespace-nowrap">
+            <thead className="bg-[#ffeffd] border-b border-[#d1c2cf]/50">
               <tr>
-                <th className="py-3.5 px-5">الطالب</th>
-                <th className="py-3.5 px-4">الهاتف</th>
-                <th className="py-3.5 px-4">الفرع</th>
-                <th className="py-3.5 px-4">الحالة</th>
-                <th className="py-3.5 px-5 text-center">الملف التفصيلي</th>
+                <th className="px-2.5 py-3 text-[11px] font-bold text-[#2f003b] text-center">الصورة</th>
+                <th className="px-2.5 py-3 text-[11px] font-bold text-[#2f003b] text-right">رقم الطالب</th>
+                <th className="px-2.5 py-3 text-[11px] font-bold text-[#2f003b] text-right">الاسم الكامل</th>
+                <th className="px-2.5 py-3 text-[11px] font-bold text-[#2f003b] text-right">الفرع</th>
+                <th className="px-2.5 py-3 text-[11px] font-bold text-[#2f003b] text-center">الحالة</th>
+                <th className="px-2.5 py-3 text-[11px] font-bold text-[#2f003b] text-center">الإجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ffe7ff]">
+            <tbody className="divide-y divide-[#d1c2cf]/30 text-[13px]">
               {loading ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-[#80737f]">
+                  <td colSpan={6} className="py-10 text-center text-[#80737f]">
                     جاري تحميل قائمة الطلبة...
                   </td>
                 </tr>
-              ) : filtered.length === 0 ? (
+              ) : paginatedStudents.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-10 text-center text-[#80737f]">
-                    لا يوجد طلبة مسجلون حالياً أو يتطلب عرضهم تسجيل الدخول.
+                  <td colSpan={6} className="py-10 text-center text-[#80737f]">
+                    لا يوجد طلبة مسجلون حالياً أو مطابِقون لمعايير البحث.
                   </td>
                 </tr>
               ) : (
-                filtered.map((s) => (
-                  <tr
-                    key={s.id}
-                    onClick={() => openStudentDetail(s)}
-                    className="hover:bg-[#fff7fb] transition-colors cursor-pointer"
-                  >
-                    <td className="py-3.5 px-5">
-                      <div className="font-bold text-[#2f003b]">{s.full_name}</div>
-                      <div className="text-[11px] text-[#80737f] font-mono">{s.email || "—"}</div>
-                    </td>
-                    <td className="py-3.5 px-4 font-mono" dir="ltr">
-                      {s.phone || "—"}
-                    </td>
-                    <td className="py-3.5 px-4 font-semibold text-[#4a1257]">
-                      {s.branch_name || branches.find((b) => b.id === s.branch_id)?.name || "—"}
-                    </td>
-                    <td className="py-3.5 px-4">
-                      <span className="px-2.5 py-1 rounded-lg bg-[#fee083] text-[#231b00] font-bold">
-                        {s.status === "suspended" ? "مجمد" : "نشط"}
-                      </span>
-                    </td>
-                    <td className="py-3.5 px-5 text-center">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openStudentDetail(s);
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#ffe7ff] hover:bg-[#fddfff] text-[#2f003b] font-bold text-[11px] cursor-pointer"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>معاينة الملف</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))
+                paginatedStudents.map((s) => {
+                  const code =
+                    (s as any).student_number ||
+                    s.student_code ||
+                    `DF-2025-${String(s.id).padStart(4, "0")}`;
+                  const bName =
+                    s.branch_name || branches.find((b) => b.id === s.branch_id)?.name || "—";
+                  const initials = (s.full_name || "ط")
+                    .trim()
+                    .split(/\s+/)
+                    .slice(0, 2)
+                    .map((w: string) => w[0] || "")
+                    .join("");
+                  const photoUrl = (s as any).photo_url || (s as any).avatar_url;
+
+                  return (
+                    <tr
+                      key={s.id}
+                      onClick={() => openStudentDetail(s)}
+                      className="hover:bg-[#ffeffd]/40 transition-colors cursor-pointer"
+                    >
+                      <td className="px-2.5 py-3 text-center">
+                        {photoUrl ? (
+                          <img
+                            src={photoUrl}
+                            alt={s.full_name}
+                            className="w-9 h-9 rounded-full object-cover ring-2 ring-[#d1c2cf]/40 mx-auto"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-[#ffe7ff] text-[#2f003b] font-bold text-xs flex items-center justify-center ring-2 ring-[#d1c2cf]/40 mx-auto">
+                            {initials}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-2.5 py-3 font-semibold text-[#2f003b]">
+                        {code}
+                      </td>
+                      <td className="px-2.5 py-3 font-semibold text-[#291230] hover:text-[#2f003b] hover:underline">
+                        {s.full_name}
+                      </td>
+                      <td className="px-2.5 py-3 text-[#291230]">{bName}</td>
+                      <td className="px-2.5 py-3 text-center">{renderStatusPill(s.status)}</td>
+                      <td className="px-2.5 py-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openStudentDetail(s);
+                            }}
+                            className="p-1.5 rounded-lg text-[#2f003b] hover:bg-[#ffe7ff] transition-colors cursor-pointer"
+                            title="عرض"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingStudent(s);
+                              setSName(s.full_name || "");
+                              setSPhone(s.phone || "");
+                              setSEmail(s.email || "");
+                              setSBranchId(s.branch_id || branches[0]?.id || 1);
+                              setIsAddOpen(true);
+                            }}
+                            className="p-1.5 rounded-lg text-[#715c08] hover:bg-[#fee083]/40 transition-colors cursor-pointer"
+                            title="تعديل"
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setTransferStudent(s);
+                              setTransferTargetBranchId(s.branch_id || branches[0]?.id || 1);
+                              setIsTransferOpen(true);
+                            }}
+                            className="p-1.5 rounded-lg text-[#2f003b] hover:bg-[#fbde81]/60 transition-colors cursor-pointer"
+                            title="تغيير الفرع / الفوج"
+                          >
+                            <ArrowLeftRight className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleStudentStatus(s);
+                            }}
+                            className="p-1.5 rounded-lg text-[#ba1a1a] hover:bg-[#ffdad6]/50 transition-colors cursor-pointer"
+                            title="أرشفة / تجميد"
+                          >
+                            <Archive className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
+        </div>
+
+        {/* Pagination */}
+        <div className="px-5 py-3.5 bg-[#ffeffd]/50 border-t border-[#d1c2cf]/40 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#4e444e]">
+            <span>عرض في الصفحة:</span>
+            <select
+              value={pageSize}
+              onChange={(e) => {
+                setPageSize(Number(e.target.value));
+                setCurrentPage(1);
+              }}
+              className="px-2.5 py-1 rounded-lg border border-[#d1c2cf] bg-white text-xs font-semibold text-[#291230]"
+            >
+              <option value={10}>10</option>
+              <option value={25}>25</option>
+              <option value={50}>50</option>
+            </select>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={safePage <= 1}
+              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1.5 rounded-lg border border-[#d1c2cf] bg-white text-xs font-semibold text-[#4e444e] hover:bg-[#ffe7ff] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              السابق
+            </button>
+            <button
+              type="button"
+              className="px-3 py-1.5 rounded-lg bg-[#4a1257] text-white text-xs font-semibold"
+            >
+              {safePage} / {totalPages}
+            </button>
+            <button
+              type="button"
+              disabled={safePage >= totalPages}
+              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
+              className="px-3 py-1.5 rounded-lg border border-[#d1c2cf] bg-white text-xs font-semibold text-[#4e444e] hover:bg-[#ffe7ff] transition-colors disabled:opacity-50 cursor-pointer"
+            >
+              التالي
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1099,7 +1411,7 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
       )}
 
       {/* Branch Transfer Modal */}
-      {isTransferOpen && selectedStudent && (
+      {isTransferOpen && (transferStudent || selectedStudent) && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-[#ffe7ff] text-right" dir="rtl">
             <div className="flex items-center justify-between pb-4 border-b border-[#ffe7ff] mb-4">
@@ -1109,7 +1421,10 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
               </h3>
               <button
                 type="button"
-                onClick={() => setIsTransferOpen(false)}
+                onClick={() => {
+                  setIsTransferOpen(false);
+                  setTransferStudent(null);
+                }}
                 className="text-[#80737f] p-1 cursor-pointer"
               >
                 <X className="w-5 h-5" />
@@ -1119,13 +1434,14 @@ export const AdminStudentsTab: React.FC<AdminStudentsTabProps> = ({ branches, lo
               <div className="p-3 rounded-xl bg-[#fff7fb] border border-[#ffe7ff] space-y-1">
                 <div className="text-[#4e444e]">الطالب:</div>
                 <div className="text-sm font-extrabold text-[#2f003b]">
-                  {selectedStudent.full_name || `${selectedStudent.first_name || ""} ${selectedStudent.last_name || ""}`.trim()}
+                  {(transferStudent || selectedStudent).full_name ||
+                    `${(transferStudent || selectedStudent).first_name || ""} ${(transferStudent || selectedStudent).last_name || ""}`.trim()}
                 </div>
                 <div className="text-[11px] text-[#80737f]">
                   الفرع الحالي:{" "}
                   <span className="text-[#4a1257] font-bold">
-                    {selectedStudent.branch_name ||
-                      branches.find((b) => Number(b.id) === Number(selectedStudent.branch_id))?.name ||
+                    {(transferStudent || selectedStudent).branch_name ||
+                      branches.find((b) => Number(b.id) === Number((transferStudent || selectedStudent).branch_id))?.name ||
                       "—"}
                   </span>
                 </div>

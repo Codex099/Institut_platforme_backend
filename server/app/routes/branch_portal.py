@@ -1291,14 +1291,14 @@ def update_fund_transfer_status(
 
 @router.get("/agents")
 def list_branch_agents(
-    branch_id: int = Query(..., description="ID of the branch"),
+    branch_id: Optional[int] = Query(None, description="ID of the branch"),
     db: Session = Depends(get_db)
 ):
     init_branch_portal_schema(db)
-    agents = db.query(User).filter(
-        User.branch_id == branch_id,
-        User.role == "agent"
-    ).all()
+    q = db.query(User).filter(User.role == "agent", User.is_archived.is_(False))
+    if branch_id is not None:
+        q = q.filter(User.branch_id == branch_id)
+    agents = q.all()
 
     # Get stats for each agent
     result = []

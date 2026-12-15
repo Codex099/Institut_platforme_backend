@@ -9,8 +9,8 @@ import {
   Mail,
   UserCheck,
   Edit3,
-  Trash2,
   ArrowRight,
+  ArrowLeft,
   Power,
   X,
 } from "lucide-react";
@@ -57,7 +57,7 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
       const [dashRes, studentsRes, teachersRes, groupsRes] = await Promise.all([
         fetch(`/api/v1/dashboard/branch?branch_id=${branchId}`, { headers }),
         fetch(`/api/v1/students?branch_id=${branchId}&page_size=20`, { headers }),
-        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`),
+        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`, { headers }),
         fetch(`/api/v1/groups?branch_id=${branchId}`, { headers }),
       ]);
       const dash = dashRes.ok ? await dashRes.json() : null;
@@ -144,25 +144,6 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
     }
   };
 
-  const handleDeleteBranch = async (b: BranchItem) => {
-    if (!confirm(`هل أنت متأكد من حذف فرع "${b.name}"؟`)) return;
-    try {
-      const res = await fetch(`/api/v1/approvals/branches/${b.id}`, {
-        method: "DELETE",
-        headers: authHeaders(),
-      });
-      if (res.ok) {
-        onToast(`تم حذف فرع "${b.name}" بنجاح`);
-        if (selectedBranch?.id === b.id) onSelectBranch(null);
-        onRefresh();
-      } else {
-        onToast("تعذر حذف الفرع");
-      }
-    } catch {
-      onToast("خطأ في الاتصال بالخادم");
-    }
-  };
-
   // VIEW 2: BRANCH DETAIL VIEW (Stitch view-branch-detail)
   if (selectedBranch) {
     const dash = branchDetailData?.dash;
@@ -172,10 +153,12 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
     const branchStaff = directors.filter((d) => Number(d.branch_id) === Number(selectedBranch.id));
 
     return (
-      <div className="flex flex-col gap-6 text-right" dir="rtl">
-        {/* Branch Header Card */}
-        <div className="bg-white rounded-2xl border border-[#ffe7ff] p-6 shadow-sm">
-          <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
+      <div className="flex flex-col gap-8 text-right" dir="rtl">
+        {/* 1. Branch Header Card */}
+        <div className="bg-white rounded-2xl border border-[#d1c2cf]/50 shadow-[0_4px_20px_-2px_rgba(34,11,41,0.05)] overflow-hidden">
+          <div className="h-[2px] bg-gradient-to-r from-transparent via-[#D9BD64] to-transparent" />
+          <div className="p-6 lg:p-7">
+            <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-3">
                 <h2 className="text-2xl font-extrabold text-[#2f003b]">{selectedBranch.name}</h2>
@@ -232,6 +215,7 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
                 <ArrowRight className="w-4 h-4" />
                 <span>العودة إلى قائمة الفروع</span>
               </button>
+            </div>
             </div>
           </div>
         </div>
@@ -487,90 +471,122 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
             )}
           </div>
         </div>
+
+        {/* 4. مقارنة الفروع (Stitch Branch Comparison) */}
+        <div className="bg-white rounded-2xl border border-[#d1c2cf]/50 shadow-[0_4px_20px_-2px_rgba(34,11,41,0.05)] overflow-hidden">
+          <div className="px-6 py-4 border-b border-[#d1c2cf]/50 bg-[#ffeffd]/50">
+            <h3 className="text-lg font-bold text-[#2f003b]">مقارنة الفروع</h3>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-right border-collapse">
+              <thead>
+                <tr className="border-b border-[#d1c2cf]/50 text-[#4e444e] text-sm font-semibold">
+                  <th className="py-3.5 px-6">الفرع</th>
+                  <th className="py-3.5 px-6">عدد الطلبة</th>
+                  <th className="py-3.5 px-6">عدد الأفواج</th>
+                  <th className="py-3.5 px-6">الإيرادات</th>
+                  <th className="py-3.5 px-6">الطاقة الاستيعابية</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#d1c2cf]/30 text-sm">
+                {branches.map((b) => {
+                  const isCurrent = Number(b.id) === Number(selectedBranch.id);
+                  return (
+                    <tr
+                      key={b.id}
+                      onClick={() => onSelectBranch(b)}
+                      className={`cursor-pointer transition-colors ${
+                        isCurrent ? "bg-[#ffeffd]/50 font-semibold" : "hover:bg-[#fff7fb]"
+                      }`}
+                    >
+                      <td className="py-3.5 px-6 text-[#2f003b]">{b.name}</td>
+                      <td className="py-3.5 px-6 font-mono">{b.students_count || 0}</td>
+                      <td className="py-3.5 px-6 font-mono">{b.groups_count || 0}</td>
+                      <td className="py-3.5 px-6 font-mono font-bold text-emerald-700">{b.vault || "0 د.ج"}</td>
+                      <td className="py-3.5 px-6 text-[#715c08] font-semibold">{b.capacity || "500 مقعد"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
       </div>
     );
   }
 
-  // VIEW 1: BRANCHES LIST (Stitch view-branches)
+  // VIEW 1: BRANCHES LIST (Stitch view-branches-list)
   return (
     <div className="flex flex-col gap-6 text-right" dir="rtl">
-      <div className="bg-white rounded-2xl p-6 border border-[#ffe7ff] shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-xl font-extrabold text-[#2f003b] flex items-center gap-2">
-            <Building2 className="w-6 h-6 text-[#4a1257]" />
-            <span>إدارة الفروع والمراكز المعتمدة ({branches.length})</span>
-          </h2>
-          <p className="text-xs text-[#4e444e] mt-1">
-            استعراض أداء الفروع، تعديل بياناتها، والدخول إلى لوحة التفاصيل الشاملة لكل فرع
+          <h2 className="text-[28px] leading-[42px] font-bold text-[#2f003b]">فروع</h2>
+          <p className="text-[15px] text-[#4e444e] mt-1">
+            متابعة شاملة لأداء الفروع، الأفواج، والموارد البشرية والمالية عبر التراب الوطني.
           </p>
         </div>
 
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#4a1257] hover:bg-[#2f003b] text-white text-xs font-bold shadow-sm transition-all cursor-pointer"
+          className="inline-flex items-center justify-center gap-2 bg-[#4a1257] hover:bg-[#2f003b] text-white px-6 py-3 rounded-xl text-sm font-semibold shadow-sm transition-all duration-200 shrink-0 cursor-pointer"
         >
-          <Plus className="w-4 h-4 text-[#fee083]" />
+          <Plus className="w-5 h-5" />
           <span>إضافة فرع جديد</span>
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-[#ffe7ff] shadow-sm overflow-hidden">
+      <div className="bg-white rounded-2xl border border-[#d1c2cf]/50 shadow-[0_4px_20px_-2px_rgba(34,11,41,0.05)] overflow-hidden">
+        <div className="h-[2px] bg-gradient-to-r from-transparent via-[#D9BD64] to-transparent" />
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
-            <thead className="bg-[#ffeffd] text-[#2f003b] font-bold border-b border-[#ffe7ff]">
-              <tr>
-                <th className="py-3.5 px-5">الفرع والموقع</th>
-                <th className="py-3.5 px-4">المدير المشرف</th>
-                <th className="py-3.5 px-4">الهاتف</th>
-                <th className="py-3.5 px-4">الطلبة / الأفواج</th>
-                <th className="py-3.5 px-4">الإيرادات</th>
-                <th className="py-3.5 px-5 text-center">إجراءات</th>
+          <table className="w-full text-right border-collapse">
+            <thead>
+              <tr className="bg-[#ffeffd]/70 border-b border-[#d1c2cf]/50 text-[#4e444e] text-sm font-semibold">
+                <th className="py-4 px-6">اسم الفرع</th>
+                <th className="py-4 px-6">عدد الأفواج</th>
+                <th className="py-4 px-6">اسم مدير الفرع</th>
+                <th className="py-4 px-6">موقع الفرع</th>
+                <th className="py-4 px-6 text-left">إجراءات</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#ffe7ff]">
+            <tbody className="divide-y divide-[#d1c2cf]/30 text-[15px]">
               {branches.map((b) => (
-                <tr key={b.id} className="hover:bg-[#fff7fb] transition-colors">
-                  <td className="py-4 px-5">
-                    <div className="font-bold text-[#2f003b] text-sm">{b.name}</div>
-                    <div className="text-[11px] text-[#80737f]">{b.city || b.address}</div>
-                  </td>
-                  <td className="py-4 px-4 font-semibold text-[#4a1257]">
+                <tr
+                  key={b.id}
+                  onClick={() => onSelectBranch(b)}
+                  className="hover:bg-[#ffeffd]/60 cursor-pointer transition-colors"
+                >
+                  <td className="py-4 px-6 font-semibold text-[#2f003b]">{b.name}</td>
+                  <td className="py-4 px-6 text-[#291230]">{b.groups_count || 0} فوج</td>
+                  <td className="py-4 px-6 text-[#291230]">
                     {b.director || "لم يحدد بعد"}
                   </td>
-                  <td className="py-4 px-4 font-mono text-[#4e444e]" dir="ltr">
-                    {b.phone || "—"}
+                  <td className="py-4 px-6 text-[#4e444e]">
+                    {b.city || b.address || "—"}
                   </td>
-                  <td className="py-4 px-4 font-mono font-bold text-[#2f003b]">
-                    {b.students_count || 0} طالب • {b.groups_count || 0} فوج
-                  </td>
-                  <td className="py-4 px-4 font-mono font-extrabold text-emerald-700">
-                    {b.vault || "0.00 دج"}
-                  </td>
-                  <td className="py-4 px-5">
-                    <div className="flex items-center justify-center gap-2">
+                  <td className="py-4 px-6 text-left">
+                    <div className="inline-flex items-center justify-end gap-2">
                       <button
                         type="button"
-                        onClick={() => onSelectBranch(b)}
-                        className="px-3 py-1.5 rounded-lg bg-[#4a1257] hover:bg-[#2f003b] text-white font-bold text-[11px] cursor-pointer"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectBranch(b);
+                        }}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#ffe7ff] text-[#2f003b] hover:bg-[#4a1257] hover:text-white text-xs font-semibold transition-all cursor-pointer"
                       >
-                        عرض التفاصيل
+                        <span>عرض التفاصيل</span>
+                        <ArrowLeft className="w-4 h-4" />
                       </button>
                       <button
                         type="button"
-                        onClick={() => openEditModal(b)}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openEditModal(b);
+                        }}
                         className="p-1.5 rounded-lg text-[#4a1257] hover:bg-[#ffe7ff] cursor-pointer"
                         title="تعديل"
                       >
                         <Edit3 className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteBranch(b)}
-                        className="p-1.5 rounded-lg text-[#ba1a1a] hover:bg-[#ffdad6] cursor-pointer"
-                        title="حذف"
-                      >
-                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
@@ -578,7 +594,7 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
               ))}
               {branches.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-[#80737f]">
+                  <td colSpan={5} className="py-10 text-center text-[#80737f] text-sm">
                     لا توجد فروع مسجلة حالياً.
                   </td>
                 </tr>

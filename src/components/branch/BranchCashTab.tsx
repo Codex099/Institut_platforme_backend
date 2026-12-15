@@ -13,7 +13,6 @@ import {
   Printer,
   Download,
   Search,
-  Plus,
   Edit3,
   Trash2,
   Receipt,
@@ -33,15 +32,9 @@ export const BranchCashTab: React.FC = () => {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   // Modals
-  const [showAddModal, setShowAddModal] = useState(false);
   const [showHandoverModal, setShowHandoverModal] = useState(false);
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printData, setPrintData] = useState<any>(null);
-
-  // New Cash Receipt Form
-  const [studentName, setStudentName] = useState("");
-  const [courseTitle, setCourseTitle] = useState("رسوم دورة تدريبية");
-  const [receiptAmount, setReceiptAmount] = useState<string>("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Handover to GM Form
@@ -154,45 +147,6 @@ export const BranchCashTab: React.FC = () => {
       item.subLabel.toLowerCase().includes(q)
     );
   });
-
-  const handleIssueReceipt = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const amt = parseFloat(receiptAmount) || 0;
-    if (!studentName.trim() || amt <= 0) {
-      triggerToast("يرجى إدخال اسم الطالب ومبلغ صحيح");
-      return;
-    }
-    try {
-      setIsSubmitting(true);
-      const res = await fetch("/api/v1/branch-portal/cash-transactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          branch_id: branchId || 1,
-          student_name: studentName.trim(),
-          course_title: courseTitle.trim() || "رسوم دورة تدريبية",
-          cashier_name: userName || "مدير الفرع",
-          amount: amt,
-          payment_method: "cash",
-          type: "new_enrollment",
-          status: "verified",
-        }),
-      });
-      if (res.ok) {
-        triggerToast(`تم تسجيل وصل قبض نقدي بمبلغ ${fmtAmount(amt)} دج بنجاح`);
-        setShowAddModal(false);
-        setStudentName("");
-        setReceiptAmount("");
-        fetchFinanceData();
-      } else {
-        triggerToast("تعذر تسجيل الوصل المالي");
-      }
-    } catch {
-      triggerToast("خطأ في الاتصال بالخادم");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
 
   const handleSubmitHandover = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -337,7 +291,7 @@ export const BranchCashTab: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-[#4e444e] mt-1">
-              مراقبة السيولة النقدية بالفرع، قبض الوصولات، وتوريد الأموال للمدير العام
+              مراقبة السيولة النقدية بالفرع، اعتماد تسليمات الأعوان، وتوريد الأموال للمدير العام
             </p>
           </div>
         </div>
@@ -345,22 +299,13 @@ export const BranchCashTab: React.FC = () => {
         <div className="flex flex-wrap items-center gap-2.5">
           <button
             type="button"
-            onClick={() => setShowAddModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-[#2f003b] hover:bg-[#4a1257] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs"
-          >
-            <Plus className="w-4 h-4 text-[#fee083]" />
-            <span>قبض مبلغ / وصل جديد</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => {
               setHandoverAmount(String(availableVaultBalance > 0 ? availableVaultBalance : ""));
               setShowHandoverModal(true);
             }}
-            className="px-4 py-2.5 rounded-xl bg-[#ffeffd] hover:bg-[#ffe7ff] text-[#2f003b] border border-[#d1c2cf]/50 text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+            className="px-4 py-2.5 rounded-xl bg-[#2f003b] hover:bg-[#4a1257] text-white text-xs font-extrabold flex items-center gap-1.5 cursor-pointer shadow-xs"
           >
-            <ArrowRightLeft className="w-4 h-4 text-[#4a1257]" />
+            <ArrowRightLeft className="w-4 h-4 text-[#fee083]" />
             <span>تسليم أموال للمدير العام</span>
           </button>
 
@@ -607,79 +552,7 @@ export const BranchCashTab: React.FC = () => {
         </div>
       </div>
 
-      {/* Modal 1: New Cash Receipt */}
-      {showAddModal && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-[#ffe7ff]">
-            <div className="bg-[#2f003b] text-white px-6 py-4 flex items-center justify-between">
-              <h3 className="font-extrabold text-sm flex items-center gap-2">
-                <Receipt className="w-4 h-4 text-[#fee083]" />
-                <span>تسجيل وصل قبض نقدي (كاش)</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowAddModal(false)}
-                className="text-white/80 hover:text-white cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <form onSubmit={handleIssueReceipt} className="p-6 space-y-4 text-xs">
-              <div>
-                <label className="block font-bold text-[#2f003b] mb-1">اسم الطالب *</label>
-                <input
-                  type="text"
-                  required
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  placeholder="مثال: أمين بوعلام"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#ffe7ff] bg-[#fff7fb] outline-none focus:border-[#4a1257]"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-[#2f003b] mb-1">البيان / الدورة</label>
-                <input
-                  type="text"
-                  value={courseTitle}
-                  onChange={(e) => setCourseTitle(e.target.value)}
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#ffe7ff] bg-[#fff7fb] outline-none focus:border-[#4a1257]"
-                />
-              </div>
-              <div>
-                <label className="block font-bold text-[#2f003b] mb-1">المبلغ المقبوض (دج) *</label>
-                <input
-                  type="number"
-                  min={1}
-                  required
-                  dir="ltr"
-                  value={receiptAmount}
-                  onChange={(e) => setReceiptAmount(e.target.value)}
-                  placeholder="5000"
-                  className="w-full px-3.5 py-2.5 rounded-xl border border-[#ffe7ff] bg-[#fff7fb] font-mono font-bold outline-none focus:border-[#4a1257]"
-                />
-              </div>
-              <div className="flex items-center justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2 rounded-xl bg-gray-100 text-gray-700 font-bold cursor-pointer"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="px-5 py-2 rounded-xl bg-[#2f003b] hover:bg-[#4a1257] text-white font-bold cursor-pointer disabled:opacity-60"
-                >
-                  {isSubmitting ? "جاري الحفظ..." : "تأكيد القبض"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Modal 2: Handover to General Manager */}
+      {/* Modal: Handover to General Manager */}
       {showHandoverModal && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-md w-full overflow-hidden shadow-2xl border border-[#ffe7ff]">

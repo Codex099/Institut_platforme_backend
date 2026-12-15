@@ -140,12 +140,12 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       {/* 1. Header & Identity */}
       <div className="space-y-6">
         <div className="flex items-center gap-3 px-1">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#2D0C4E] to-[#5C248B] flex items-center justify-center text-[#F6CF57] font-black text-xl shadow-md border border-purple-300">
-            ف
+          <div className="w-11 h-11 rounded-2xl overflow-hidden bg-[#2D0C4E] shadow-md border border-purple-300 shrink-0">
+            <img src="/logo.jpg" alt="المعهد الدولي لتعليم اللغات" className="w-full h-full object-cover" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-black text-sm text-[#2D0C4E]">معهد الفصاحة الدولي</span>
+              <span className="font-black text-sm text-[#2D0C4E]">المعهد الدولي لتعليم اللغات</span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
             <p className="text-[11px] text-[#8957BD] font-bold">

@@ -101,26 +101,26 @@ export const UniversalPrintModal: React.FC<UniversalPrintModalProps> = ({
           >
             
             {/* 1. Official Algerian Institutional Header */}
-            <div className="border-b-2 border-black pb-3 mb-5 text-center">
+            <div className="border-b-2 border-[#2f003b] pb-3.5 mb-5 text-center">
               <div className="flex items-center justify-between text-[11px] font-bold text-gray-800">
                 <div className="text-right space-y-0.5">
                   <p className="font-black text-xs text-black">الجمهورية الجزائرية الديمقراطية الشعبية</p>
                   <p className="text-[10px] text-gray-600">وزارة التكوين والتعليم المهني / وزارة التربية الوطنية</p>
-                  <p className="text-[#2D0C4E] font-black text-xs">معهد الفصاحة الدولي لتطوير اللغات والتكوين الأكاديمي</p>
+                  <p className="text-[#2f003b] font-black text-xs">المعهد الدولي لتعليم اللغات</p>
                   <p className="text-[10px] text-gray-700">الفرع المعتمد: <strong>{branchName}</strong> ({branchCity})</p>
                 </div>
                 
                 <div className="flex flex-col items-center">
-                  <div className="w-13 h-13 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] font-black flex items-center justify-center text-2xl shadow-xs border border-black/10">
-                    ف
+                  <div className="w-14 h-14 rounded-2xl overflow-hidden bg-[#2f003b] shadow-xs border-2 border-[#D9BD64]">
+                    <img src="/logo.jpg" alt="المعهد الدولي لتعليم اللغات" className="w-full h-full object-cover" />
                   </div>
-                  <span className="text-[8px] font-mono tracking-widest text-gray-500 uppercase mt-0.5">EL FASSAHA DZ</span>
+                  <span className="text-[8px] font-mono tracking-widest text-[#715c08] font-bold uppercase mt-1">INT. LANGUAGES INST.</span>
                 </div>
 
                 <div className="text-left space-y-0.5" dir="ltr">
                   <p className="font-bold text-xs text-black">R.A.D.P</p>
-                  <p className="text-[10px] text-gray-600">Institut International El Fassaha</p>
-                  <p className="font-black text-xs text-[#2D0C4E]">Direction Régionale - {branchCity}</p>
+                  <p className="text-[10px] text-gray-600">International Institute of Languages</p>
+                  <p className="font-black text-xs text-[#2f003b]">Direction Régionale - {branchCity}</p>
                   <p className="text-[10px] text-gray-700">Date d&apos;émission: <strong>{currentDate}</strong></p>
                 </div>
               </div>
@@ -284,71 +284,104 @@ export const UniversalPrintModal: React.FC<UniversalPrintModalProps> = ({
             {/* =========================================================================
                 TEMPLATE 3: Student Payment Receipt (وصل سداد ورسوم تسجيل رسمي)
                ========================================================================= */}
-            {(templateType === "student_receipt") && (
+            {(templateType === "student_receipt") && (() => {
+              const totalFee = Number(data.feeAmount || data.fee_amount || 3500);
+              const paidFee = Number(data.paidAmount || data.paid_amount || totalFee);
+              const remainingFee = Math.max(0, totalFee - paidFee);
+              const rawRec = String(data.receiptNumber || Date.now().toString().slice(-6));
+              const formattedRec = rawRec.startsWith("REC-") || rawRec.startsWith("PRE-") || rawRec.startsWith("#") ? rawRec : `REC-${rawRec}`;
+              return (
               <div className="space-y-4">
-                <div className="text-center py-2 bg-gray-100 border border-black/40 rounded-lg">
-                  <h2 className="text-base font-black text-black">
-                    وصل تسديد رسوم التسجيل والتكوين (Reçu de Paiement Officiel)
-                  </h2>
-                  <p className="text-[11px] text-gray-600 font-bold">
-                    رقم الوصل المرجعي: <span className="font-mono text-black font-black">REC-{data.receiptNumber || Date.now().toString().slice(-6)}</span>
-                  </p>
+                <div className="h-1 w-full bg-gradient-to-r from-[#2f003b] via-[#D9BD64] to-[#2f003b] rounded-full" />
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3.5 bg-[#ffeffd]/60 border border-[#2f003b]/30 rounded-xl">
+                  <div>
+                    <h2 className="text-base font-black text-[#2f003b]">
+                      وصل تسديد رسوم التسجيل والتكوين (Reçu de Paiement Officiel)
+                    </h2>
+                    <p className="text-[11px] text-[#4e444e] font-semibold mt-0.5">
+                      وثيقة مالية رسمية صادرة عن شباك الاستقبال والمحاسبة
+                    </p>
+                  </div>
+                  <div className="text-left shrink-0 space-y-1">
+                    <div className="inline-block px-3 py-1 rounded-lg bg-[#2f003b] text-[#fee083] font-mono font-black text-xs" dir="ltr">
+                      {formattedRec}
+                    </div>
+                    <div className="text-[10px] font-bold text-emerald-700 flex items-center justify-end gap-1">
+                      <CheckCircle2 className="w-3.5 h-3.5" />
+                      <span>مسدد وموثق رقمياً</span>
+                    </div>
+                  </div>
                 </div>
 
-                <div className="border border-black p-4 rounded-xl space-y-3 bg-gray-50/60 text-xs">
-                  <div className="grid grid-cols-2 gap-4 pb-3 border-b border-gray-300">
+                {/* Student & Enrollment Identity Grid */}
+                <div className="border border-[#d1c2cf] p-4 rounded-xl bg-[#fff7fb]/50 space-y-3 text-xs">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3.5 pb-3 border-b border-dashed border-[#d1c2cf]">
                     <div>
-                      <span className="text-gray-500 block text-[10px]">اسم ولقب الطالب:</span>
-                      <strong className="text-sm font-black text-black">{data.studentName || data.full_name || "طالب معتمد"}</strong>
+                      <span className="text-[#4e444e] block text-[10px]">اسم ولقب الطالب:</span>
+                      <strong className="text-sm font-black text-[#2f003b]">{data.studentName || data.full_name || "طالب معتمد"}</strong>
                     </div>
                     <div>
-                      <span className="text-gray-500 block text-[10px]">رقم القيد الأكاديمي (Matricule):</span>
-                      <strong className="text-sm font-mono font-black text-black" dir="ltr">{data.studentMatricule || data.matricule || "FAS-2025-001"}</strong>
+                      <span className="text-[#4e444e] block text-[10px]">رقم القيد الأكاديمي (Matricule):</span>
+                      <strong className="text-xs font-mono font-black text-[#2f003b]" dir="ltr">{data.studentMatricule || data.matricule || "STU-2026-001"}</strong>
                     </div>
                     <div>
-                      <span className="text-gray-500 block text-[10px]">المسار / الفوج الدراسي:</span>
-                      <strong className="font-black text-black">{data.trackName || data.groupName || data.group_code || "دورة لغات عامة"}</strong>
+                      <span className="text-[#4e444e] block text-[10px]">رقم هاتف الطالب / الولي:</span>
+                      <strong className="font-mono font-bold text-black" dir="ltr">{data.phone || data.student_phone || "—"}</strong>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <span className="text-[#4e444e] block text-[10px]">المسار / الفوج الدراسي:</span>
+                      <strong className="font-black text-[#2f003b]">{data.trackName || data.groupName || data.group_code || "دورة لغات عامة"}</strong>
                     </div>
                     <div>
-                      <span className="text-gray-500 block text-[10px]">رقم هاتف الطالب / الولي:</span>
-                      <strong className="font-mono font-bold text-black" dir="ltr">{data.phone || data.student_phone || "-"}</strong>
+                      <span className="text-[#4e444e] block text-[10px]">تاريخ الإصدار:</span>
+                      <strong className="font-mono font-bold text-black" dir="ltr">{currentDate}</strong>
                     </div>
                   </div>
 
-                  <table className="w-full border-collapse border border-black text-xs text-right mt-2">
+                  {/* Financial Breakdown Table */}
+                  <table className="w-full border-collapse border border-[#2f003b]/40 text-xs text-right bg-white">
                     <thead>
-                      <tr className="bg-gray-200 text-black font-black">
-                        <th className="border border-black p-2">البيان والتفاصيل (Désignation)</th>
-                        <th className="border border-black p-2 w-32 text-center">المبلغ الإجمالي</th>
-                        <th className="border border-black p-2 w-32 text-center">المبلغ المدفوع</th>
-                        <th className="border border-black p-2 w-32 text-center">المتبقي</th>
+                      <tr className="bg-[#ffeffd] text-[#2f003b] font-black">
+                        <th className="border border-[#d1c2cf] p-2.5">البيان والتفاصيل (Désignation)</th>
+                        <th className="border border-[#d1c2cf] p-2.5 w-28 text-center">المبلغ الإجمالي</th>
+                        <th className="border border-[#d1c2cf] p-2.5 w-28 text-center">المبلغ المدفوع</th>
+                        <th className="border border-[#d1c2cf] p-2.5 w-28 text-center">المتبقي</th>
                       </tr>
                     </thead>
                     <tbody>
                       <tr>
-                        <td className="border border-black p-2 font-bold">
+                        <td className="border border-[#d1c2cf] p-2.5 font-bold text-[#291230]">
                           رسوم التسجيل والتأطير الأكاديمي لدورة {data.trackName || data.group_code || "التكوين المعتمد"}
                         </td>
-                        <td className="border border-black p-2 text-center font-mono font-bold">{(data.feeAmount || data.fee_amount || 3500).toLocaleString()} دج</td>
-                        <td className="border border-black p-2 text-center font-mono font-black text-black">{(data.paidAmount || data.paid_amount || 3500).toLocaleString()} دج</td>
-                        <td className="border border-black p-2 text-center font-mono font-bold">
-                          {Math.max(0, (data.feeAmount || data.fee_amount || 3500) - (data.paidAmount || data.paid_amount || 3500)).toLocaleString()} دج
+                        <td className="border border-[#d1c2cf] p-2.5 text-center font-mono font-bold">{totalFee.toLocaleString("ar-DZ")} دج</td>
+                        <td className="border border-[#d1c2cf] p-2.5 text-center font-mono font-black text-emerald-700">{paidFee.toLocaleString("ar-DZ")} دج</td>
+                        <td className="border border-[#d1c2cf] p-2.5 text-center font-mono font-bold text-[#ba1a1a]">
+                          {remainingFee.toLocaleString("ar-DZ")} دج
                         </td>
                       </tr>
                     </tbody>
                   </table>
 
-                  <div className="flex items-center justify-between pt-2 text-[11px] text-gray-700">
-                    <span>طريقة السداد: <strong>{data.paymentMethod === "cash" ? "نقداً (Espèces)" : data.paymentMethod || "نقداً بالصندوق"}</strong></span>
-                    <span>أمين الصندوق: <strong>{data.cashierName || "شباك القبول المالي"}</strong></span>
+                  {/* Net Paid Highlight Bar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl bg-[#2f003b] text-white">
+                    <div className="flex items-center gap-4 text-[11px]">
+                      <span>طريقة السداد: <strong className="text-[#fee083]">{data.paymentMethod === "cash" ? "نقداً (Espèces)" : data.paymentMethod || "نقداً بالصندوق"}</strong></span>
+                      <span>أمين الصندوق: <strong className="text-[#fee083]">{data.cashierName || "شباك القبول المالي"}</strong></span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-[#fddfff]">المبلغ الصافي المسدد:</span>
+                      <span className="text-lg font-mono font-black text-[#fee083]">{paidFee.toLocaleString("ar-DZ")} د.ج</span>
+                    </div>
                   </div>
                 </div>
 
-                <div className="p-2.5 bg-yellow-50 border border-yellow-300 rounded-lg text-[10px] text-gray-700 leading-relaxed">
+                <div className="p-2.5 bg-[#fee083]/25 border border-[#D9BD64] rounded-lg text-[10px] text-[#291230] leading-relaxed">
                   * يعتبر هذا الوصل وثيقة رسمية تثبت سداد المستحقات والتسجيل النهائي. لا يقبل استرداد الرسوم بعد انطلاق الحصص بأكثر من 48 ساعة وفق القانون الداخلي للمعهد.
                 </div>
               </div>
-            )}
+              );
+            })()}
 
             {/* =========================================================================
                 TEMPLATE 4: Timetable (جدول التوقيت واستعمال الزمن الأسبوعي)
@@ -601,12 +634,12 @@ export const UniversalPrintModal: React.FC<UniversalPrintModalProps> = ({
                 {/* Header Bon */}
                 <div className="flex items-center justify-between border-b-2 border-black pb-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-xl bg-black text-white flex items-center justify-center font-black text-lg">
-                      ف
+                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#2f003b] border border-[#D9BD64] shrink-0">
+                      <img src="/logo.jpg" alt="المعهد الدولي لتعليم اللغات" className="w-full h-full object-cover" />
                     </div>
                     <div>
                       <h2 className="text-sm font-black text-black">
-                        معهد الفصاحة الدولي للغات الحية
+                        المعهد الدولي لتعليم اللغات
                       </h2>
                       <p className="text-[10px] text-gray-700 font-bold">
                         وصل حجز مبدئي مصغر (Bon de Pré-inscription) • {branchName}
@@ -660,14 +693,22 @@ export const UniversalPrintModal: React.FC<UniversalPrintModalProps> = ({
 
             {/* 3. Official Signatures & Stamps Footer (Present on general official print documents, hidden for small Bon) */}
             {templateType !== "registration_form" && (
-              <div className="flex items-start justify-between mt-10 pt-4 border-t-2 border-black text-xs font-bold text-gray-900 page-break-inside-avoid">
+              <div className="flex items-start justify-between mt-10 pt-4 border-t-2 border-[#2f003b] text-xs font-bold text-gray-900 page-break-inside-avoid">
                 <div className="text-center w-48 space-y-12">
-                  <p className="font-black">توقيع الأستاذ / المؤطر</p>
+                  <p className="font-black">
+                    {templateType === "student_receipt" || templateType === "cash_closing"
+                      ? "توقيع الطالب / المعني بالأمر"
+                      : "توقيع الأستاذ / المؤطر"}
+                  </p>
                   <div className="h-10 border-b border-dotted border-gray-500"></div>
                 </div>
 
                 <div className="text-center w-48 space-y-12">
-                  <p className="font-black">تأشيرة مصلحة التمدرس والقبول</p>
+                  <p className="font-black">
+                    {templateType === "student_receipt" || templateType === "cash_closing"
+                      ? "توقيع أمين الصندوق / المحصل"
+                      : "تأشيرة مصلحة التمدرس والقبول"}
+                  </p>
                   <div className="h-10 border-b border-dotted border-gray-500"></div>
                 </div>
 

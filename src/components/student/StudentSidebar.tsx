@@ -29,7 +29,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
   setActiveTab,
   studentName,
   studentCode = "DF-2025",
-  branchName = "معهد الفصاحة الدولي",
+  branchName = "المعهد الدولي لتعليم اللغات",
   onLogout,
 }) => {
   const menuItems: { id: StudentTab; label: string; icon: React.ElementType }[] = [
@@ -82,12 +82,12 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
         <div className="flex flex-col">
           {/* Brand Header */}
           <div className="h-20 px-6 flex items-center gap-3 bg-[#ffeffd] border-b border-[#d1c2cf]/30">
-            <div className="w-10 h-10 rounded-xl bg-[#4a1257] flex items-center justify-center text-[#fee083] shadow-md shrink-0">
-              <BookOpen className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#4a1257] border border-[#fee083]/60 shadow-md shrink-0">
+              <img src="/logo.jpg" alt="المعهد الدولي لتعليم اللغات" className="w-full h-full object-cover" />
             </div>
             <div className="flex flex-col overflow-hidden">
               <span className="text-base font-extrabold text-[#2f003b] leading-tight truncate">
-                معهد الفصاحة الدولي
+                المعهد الدولي لتعليم اللغات
               </span>
               <span className="text-[11px] text-[#715c08] font-semibold truncate">
                 فضاء الطالب • {branchName}

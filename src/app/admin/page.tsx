@@ -43,6 +43,7 @@ function AdminPortalContent() {
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<BranchItem | null>(null);
   const [directors, setDirectors] = useState<DirectorAccount[]>([]);
+  const [agents, setAgents] = useState<DirectorAccount[]>([]);
   const [teachers, setTeachers] = useState<TeacherAccount[]>([]);
   const [approvals, setApprovals] = useState<ApprovalRequest[]>([]);
   const [transfers, setTransfers] = useState<TransferRecord[]>([]);
@@ -89,6 +90,7 @@ function AdminPortalContent() {
         cmsRes,
         testRes,
         setRes,
+        agRes,
       ] = await Promise.all([
         fetch("/api/v1/approvals/central-overview", { headers }),
         fetch("/api/v1/approvals/branches/all", { headers }),
@@ -100,6 +102,7 @@ function AdminPortalContent() {
         fetch("/api/v1/public/site-content"),
         fetch("/api/v1/approvals/testimonials", { headers }),
         fetch("/api/v1/approvals/settings", { headers }),
+        fetch("/api/v1/branch-portal/agents", { headers }),
       ]);
 
       if (ovRes.status === 401 || brRes.status === 401) {
@@ -111,6 +114,34 @@ function AdminPortalContent() {
       if (ovRes.ok) setCentralOverview(await ovRes.json());
       if (brRes.ok) setBranches(await brRes.json());
       if (dirRes.ok) setDirectors(await dirRes.json());
+      if (agRes.ok) {
+        const agData = await agRes.json();
+        if (Array.isArray(agData)) {
+          setAgents(
+            agData.map((a: any) => ({
+              id: a.id,
+              full_name: a.full_name,
+              username: a.email?.split("@")[0] || "",
+              email: a.email || "",
+              phone: a.phone || "",
+              role: "agent",
+              branch_id: a.branch_id || 1,
+              branch_name: "",
+              is_active: a.is_active !== false,
+              privileges: {
+                can_manage_teacher_passwords: false,
+                can_edit_create_groups: true,
+                can_delete_groups: false,
+                can_manage_vault: false,
+                can_close_daily_ledger: false,
+                can_grant_discounts: false,
+                can_delete_students: false,
+                can_refund_fees: false,
+              },
+            }))
+          );
+        }
+      }
       if (tchRes.ok) setTeachers(await tchRes.json());
       if (appRes.ok) setApprovals(await appRes.json());
       if (trRes.ok) setTransfers(await trRes.json());
@@ -301,7 +332,7 @@ function AdminPortalContent() {
 
           {activeTab === "workers" && (
             <AdminWorkersTab
-              directors={directors}
+              directors={[...directors, ...agents]}
               teachers={teachers}
               branches={branches}
               onRefreshAll={fetchAllData}
@@ -349,24 +380,30 @@ function AdminPortalContent() {
               </button>
             </div>
 
-            <div className="p-5 rounded-2xl bg-[#fff7fb] border border-[#ffe7ff] space-y-3 text-xs">
-              <div className="text-center border-b border-[#d1c2cf]/40 pb-3">
-                <div className="font-extrabold text-sm text-[#2f003b]">معهد الفصاحة الدولي للغات</div>
-                <div className="text-[11px] text-[#715c08] font-bold">وصل دفع وتسجيل إلكتروني موحد</div>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#4e444e]">العرض / البرنامج:</span>
-                <span className="font-bold text-[#2f003b]">{offers[0]?.title || "دورة اللغة الإنجليزية"}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#4e444e]">التسعيرة المعممة:</span>
-                <span className="font-mono font-extrabold text-emerald-700">
-                  {Number(offers[0]?.price || 12000).toLocaleString("ar-DZ")} دج
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[#4e444e]">نطاق التعميم:</span>
-                <span className="font-bold text-[#4a1257]">جميع الفروع ({branches.length})</span>
+            <div className="rounded-2xl bg-[#fff7fb] border border-[#d1c2cf]/50 overflow-hidden shadow-inner text-xs">
+              <div className="h-1 w-full bg-gradient-to-r from-[#2f003b] via-[#D9BD64] to-[#2f003b]" />
+              <div className="p-5 space-y-3">
+                <div className="flex flex-col items-center text-center border-b border-dashed border-[#d1c2cf] pb-3 gap-1.5">
+                  <div className="w-10 h-10 rounded-xl overflow-hidden border border-[#D9BD64] shadow-2xs">
+                    <img src="/logo.jpg" alt="المعهد الدولي لتعليم اللغات" className="w-full h-full object-cover" />
+                  </div>
+                  <div className="font-extrabold text-sm text-[#2f003b]">المعهد الدولي لتعليم اللغات</div>
+                  <div className="text-[11px] text-[#715c08] font-bold">وصل دفع وتسجيل إلكتروني موحد</div>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-[#4e444e]">العرض / البرنامج:</span>
+                  <span className="font-bold text-[#2f003b]">{offers[0]?.title || "دورة اللغة الإنجليزية"}</span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-[#4e444e]">التسعيرة المعممة:</span>
+                  <span className="font-mono font-extrabold text-emerald-700 text-sm">
+                    {Number(offers[0]?.price || 12000).toLocaleString("ar-DZ")} دج
+                  </span>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-[#4e444e]">نطاق التعميم:</span>
+                  <span className="font-bold text-[#4a1257]">جميع الفروع ({branches.length})</span>
+                </div>
               </div>
             </div>
 

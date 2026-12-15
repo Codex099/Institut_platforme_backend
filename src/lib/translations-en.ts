@@ -232,6 +232,7 @@ export const EN_EXACT: Record<string, string> = {
   "إدارة الفرع": "Branch Management",
   "إدارة الفروع": "Branches Management",
   "إدارة الفروع ←": "Branches Management ←",
+  "فروع": "BRANCHE",
   "إدارة الموارد البشرية والمالية": "HR & Financial Management",
   "إدارة حسابات وكلمات مرور الأساتذة": "Teacher Accounts & Passwords Management",
   "إدارة خزينة الفرع": "Branch Treasury Management",

@@ -49,7 +49,6 @@ interface AdminWorkersSettingsTabProps {
 }
 
 const PRIVILEGE_LABELS: { key: keyof DirectorPrivileges; label: string }[] = [
-  { key: "can_manage_teacher_passwords", label: "إدارة كلمات مرور الأساتذة" },
   { key: "can_edit_create_groups", label: "إنشاء وتعديل الأفواج" },
   { key: "can_delete_groups", label: "حذف الأفواج الدراسية" },
   { key: "can_manage_vault", label: "إدارة خزينة الفرع" },

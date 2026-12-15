@@ -99,7 +99,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
         }
       />
 
-      <aside className="hidden lg:flex w-[280px] bg-white border-l border-[#ffe7ff] flex-col justify-between p-5 shrink-0 shadow-xs">
+      <aside className="hidden lg:flex w-[280px] bg-white border-l border-[#ffe7ff] flex-col justify-between p-5 shrink-0 shadow-xs lg:sticky lg:top-0 lg:h-screen overflow-y-auto">
         <div className="space-y-6">
           {/* Brand */}
           <div className="flex items-center gap-3 px-1">

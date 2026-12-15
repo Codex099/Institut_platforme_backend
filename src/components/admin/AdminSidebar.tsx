@@ -68,7 +68,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
     },
     {
       id: "branches",
-      label: isEN ? "Branches & Campuses" : "إدارة الفروع",
+      label: isEN ? "BRANCHE" : "فروع",
       icon: Building2,
       badge: `${counts.branches} ${isEN ? "" : "فروع"}`.trim(),
     },
@@ -145,7 +145,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
   return (
     <>
       <PortalMobileDrawer
-        title={isEN ? "General Director" : "معهد الفصاحة الدولي"}
+        title={isEN ? "International Institute of Languages" : "المعهد الدولي لتعليم اللغات"}
         subtitle={isEN ? "Central Executive Portal" : "الجزائر • الإدارة العامة المركزية"}
         menuItems={menuItems}
         activeTab={activeTab}
@@ -182,15 +182,15 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
         <div className="flex flex-col min-h-0 flex-1">
           {/* Institute Brand Header */}
           <div className="h-20 flex items-center px-5 gap-3 border-b border-[#ffe7ff]/80 shrink-0">
-            <div className="w-10 h-10 rounded-xl bg-[#4a1257] flex items-center justify-center text-[#fee083] shadow-sm shrink-0">
-              <Landmark className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#4a1257] border border-[#fee083]/60 shadow-sm shrink-0">
+              <img src="/logo.jpg" alt="المعهد الدولي لتعليم اللغات" className="w-full h-full object-cover" />
             </div>
             <div className="flex flex-col min-w-0">
               <span className="font-extrabold text-[#2f003b] text-sm leading-tight truncate">
-                معهد الفصاحة الدولي
+                {isEN ? "International Institute of Languages" : "المعهد الدولي لتعليم اللغات"}
               </span>
               <span className="text-[11px] text-[#715c08] font-semibold truncate">
-                الجزائر • الإدارة العامة المركزية
+                {isEN ? "Algeria • Central General Directorate" : "الجزائر • الإدارة العامة المركزية"}
               </span>
             </div>
             <button

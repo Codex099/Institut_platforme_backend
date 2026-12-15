@@ -111,12 +111,6 @@ const PERM_CATEGORIES: {
       { module: "استرداد الرسوم المالية", key: "can_refund_fees" },
     ],
   },
-  {
-    category: "الإدارة",
-    rows: [
-      { module: "إدارة كلمات مرور الأساتذة", key: "can_manage_teacher_passwords" },
-    ],
-  },
 ];
 
 export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
@@ -175,7 +169,7 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
   const [mwEmail, setMwEmail] = useState("");
   const [mwPayMode, setMwPayMode] = useState("percentage");
   const [mwPayParams, setMwPayParams] = useState<PayParams>({ ...DEFAULT_PAY_PARAMS });
-  const [mwTempPassword, setMwTempPassword] = useState(() => generateTempPassword());
+  const [mwTempPassword, setMwTempPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Dossier Teacher Pay Editor
@@ -232,7 +226,7 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
     const combined = [...dList, ...tList];
     if (lockedBranchId) {
       return combined.filter(
-        (w) => w.branch_id === lockedBranchId && w.roleLabel !== "مدير فرع"
+        (w) => Number(w.branch_id) === Number(lockedBranchId) && w.roleLabel !== "مدير فرع"
       );
     }
     return combined;
@@ -333,42 +327,6 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
     }
   };
 
-  const handleResetPassword = async (w: UnifiedWorker) => {
-    const temp = generateTempPassword();
-    if (w.roleLabel === "عون إداري") {
-      try {
-        const res = await fetch(`/api/v1/branch-portal/agents/${w.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ password: temp }),
-        });
-        if (res.ok) {
-          navigator.clipboard?.writeText(temp).catch(() => {});
-          onToast(`تم تعيين كلمة مرور مؤقتة (${temp}) ونسخها للحافظة`);
-          return;
-        }
-      } catch {
-        // fallback toast
-      }
-    } else if (w.kind === "teacher") {
-      try {
-        const res = await fetch(`/api/v1/teachers/accounts/${w.id}/credentials`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", ...authHeaders() },
-          body: JSON.stringify({ password: temp }),
-        });
-        if (res.ok) {
-          navigator.clipboard?.writeText(temp).catch(() => {});
-          onToast(`تم تعيين كلمة مرور مؤقتة (${temp}) ونسخها للحافظة`);
-          return;
-        }
-      } catch {
-        // fallback toast
-      }
-    }
-    onToast(`تم إرسال رابط إعادة تعيين كلمة المرور إلى ${w.email}`);
-  };
-
   const handleSavePermissions = async () => {
     if (!selectedWorker || !draftPrivileges) return;
     if (selectedWorker.kind === "director") {
@@ -396,19 +354,25 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
   const handleCreateWorker = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!mwFullName.trim() || !mwEmail.trim()) return;
+    if (mwTempPassword.trim().length < 6) {
+      onToast("يرجى إدخال كلمة مرور من 6 أحرف على الأقل");
+      return;
+    }
     setIsSubmitting(true);
     try {
       const targetBranchId = lockedBranchId || mwBranchId || branches[0]?.id || 1;
+      const cleanEmail = mwEmail.trim().toLowerCase();
+      const cleanPassword = mwTempPassword.trim();
       if (mwRole === "أستاذ") {
         const res = await fetch("/api/v1/teachers/accounts/create", {
           method: "POST",
           headers: { "Content-Type": "application/json", ...authHeaders() },
           body: JSON.stringify({
             full_name: mwFullName.trim(),
-            username: mwEmail.split("@")[0],
-            password: mwTempPassword,
+            username: cleanEmail.split("@")[0],
+            password: cleanPassword,
             phone: mwPhone.trim(),
-            email: mwEmail.trim(),
+            email: cleanEmail,
             branch_id: targetBranchId,
             specialties: "اللغات الحية",
             pay_mode: mwPayMode,
@@ -417,10 +381,10 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
           }),
         });
         if (res.ok) {
-          onToast(`تمت إضافة الأستاذ "${mwFullName}" بنجاح`);
+          onToast(`تمت إضافة الأستاذ "${mwFullName.trim()}" بنجاح`);
         } else {
           const err = await res.json().catch(() => ({}));
-          onToast(err.detail || "تعذر إنشاء حساب الأستاذ");
+          onToast(err?.error?.details || err?.detail || err?.details || "تعذر إنشاء حساب الأستاذ");
           setIsSubmitting(false);
           return;
         }
@@ -431,16 +395,16 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
           body: JSON.stringify({
             branch_id: targetBranchId,
             full_name: mwFullName.trim(),
-            email: mwEmail.trim().toLowerCase(),
-            password: mwTempPassword,
+            email: cleanEmail,
+            password: cleanPassword,
             phone: mwPhone.trim(),
           }),
         });
         if (res.ok) {
-          onToast(`تمت إضافة العون الإداري "${mwFullName}" بنجاح`);
+          onToast(`تمت إضافة العون الإداري "${mwFullName.trim()}" بنجاح`);
         } else {
           const err = await res.json().catch(() => ({}));
-          onToast(err.detail || "تعذر إنشاء حساب العون الإداري");
+          onToast(err?.error?.details || err?.detail || err?.details || "تعذر إنشاء حساب العون الإداري");
           setIsSubmitting(false);
           return;
         }
@@ -450,29 +414,30 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
           headers: { "Content-Type": "application/json", ...authHeaders() },
           body: JSON.stringify({
             full_name: mwFullName.trim(),
-            username: mwEmail.split("@")[0],
-            password: mwTempPassword,
+            username: cleanEmail.split("@")[0],
+            password: cleanPassword,
             phone: mwPhone.trim(),
-            email: mwEmail.trim(),
+            email: cleanEmail,
             branch_id: targetBranchId,
             role: "branch_director",
           }),
         });
         if (res.ok) {
-          onToast(`تمت إضافة ${mwRole} "${mwFullName}" بنجاح`);
+          onToast(`تمت إضافة ${mwRole} "${mwFullName.trim()}" بنجاح`);
         } else {
-          onToast("تعذر إنشاء الحساب");
+          const err = await res.json().catch(() => ({}));
+          onToast(err?.error?.details || err?.detail || err?.details || "تعذر إنشاء الحساب");
           setIsSubmitting(false);
           return;
         }
       }
 
+      await Promise.resolve(onRefreshAll());
       setIsAddModalOpen(false);
       setMwFullName("");
       setMwPhone("");
       setMwEmail("");
-      setMwTempPassword(generateTempPassword());
-      onRefreshAll();
+      setMwTempPassword("");
     } catch {
       onToast("خطأ في الاتصال بالخادم");
     } finally {
@@ -568,14 +533,6 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
             >
               <Power className="w-4 h-4 text-[#ba1a1a]" />
               <span>{selectedWorker.is_active ? "إيقاف الحساب" : "تفعيل الحساب"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleResetPassword(selectedWorker)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-[#4a1257] text-[#4a1257] text-xs font-bold hover:bg-[#ffe7ff] transition-all cursor-pointer"
-            >
-              <KeyRound className="w-4 h-4" />
-              <span>إعادة تعيين كلمة المرور</span>
             </button>
           </div>
         </div>
@@ -970,7 +927,7 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
           <button
             type="button"
             onClick={() => {
-              setMwTempPassword(generateTempPassword());
+              setMwTempPassword("");
               setIsAddModalOpen(true);
             }}
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#4a1257] text-white text-xs font-bold shadow-sm hover:bg-[#2f003b] transition-all cursor-pointer"
@@ -1144,14 +1101,6 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
                         title="إيقاف/تفعيل"
                       >
                         <Power className="w-4 h-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleResetPassword(w)}
-                        className="p-1.5 rounded-lg text-[#4e444e] hover:bg-[#ffe7ff] cursor-pointer"
-                        title="إعادة تعيين كلمة المرور"
-                      >
-                        <KeyRound className="w-4 h-4" />
                       </button>
                     </div>
                   </td>
@@ -1340,34 +1289,35 @@ export const AdminWorkersTab: React.FC<AdminWorkersTabProps> = ({
                 </div>
               )}
 
-              {/* 3. Auto-Generated Temporary Password Box */}
-              <div className="p-4 rounded-xl bg-[#fbde81]/30 border border-[#fee083] flex items-center justify-between gap-3">
-                <div>
-                  <p className="font-bold text-[#76600e]">كلمة المرور المؤقتة (توليد تلقائي)</p>
-                  <p className="text-sm font-extrabold text-[#2f003b] tracking-wider mt-0.5 font-mono" dir="ltr">
-                    {mwTempPassword}
-                  </p>
-                </div>
+              {/* 3. Manual Password Input */}
+              <div className="p-4 rounded-xl bg-[#ffeffd] border border-[#ffe7ff] space-y-2">
+                <label className="block font-bold text-[#2f003b]">
+                  كلمة المرور للدخول *
+                </label>
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setMwTempPassword(generateTempPassword())}
-                    title="توليد كلمة مرور جديدة"
-                    className="p-2 rounded-xl bg-white border border-[#ffe7ff] text-[#2f003b] hover:bg-[#ffe7ff] cursor-pointer"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard?.writeText(mwTempPassword).catch(() => {});
-                      onToast("تم نسخ كلمة المرور المؤقتة");
-                    }}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-[#ffe7ff] text-[#2f003b] font-bold hover:bg-[#ffe7ff] cursor-pointer"
-                  >
-                    <Copy className="w-3.5 h-3.5" />
-                    <span>نسخ</span>
-                  </button>
+                  <input
+                    type="text"
+                    required
+                    minLength={6}
+                    dir="ltr"
+                    value={mwTempPassword}
+                    onChange={(e) => setMwTempPassword(e.target.value)}
+                    placeholder="أدخل كلمة المرور يدوياً (6 أحرف على الأقل)"
+                    className="flex-1 px-3.5 py-2.5 rounded-xl border border-[#d1c2cf] bg-white font-mono text-sm font-bold text-[#2f003b] outline-none focus:border-[#4a1257]"
+                  />
+                  {mwTempPassword && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(mwTempPassword).catch(() => {});
+                        onToast("تم نسخ كلمة المرور");
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white border border-[#ffe7ff] text-[#2f003b] font-bold hover:bg-[#ffe7ff] cursor-pointer"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>نسخ</span>
+                    </button>
+                  )}
                 </div>
               </div>
 

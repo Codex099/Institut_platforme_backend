@@ -915,30 +915,6 @@ def update_branch_custom(
     }
 
 
-@router.delete("/branches/{branch_id}")
-def delete_branch_custom(
-    branch_id: int,
-    current_user: dict = Depends(require_super_admin),
-    db: Session = Depends(get_db),
-):
-    branch = db.query(Branch).filter(Branch.id == branch_id).first()
-    if not branch:
-        raise HTTPException(status_code=404, detail="الفرع غير موجود")
-    
-    # 1. Unlink users referencing this branch
-    db.query(User).filter(User.branch_id == branch.id).update({"branch_id": None})
-    
-    # 2. Delete privileges associated with this branch
-    db.execute(text("DELETE FROM director_privileges WHERE branch_id = :b_id"), {"b_id": branch.id})
-    
-    # 3. Soft-delete / Archive branch
-    branch.is_archived = True
-    branch.is_active = False
-    branch.director_id = None
-    db.commit()
-    return {"status": "SUCCESS", "message": f"تم حذف وإلغاء فرع {branch.name} بنجاح"}
-
-
 # ==========================================
 # === Platform Settings (Big Boss) API =====
 # ==========================================

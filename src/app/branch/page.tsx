@@ -14,7 +14,7 @@ import { AdminStudentsTab } from "@/components/admin/AdminStudentsTab";
 import { AdminSubjectsPricingTab } from "@/components/admin/AdminSubjectsPricingTab";
 import { AdminTimetablesTab } from "@/components/admin/AdminTimetablesTab";
 import { AdminWorkersTab } from "@/components/admin/AdminWorkersTab";
-import { DirectorAccount } from "@/components/admin/types";
+import { DirectorAccount, authHeaders } from "@/components/admin/types";
 import { useBranchContext } from "@/lib/useBranchContext";
 import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
 
@@ -47,9 +47,10 @@ function BranchPortalContent() {
   const fetchBranchWorkers = useCallback(async () => {
     if (!branchId) return;
     try {
+      const headers = authHeaders();
       const [tRes, aRes] = await Promise.all([
-        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`),
-        fetch(`/api/v1/branch-portal/agents?branch_id=${branchId}`),
+        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`, { headers }),
+        fetch(`/api/v1/branch-portal/agents?branch_id=${branchId}`, { headers }),
       ]);
       if (tRes.ok) {
         const tData = await tRes.json();
