@@ -38,7 +38,11 @@ function AdminPortalContent() {
   const [sessionExpired, setSessionExpired] = useState(false);
 
   // Core Data States
-  const [adminName, setAdminName] = useState("د. عبد الرحمن بن مهيدي");
+  const [adminName, setAdminName] = useState(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem("user_full_name") || localStorage.getItem("user_name") || ""
+      : ""
+  );
   const [dashboardLang, setDashboardLang] = useState<"ar" | "en">(() =>
     getStoredLanguage() === "en" ? "en" : "ar"
   );
@@ -94,6 +98,7 @@ function AdminPortalContent() {
         testRes,
         setRes,
         agRes,
+        meRes,
       ] = await Promise.all([
         fetch("/api/v1/approvals/central-overview", { headers }),
         fetch("/api/v1/approvals/branches/all", { headers }),
@@ -106,6 +111,7 @@ function AdminPortalContent() {
         fetch("/api/v1/approvals/testimonials", { headers }),
         fetch("/api/v1/approvals/settings", { headers }),
         fetch("/api/v1/branch-portal/agents", { headers }),
+        fetch("/api/v1/auth/me", { headers }),
       ]);
 
       if (ovRes.status === 401 || brRes.status === 401) {
@@ -151,9 +157,17 @@ function AdminPortalContent() {
       if (offRes.ok) setOffers(await offRes.json());
       if (cmsRes.ok) setSiteContent(await cmsRes.json());
       if (testRes.ok) setTestimonials(await testRes.json());
+      let hasAuthName = false;
+      if (meRes.ok) {
+        const me = await meRes.json();
+        if (me?.full_name) {
+          setAdminName(me.full_name);
+          hasAuthName = true;
+        }
+      }
       if (setRes.ok) {
         const s = await setRes.json();
-        if (s?.admin_name) setAdminName(s.admin_name);
+        if (!hasAuthName && s?.admin_name) setAdminName(s.admin_name);
         if (typeof window !== "undefined" && !localStorage.getItem("user_selected_lang")) {
           if (s?.dashboard_lang === "ar" || s?.dashboard_lang === "en") {
             setDashboardLang(s.dashboard_lang);

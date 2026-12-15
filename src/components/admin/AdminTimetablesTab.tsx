@@ -23,12 +23,23 @@ export const AdminTimetablesTab: React.FC<AdminTimetablesTabProps> = ({
   const fetchSchedules = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/v1/schedules", { headers: authHeaders() });
-      if (res.ok) {
-        const data = await res.json();
-        const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
-        setSchedules(items);
-      }
+      const headers = authHeaders();
+      const [slotsRes, schedRes] = await Promise.all([
+        fetch("/api/v1/branch-portal/timetable-slots", { headers }),
+        fetch("/api/v1/schedules", { headers }),
+      ]);
+      const slotsItems = slotsRes.ok ? await slotsRes.json() : [];
+      const schedData = schedRes.ok ? await schedRes.json() : [];
+      const schedItems = Array.isArray(schedData?.items)
+        ? schedData.items
+        : Array.isArray(schedData)
+          ? schedData
+          : [];
+      const merged = [
+        ...(Array.isArray(slotsItems) ? slotsItems : []),
+        ...schedItems,
+      ];
+      setSchedules(merged);
     } catch {
       // ignore
     } finally {
@@ -142,8 +153,18 @@ export const AdminTimetablesTab: React.FC<AdminTimetablesTabProps> = ({
                 </span>
               </div>
               <h4 className="font-extrabold text-sm text-[#2f003b]">
-                {item.group_name || `فوج #${item.group_id}`}
+                {item.subject_name || item.group_name || `فوج #${item.group_id || item.id}`}
               </h4>
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#4e444e]">
+                <span className="font-mono text-[#4a1257]">
+                  {item.group_code || ""}
+                </span>
+                {typeof item.max_capacity === "number" && (
+                  <span className="px-2 py-0.5 rounded-md bg-purple-50 text-[#2f003b]">
+                    {item.enrolled_students ?? 0}/{item.max_capacity}
+                  </span>
+                )}
+              </div>
               <div className="text-xs text-[#4e444e] flex items-center justify-between pt-2 border-t border-[#ffe7ff]">
                 <span className="flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-[#715c08]" />

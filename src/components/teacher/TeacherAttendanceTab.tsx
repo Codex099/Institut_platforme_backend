@@ -63,9 +63,19 @@ export const TeacherAttendanceTab: React.FC = () => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
 
   // Teacher context
-  const [teacherName, setTeacherName] = useState("د. هانز كريستيان شنايدر");
-  const [branchName, setBranchName] = useState("الشلف- فرع الشطية");
+  const [teacherName, setTeacherName] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("user_name") || "" : ""
+  );
+  const [branchName, setBranchName] = useState("");
   const [branchId, setBranchId] = useState(1);
+
+  const getAuthHeaders = (withJson = true): Record<string, string> => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+    const headers: Record<string, string> = {};
+    if (withJson) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
 
   // Modals state
   const [showAddStudentModal, setShowAddStudentModal] = useState(false);
@@ -96,12 +106,12 @@ export const TeacherAttendanceTab: React.FC = () => {
         ? `/api/v1/teacher-portal/dashboard?teacher_email=${encodeURIComponent(storedEmail)}`
         : "/api/v1/teacher-portal/dashboard";
 
-      const res = await fetch(url);
+      const res = await fetch(url, { headers: getAuthHeaders(false) });
       if (res.ok) {
         const data = await res.json();
         if (data.teacher) {
-          setTeacherName(data.teacher.full_name || "د. هانز كريستيان شنايدر");
-          setBranchName(data.teacher.branch_name || "الشلف- فرع الشطية");
+          setTeacherName(data.teacher.full_name || "");
+          setBranchName(data.teacher.branch_name || "");
           setBranchId(data.teacher.branch_id || 1);
         }
 
@@ -161,7 +171,9 @@ export const TeacherAttendanceTab: React.FC = () => {
       return;
     }
     try {
-      const res = await fetch(`/api/v1/teacher-portal/group-students?branch_id=${bId}&group_code=${encodeURIComponent(gCode)}`);
+      const res = await fetch(`/api/v1/teacher-portal/group-students?branch_id=${bId}&group_code=${encodeURIComponent(gCode)}`, {
+        headers: getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         setStudents(data.students || []);
@@ -235,7 +247,7 @@ export const TeacherAttendanceTab: React.FC = () => {
 
       const res = await fetch("/api/v1/teacher-portal/attendance/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify(payload),
       });
 
@@ -264,7 +276,7 @@ export const TeacherAttendanceTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/teacher-portal/students/quick-add", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           group_code: gCode,
@@ -303,6 +315,7 @@ export const TeacherAttendanceTab: React.FC = () => {
       try {
         const res = await fetch(`/api/v1/teacher-portal/students/${enrollmentId}`, {
           method: "DELETE",
+          headers: getAuthHeaders(false),
         });
         if (res.ok) {
           triggerToast(`تم حذف الطالب ${name} من قاعدة البيانات.`);
@@ -328,7 +341,7 @@ export const TeacherAttendanceTab: React.FC = () => {
       try {
         const res = await fetch(`/api/v1/teacher-portal/students/${editingStudent.enrollment_id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: getAuthHeaders(true),
           body: JSON.stringify({
             full_name: editingStudent.name.trim(),
             student_phone: editingStudent.phone.trim(),
@@ -365,7 +378,7 @@ export const TeacherAttendanceTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/teacher-portal/timetable-slots", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           day: newSessionDay,
@@ -974,7 +987,7 @@ export const TeacherAttendanceTab: React.FC = () => {
           date: new Date().toISOString().split("T")[0],
           groupCode: selectedSessionCode || (sessions[0]?.groupCode) || "Fouj",
           subjectName: sessions.find(s => s.groupCode === selectedSessionCode)?.title || "اللغة الألمانية / الإنجليزية",
-          teacherName: teacherName || "د. هانز كريستيان شنايدر",
+          teacherName: teacherName || "",
           roomName: sessions.find(s => s.groupCode === selectedSessionCode)?.room || "القاعة 01",
           timeRange: sessions.find(s => s.groupCode === selectedSessionCode)?.timeRange || "10:00 - 12:00",
           sessionNumber: 1,

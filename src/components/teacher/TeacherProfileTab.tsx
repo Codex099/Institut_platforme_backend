@@ -65,26 +65,30 @@ export const TeacherProfileTab: React.FC = () => {
   const [isSaving, setIsSaving] = useState(false);
 
   // Form State from SQLite
-  const [teacherId, setTeacherId] = useState<number>(1);
-  const [arabicName, setArabicName] = useState("د. هانز كريستيان شنايدر");
-  const [latinName, setLatinName] = useState("Dr. Hans Christian Schneider");
-  const [email, setEmail] = useState("h.schneider@fasaha.dz");
-  const [phone, setPhone] = useState("0550112233");
-  const [branchName, setBranchName] = useState("الشلف- فرع الشطية");
-  const [jobTitle, setJobTitle] = useState("مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة");
-  const [bio, setBio] = useState(
-    "دكتوراه في اللسانيات المقارنة والترجمة الدبلوماسية من جامعة هايدلبرغ (ألمانيا)، خبير معتمد لدى الهيئات المختلفة، متخصص في تهيئة الطلبة والمهنيين واجتياز اختبارات الكفاءة اللغوية الألمانية C1 و C2."
+  const [teacherId, setTeacherId] = useState<number>(0);
+  const [arabicName, setArabicName] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("user_full_name") || "" : ""
   );
+  const [latinName, setLatinName] = useState("");
+  const [email, setEmail] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("user_email") || "" : ""
+  );
+  const [phone, setPhone] = useState("");
+  const [branchName, setBranchName] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("user_branch_name") || "" : ""
+  );
+  const [jobTitle, setJobTitle] = useState("");
+  const [bio, setBio] = useState("");
 
   // General & Teacher Specific Settings State
   const [dashboardLang, setDashboardLang] = useState<"ar" | "en">("ar");
-  const [teacherUsername, setTeacherUsername] = useState("h.schneider");
-  const [ccpAccount, setCcpAccount] = useState("0012345678");
-  const [ccpKey, setCcpKey] = useState("45");
-  const [ripNumber, setRipNumber] = useState("007 99999 0012345678 45");
-  const [baridiMobPhone, setBaridiMobPhone] = useState("0550112233");
-  const [specialties, setSpecialties] = useState("اللغة الألمانية (B1, B2, C1, TestDaF, Medical German)");
-  const [consultationHours, setConsultationHours] = useState("الأحد والثلاثاء: 14:00 إلى 16:00 (قاعة الأساتذة)");
+  const [teacherUsername, setTeacherUsername] = useState("");
+  const [ccpAccount, setCcpAccount] = useState("");
+  const [ccpKey, setCcpKey] = useState("");
+  const [ripNumber, setRipNumber] = useState("");
+  const [baridiMobPhone, setBaridiMobPhone] = useState("");
+  const [specialties, setSpecialties] = useState("");
+  const [consultationHours, setConsultationHours] = useState("");
   const [dbOffers, setDbOffers] = useState<Array<{ id: number; title: string; levels: string; certifications: string }>>([]);
 
   // Customizable Certifications State
@@ -114,27 +118,29 @@ export const TeacherProfileTab: React.FC = () => {
     try {
       setIsLoading(true);
       const storedEmail = typeof window !== "undefined" ? localStorage.getItem("user_email") : null;
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const url = storedEmail
         ? `/api/v1/teacher-portal/profile?teacher_email=${encodeURIComponent(storedEmail)}`
         : "/api/v1/teacher-portal/profile";
 
-      const res = await fetch(url);
+      const res = await fetch(url, { headers });
       if (res.ok) {
         const data = await res.json();
-        setTeacherId(data.id || 1);
-        if (data.arabic_name) setArabicName(data.arabic_name);
-        if (data.latin_name) setLatinName(data.latin_name);
-        if (data.email) setEmail(data.email);
-        if (data.phone) setPhone(data.phone);
-        if (data.branch_name) setBranchName(data.branch_name);
-        if (data.job_title) setJobTitle(data.job_title);
-        if (data.bio) setBio(data.bio);
-        if (data.specialties) setSpecialties(data.specialties);
-        if (data.ccp_account) setCcpAccount(data.ccp_account);
-        if (data.rip_number) setRipNumber(data.rip_number);
-        if (Array.isArray(data.certifications)) {
-          setCertifications(data.certifications);
-        }
+        setTeacherId(data.id || 0);
+        setArabicName(data.arabic_name || "");
+        setLatinName(data.latin_name || "");
+        setEmail(data.email || storedEmail || "");
+        setTeacherUsername((data.email || storedEmail || "").split("@")[0]);
+        setPhone(data.phone || "");
+        setBaridiMobPhone(data.phone || "");
+        setBranchName(data.branch_name || "");
+        setJobTitle(data.job_title || "");
+        setBio(data.bio || "");
+        setSpecialties(data.specialties || "");
+        setCcpAccount(data.ccp_account || "");
+        setRipNumber(data.rip_number || "");
+        setCertifications(Array.isArray(data.certifications) ? data.certifications : []);
       }
     } catch {
       showToast("تعذر جلب بيانات الأستاذ من قاعدة البيانات");
@@ -165,12 +171,20 @@ export const TeacherProfileTab: React.FC = () => {
   };
 
   // Save Profile to SQLite
+  const getAuthHeaders = (withJson = true): Record<string, string> => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+    const headers: Record<string, string> = {};
+    if (withJson) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
+
   const handleSaveProfile = async () => {
     try {
       setIsSaving(true);
       const res = await fetch("/api/v1/teacher-portal/profile", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           teacher_id: teacherId,
           arabic_name: arabicName.trim(),
@@ -209,7 +223,7 @@ export const TeacherProfileTab: React.FC = () => {
       setIsSaving(true);
       const res = await fetch("/api/v1/teacher-portal/profile", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           teacher_id: teacherId,
           ccp_account: ccpAccount.trim(),
@@ -295,7 +309,7 @@ export const TeacherProfileTab: React.FC = () => {
 
       const res = await fetch("/api/v1/teacher-portal/certifications", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           teacher_id: teacherId,
           certifications: updatedCerts,
@@ -323,6 +337,7 @@ export const TeacherProfileTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/teacher-portal/certifications/${encodeURIComponent(certId)}?teacher_id=${teacherId}`, {
         method: "DELETE",
+        headers: getAuthHeaders(false),
       });
 
       if (res.ok) {

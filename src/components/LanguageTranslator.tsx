@@ -8,6 +8,7 @@ const ATTRS_TO_TRANSLATE = ["placeholder", "title", "aria-label"] as const;
 
 export const LanguageTranslator: React.FC = () => {
   const originalTextMap = useRef(new WeakMap<Text, string>());
+  const lastTranslatedMap = useRef(new WeakMap<Text, string>());
   const originalAttrMap = useRef(new WeakMap<Element, Record<string, string>>());
   const originalDirMap = useRef(new WeakMap<Element, string>());
   const flippedTextAlignSet = useRef(new WeakSet<Element>());
@@ -57,7 +58,7 @@ export const LanguageTranslator: React.FC = () => {
         }
       }
 
-      // 2. Handle text nodes
+      // 2. Handle text nodes safely without clobbering React re-renders
       const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
       let node: Node | null = walker.nextNode();
       while (node) {
@@ -70,21 +71,30 @@ export const LanguageTranslator: React.FC = () => {
           parentTag !== "TEXTAREA" &&
           parentTag !== "CODE"
         ) {
+          const current = textNode.nodeValue || "";
           if (targetLang === "en") {
-            const current = textNode.nodeValue || "";
             if (/[\u0600-\u06FF]/.test(current)) {
-              if (!originalTextMap.current.has(textNode)) {
+              const lastTranslated = lastTranslatedMap.current.get(textNode);
+              // Only save original Arabic if React updated the node or it's newly seen
+              if (!originalTextMap.current.has(textNode) || current !== lastTranslated) {
                 originalTextMap.current.set(textNode, current);
               }
               const translated = translateToEn(current);
               if (translated !== current) {
+                lastTranslatedMap.current.set(textNode, translated);
                 textNode.nodeValue = translated;
               }
             }
           } else {
             const orig = originalTextMap.current.get(textNode);
-            if (orig !== undefined && textNode.nodeValue !== orig) {
+            const lastTranslated = lastTranslatedMap.current.get(textNode);
+            // Restore original Arabic only when node still holds our translation (avoid overwriting React updates)
+            if (orig !== undefined && lastTranslated !== undefined && current === lastTranslated && current !== orig) {
               textNode.nodeValue = orig;
+              lastTranslatedMap.current.delete(textNode);
+            } else if (/[\u0600-\u06FF]/.test(current)) {
+              lastTranslatedMap.current.delete(textNode);
+              originalTextMap.current.delete(textNode);
             }
           }
         }

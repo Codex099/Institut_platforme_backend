@@ -32,14 +32,20 @@ function TeacherPortalContent() {
   const initialTab: TeacherTab = VALID_TABS.includes(rawTab) ? rawTab : "dashboard";
   const [activeTab, setActiveTab] = useState<TeacherTab>(initialTab);
 
-  const [teacherProfile, setTeacherProfile] = useState<TeacherProfileState>({
-    id: 1,
-    name: "أ. محمد قادري",
-    specialization: "أستاذ اللغات الحية",
-    branchName: "الجزائر العاصمة",
-    email: "teacher@fasaha.dz",
-    branchId: 1,
-    phone: "0550112233",
+  const [teacherProfile, setTeacherProfile] = useState<TeacherProfileState>(() => {
+    const storedName = typeof window !== "undefined" ? localStorage.getItem("user_full_name") : null;
+    const storedEmail = typeof window !== "undefined" ? localStorage.getItem("user_email") : null;
+    const storedBranch = typeof window !== "undefined" ? localStorage.getItem("user_branch_name") : null;
+    const storedBranchId = typeof window !== "undefined" ? Number(localStorage.getItem("user_branch_id")) : 1;
+    return {
+      id: 0,
+      name: storedName || "",
+      specialization: "",
+      branchName: storedBranch || "",
+      email: storedEmail || "",
+      branchId: storedBranchId || 1,
+      phone: "",
+    };
   });
 
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -65,22 +71,25 @@ function TeacherPortalContent() {
       const storedName = typeof window !== "undefined" ? localStorage.getItem("user_full_name") : null;
       const storedBranchName = typeof window !== "undefined" ? localStorage.getItem("user_branch_name") : null;
 
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
       const url = storedEmail
         ? `/api/v1/teacher-portal/dashboard?teacher_email=${encodeURIComponent(storedEmail)}`
         : "/api/v1/teacher-portal/dashboard";
 
-      const res = await fetch(url);
+      const res = await fetch(url, { headers });
       if (res.ok) {
         const data = await res.json();
         if (data.teacher) {
           setTeacherProfile({
             id: data.teacher.id,
-            name: storedName || data.teacher.full_name || "أ. محمد قادري",
-            specialization: data.teacher.specialties || "أستاذ اللغات الحية",
-            branchName: storedBranchName || data.teacher.branch_name || "الجزائر العاصمة",
-            email: data.teacher.email || storedEmail || "teacher@fasaha.dz",
+            name: data.teacher.full_name || storedName || "",
+            specialization: data.teacher.specialties || "",
+            branchName: data.teacher.branch_name || storedBranchName || "",
+            email: data.teacher.email || storedEmail || "",
             branchId: data.teacher.branch_id || 1,
-            phone: data.teacher.phone || "0550112233",
+            phone: data.teacher.phone || "",
           });
         }
       }

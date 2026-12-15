@@ -35,10 +35,10 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
 }) => {
   const { isEN, dir } = usePortalLanguage();
   const menuItems: { id: StudentTab; label: string; icon: React.ElementType }[] = [
-    { id: "courses", label: "أفواجي وتكويناتي", icon: GraduationCap },
-    { id: "attendance", label: "سجل الحضور والغياب", icon: CalendarCheck2 },
-    { id: "payments", label: "المدفوعات والديون", icon: WalletCards },
-    { id: "settings", label: "الإعدادات والوثائق", icon: Settings },
+    { id: "courses", label: isEN ? "My Groups & Courses" : "أفواجي وتكويناتي", icon: GraduationCap },
+    { id: "attendance", label: isEN ? "Attendance Log" : "سجل الحضور والغياب", icon: CalendarCheck2 },
+    { id: "payments", label: isEN ? "Payments & Dues" : "المدفوعات والديون", icon: WalletCards },
+    { id: "settings", label: isEN ? "Settings & Documents" : "الإعدادات والوثائق", icon: Settings },
   ];
 
   const initials =
@@ -52,7 +52,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
   return (
     <>
       <PortalMobileDrawer
-        title="بوابة الطالب"
+        title={isEN ? "Student Portal" : "بوابة الطالب"}
         subtitle={`${studentName} • ${branchName}`}
         menuItems={menuItems}
         activeTab={activeTab}
@@ -65,7 +65,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
               href="/"
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#291230] hover:bg-[#fddfff]"
             >
-              <span>العودة للموقع الرئيسي</span>
+              <span>{isEN ? "Back to Main Site" : "العودة للموقع الرئيسي"}</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <button
@@ -73,14 +73,14 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
               onClick={onLogout}
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6] cursor-pointer"
             >
-              <span>تسجيل الخروج</span>
+              <span>{isEN ? "Sign Out" : "تسجيل الخروج"}</span>
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         }
       />
 
-      <aside className="hidden lg:flex w-72 bg-[#ffeffd] border-l border-[#d1c2cf]/30 flex-col justify-between shrink-0 h-screen sticky top-0 select-none shadow-[0_1px_8px_rgba(34,11,41,0.04)]">
+      <aside className={`hidden lg:flex w-72 bg-[#ffeffd] ${isEN ? "border-r" : "border-l"} border-[#d1c2cf]/30 flex-col justify-between shrink-0 h-screen sticky top-0 select-none shadow-[0_1px_8px_rgba(34,11,41,0.04)]`}>
         <div className="flex flex-col">
           {/* Brand Header */}
           <div className="h-20 px-6 flex items-center gap-3 bg-[#ffeffd] border-b border-[#d1c2cf]/30">
@@ -89,10 +89,10 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
             </div>
             <div className="flex flex-col overflow-hidden">
               <span className="text-base font-extrabold text-[#2f003b] leading-tight truncate">
-                المعهد الدولي لتعليم اللغات
+                {isEN ? "International Institute of Languages" : "المعهد الدولي لتعليم اللغات"}
               </span>
               <span className="text-[11px] text-[#715c08] font-semibold truncate">
-                فضاء الطالب • {branchName}
+                {isEN ? "Student Space" : "فضاء الطالب"} • {branchName}
               </span>
             </div>
           </div>
@@ -100,7 +100,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
           {/* Nav Links */}
           <div className="px-4 py-5">
             <span className="text-[11px] font-bold text-[#80737f] px-3 block mb-3">
-              البوابة الأكاديمية للطالب
+              {isEN ? "STUDENT ACADEMIC PORTAL" : "البوابة الأكاديمية للطالب"}
             </span>
             <nav className="flex flex-col gap-1.5">
               {menuItems.map((item) => {
@@ -151,7 +151,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
             <div className="pt-2 border-t border-[#d1c2cf]/40 flex items-center justify-between text-[11px] text-[#4e444e]">
               <span className="truncate">{branchName}</span>
               <span className="px-2 py-0.5 rounded-full bg-[#fee083] text-[#231b00] font-bold text-[10px]">
-                نشط
+                {isEN ? "Active" : "نشط"}
               </span>
             </div>
           </div>
@@ -162,7 +162,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
               className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-[#4e444e] hover:bg-[#fddfff] transition-colors"
             >
               <ArrowRight className="w-3.5 h-3.5" />
-              <span>الرئيسية</span>
+              <span>{isEN ? "Home" : "الرئيسية"}</span>
             </Link>
             <button
               type="button"
@@ -170,7 +170,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
               className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6] transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>خروج</span>
+              <span>{isEN ? "Logout" : "خروج"}</span>
             </button>
           </div>
         </div>

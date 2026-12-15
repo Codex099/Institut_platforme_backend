@@ -50,7 +50,9 @@ export const AgentPaymentsTab: React.FC<AgentPaymentsTabProps> = ({
       if (n) setAgentName(n);
       if (b) setBranchName(b);
     }
-    fetch("/api/v1/approvals/directors/all")
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    fetch("/api/v1/approvals/directors/all", { headers })
       .then((r) => (r.ok ? r.json() : []))
       .then((list) => {
         if (Array.isArray(list) && list.length > 0) {

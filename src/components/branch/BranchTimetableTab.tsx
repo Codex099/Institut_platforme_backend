@@ -44,11 +44,13 @@ export const BranchTimetableTab: React.FC = () => {
     if (!branchId) return;
     try {
       setLoading(true);
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
       const [slotsRes, roomsRes, colorsRes] = await Promise.all([
-        fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`),
-        fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`),
-        fetch("/api/v1/branch-portal/subject-colors"),
+        fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`, { headers }),
+        fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`, { headers }),
+        fetch("/api/v1/branch-portal/subject-colors", { headers }),
       ]);
 
       if (slotsRes.ok) {
@@ -81,7 +83,9 @@ export const BranchTimetableTab: React.FC = () => {
   const handleDeleteSlot = async (id: number, groupCode: string) => {
     if (confirm(`هل أنت متأكد من حذف وإلغاء الفوج "${groupCode}" من جدول فرع ${branch?.name}؟`)) {
       try {
-        const res = await fetch(`/api/v1/branch-portal/timetable-slots/${id}`, { method: "DELETE" });
+        const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+        const res = await fetch(`/api/v1/branch-portal/timetable-slots/${id}`, { method: "DELETE", headers });
         if (res.ok) {
           setSlots((prev) => prev.filter((s) => s.id !== id));
           showToast(`تم حذف وإلغاء الفوج "${groupCode}" من جدول الأسبوع.`);
@@ -96,9 +100,12 @@ export const BranchTimetableTab: React.FC = () => {
     const newRoom = prompt("تعديل القاعة للفوج:", slot.room_name);
     if (newRoom && newRoom.trim() !== slot.room_name) {
       try {
+        const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+        const headers: Record<string, string> = { "Content-Type": "application/json" };
+        if (token) headers.Authorization = `Bearer ${token}`;
         const res = await fetch(`/api/v1/branch-portal/timetable-slots/${slot.id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers,
           body: JSON.stringify({ room_name: newRoom.trim() }),
         });
         if (res.ok) {

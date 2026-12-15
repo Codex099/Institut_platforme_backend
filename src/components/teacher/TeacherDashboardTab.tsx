@@ -138,9 +138,17 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
   const [newGroupRoom, setNewGroupRoom] = useState("القاعة 01");
 
   const branchId = teacherProfile?.branchId || 1;
-  const teacherName = teacherProfile?.name || "د. هانز كريستيان شنايدر";
-  const branchName = teacherProfile?.branchName || "الشلف- فرع الشطية";
-  const specialization = teacherProfile?.specialization || "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة";
+  const teacherName = teacherProfile?.name || "";
+  const branchName = teacherProfile?.branchName || "";
+  const specialization = teacherProfile?.specialization || "";
+
+  const getAuthHeaders = (withJson = true): Record<string, string> => {
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+    const headers: Record<string, string> = {};
+    if (withJson) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -152,7 +160,9 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
     try {
       setIsLoading(true);
       const emailParam = teacherProfile?.email ? `?teacher_email=${encodeURIComponent(teacherProfile.email)}&branch_id=${branchId}` : `?branch_id=${branchId}`;
-      const res = await fetch(`/api/v1/teacher-portal/dashboard${emailParam}`);
+      const res = await fetch(`/api/v1/teacher-portal/dashboard${emailParam}`, {
+        headers: getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         setAssignedGroups(data.groups || []);
@@ -172,7 +182,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
       }
 
       // Fetch announcements if token exists
-      const token = typeof window !== "undefined" ? localStorage.getItem("access_token") : null;
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
       if (token) {
         const annRes = await fetch("/api/v1/announcements", {
           headers: { Authorization: `Bearer ${token}` },
@@ -197,7 +207,9 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
       return;
     }
     try {
-      const res = await fetch(`/api/v1/teacher-portal/group-students?branch_id=${branchId}&group_code=${encodeURIComponent(gCode)}`);
+      const res = await fetch(`/api/v1/teacher-portal/group-students?branch_id=${branchId}&group_code=${encodeURIComponent(gCode)}`, {
+        headers: getAuthHeaders(false),
+      });
       if (res.ok) {
         const data = await res.json();
         setStudents(data.students || []);
@@ -273,7 +285,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
 
       const res = await fetch("/api/v1/teacher-portal/attendance/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify(payload),
       });
 
@@ -303,7 +315,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
     try {
       const res = await fetch("/api/v1/teacher-portal/students/quick-add", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           group_code: gCode,
@@ -343,7 +355,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
       try {
         const res = await fetch(`/api/v1/teacher-portal/students/${editingStudent.enrollment_id}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: getAuthHeaders(true),
           body: JSON.stringify({
             full_name: editingStudent.name.trim(),
             student_phone: editingStudent.phone.trim(),
@@ -382,6 +394,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
       try {
         const res = await fetch(`/api/v1/teacher-portal/students/${enrollmentId}`, {
           method: "DELETE",
+          headers: getAuthHeaders(false),
         });
         if (res.ok) {
           showToast(`تم حذف الطالب ${name} من قاعدة البيانات.`);
@@ -410,7 +423,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
     try {
       const res = await fetch("/api/v1/teacher-portal/timetable-slots", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           day: newSlotDay,
@@ -451,6 +464,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
       try {
         const res = await fetch(`/api/v1/teacher-portal/timetable-slots/${slotDbId}`, {
           method: "DELETE",
+          headers: getAuthHeaders(false),
         });
         if (res.ok) {
           showToast("تم حذف الحصة من الجدول الأسبوعي وقاعدة البيانات.");
@@ -481,7 +495,7 @@ export const TeacherDashboardTab: React.FC<TeacherDashboardTabProps> = ({
     try {
       const res = await fetch("/api/v1/teacher-portal/timetable-slots", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           day: "الأحد",

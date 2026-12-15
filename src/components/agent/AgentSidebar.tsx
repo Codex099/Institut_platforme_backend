@@ -40,13 +40,13 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   unpaidCount = 0,
 }) => {
   const { isEN, dir } = usePortalLanguage();
-  const [agentName, setAgentName] = useState("سفيان بن عمار");
-  const [branchName, setBranchName] = useState("فرع الشلف - الشطية");
-  const [branchCity, setBranchCity] = useState("الشلف");
+  const [agentName, setAgentName] = useState("");
+  const [branchName, setBranchName] = useState("");
+  const [branchCity, setBranchCity] = useState("");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const storedName = localStorage.getItem("user_full_name");
+      const storedName = localStorage.getItem("user_full_name") || localStorage.getItem("user_name");
       const storedBranch = localStorage.getItem("user_branch_name");
       if (storedName) setAgentName(storedName);
       if (storedBranch) setBranchName(storedBranch);
@@ -56,44 +56,44 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   const menuItems = [
     {
       id: "overview" as AgentTab,
-      label: "لوحة الاستقبال والمؤشرات",
+      label: isEN ? "Reception Dashboard & KPIs" : "لوحة الاستقبال والمؤشرات",
       icon: LayoutDashboard,
       badge: undefined,
     },
     {
       id: "admissions_create" as AgentTab,
-      label: "تسجيل طالب جديد بالمركز",
+      label: isEN ? "Register New Student" : "تسجيل طالب جديد بالمركز",
       icon: UserPlus,
-      badge: "فوري",
+      badge: isEN ? "Live" : "فوري",
     },
     {
       id: "pre_registrations" as AgentTab,
-      label: "طلبات الحجز والتسجيل الأولي",
+      label: isEN ? "Pre-Registrations & Bookings" : "طلبات الحجز والتسجيل الأولي",
       icon: Clock,
-      badge: pendingPreRegsCount > 0 ? `${pendingPreRegsCount} طلب` : undefined,
+      badge: pendingPreRegsCount > 0 ? `${pendingPreRegsCount} ${isEN ? "req" : "طلب"}` : undefined,
     },
     {
       id: "payments" as AgentTab,
-      label: "المالية والمدفوعات",
+      label: isEN ? "Finance & Payments" : "المالية والمدفوعات",
       icon: Receipt,
       badge: undefined,
     },
     {
       id: "unpaid" as AgentTab,
-      label: "متابعة الديون والاشتراكات المعلقة",
+      label: isEN ? "Unpaid & Pending Dues" : "متابعة الديون والاشتراكات المعلقة",
       icon: AlertCircle,
-      badge: unpaidCount > 0 ? `${unpaidCount} غير مسدد` : undefined,
+      badge: unpaidCount > 0 ? `${unpaidCount} ${isEN ? "unpaid" : "غير مسدد"}` : undefined,
     },
     {
       id: "groups_availability" as AgentTab,
-      label: "شواغر ومقاعد الأفواج المتاحة",
+      label: isEN ? "Available Group Seats" : "شواغر ومقاعد الأفواج المتاحة",
       icon: Users,
       badge: undefined,
     },
   ];
 
   const handleLogout = () => {
-    if (confirm("هل ترغب فعلاً في تسجيل الخروج من فضاء العون الإداري؟")) {
+    if (confirm(isEN ? "Sign out from Administrative Agent Portal?" : "هل ترغب فعلاً في تسجيل الخروج من فضاء العون الإداري؟")) {
       localStorage.clear();
       window.location.href = "/login";
     }
@@ -102,8 +102,8 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   return (
     <>
       <PortalMobileDrawer
-        title="المعهد الدولي لتعليم اللغات"
-        subtitle={`${branchName} • شباك الاستقبال`}
+        title={isEN ? "International Language Institute" : "المعهد الدولي لتعليم اللغات"}
+        subtitle={`${branchName || (isEN ? "Branch" : "الفرع")} • ${isEN ? "Reception Desk" : "شباك الاستقبال"}`}
         menuItems={menuItems}
         activeTab={activeTab}
         onSelectTab={(id) => setActiveTab(id as AgentTab)}
@@ -115,14 +115,14 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
               href="/"
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-700 hover:bg-purple-100"
             >
-              <span>الصفحة الرئيسية للمعهد</span>
+              <span>{isEN ? "Institute Home" : "الصفحة الرئيسية للمعهد"}</span>
               <Building2 className="w-4 h-4" />
             </Link>
             <Link
               href="/branch"
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-800 hover:bg-purple-100"
             >
-              <span>بوابة مدير الفرع</span>
+              <span>{isEN ? "Branch Director Portal" : "بوابة مدير الفرع"}</span>
               <ExternalLink className="w-4 h-4" />
             </Link>
             <button
@@ -130,7 +130,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
               onClick={handleLogout}
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 cursor-pointer"
             >
-              <span>تسجيل الخروج</span>
+              <span>{isEN ? "Sign Out" : "تسجيل الخروج"}</span>
               <LogOut className="w-4 h-4" />
             </button>
           </div>
@@ -147,11 +147,13 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-black text-sm text-[#2D0C4E]">المعهد الدولي لتعليم اللغات</span>
+              <span className="font-black text-sm text-[#2D0C4E]">
+                {isEN ? "International Institute of Languages" : "المعهد الدولي لتعليم اللغات"}
+              </span>
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
             </div>
             <p className="text-[11px] text-[#8957BD] font-bold">
-              فضاء العون الإداري • شباك الاستقبال
+              {isEN ? "Admin Agent • Reception Desk" : "فضاء العون الإداري • شباك الاستقبال"}
             </p>
           </div>
         </div>
@@ -159,14 +161,16 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
         {/* Current Branch Badge */}
         <div className="bg-white p-3 rounded-2xl border border-purple-100 shadow-2xs space-y-1">
           <div className="flex items-center justify-between text-xs">
-            <span className="text-gray-400 font-bold text-[10px]">الفرع المعتمد:</span>
+            <span className="text-gray-400 font-bold text-[10px]">
+              {isEN ? "Assigned Branch:" : "الفرع المعتمد:"}
+            </span>
             <span className="px-2 py-0.5 rounded-full bg-purple-100 text-[#2D0C4E] text-[10px] font-black">
-              نشط • استقبال حي
+              {isEN ? "Active • Live Desk" : "نشط • استقبال حي"}
             </span>
           </div>
           <h4 className="text-xs font-black text-[#2D0C4E] flex items-center gap-1.5">
             <Building2 className="w-3.5 h-3.5 text-purple-700" />
-            <span>{branchName}</span>
+            <span>{branchName || (isEN ? "Branch" : "الفرع المعتمد")}</span>
           </h4>
         </div>
 
@@ -211,14 +215,14 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
       <div className="pt-4 border-t border-purple-200/60 space-y-3">
         <div className="flex items-center gap-3 px-2">
           <div className="w-10 h-10 rounded-2xl bg-[#2D0C4E] text-[#F6CF57] font-black flex items-center justify-center text-xs shadow-sm shrink-0">
-            {agentName.slice(0, 2)}
+            {(agentName || "A").slice(0, 2)}
           </div>
           <div className="overflow-hidden">
             <h4 className="text-xs font-black text-[#2D0C4E] truncate">
-              {agentName}
+              {agentName || (isEN ? "Admin Agent" : "العون الإداري")}
             </h4>
             <p className="text-[10px] text-gray-500 font-bold truncate">
-              عون إداري ومسؤول الاستقبال
+              {isEN ? "Reception & Admin Agent" : "عون إداري ومسؤول الاستقبال"}
             </p>
           </div>
         </div>
@@ -228,7 +232,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
             href="/"
             className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-gray-600 hover:bg-gray-100 transition-colors"
           >
-            <span>الصفحة الرئيسية للمعهد</span>
+            <span>{isEN ? "Institute Home" : "الصفحة الرئيسية للمعهد"}</span>
             <Building2 className="w-3.5 h-3.5 text-gray-400" />
           </Link>
 
@@ -236,7 +240,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
             href="/branch"
             className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-purple-700 hover:bg-purple-50 transition-colors"
           >
-            <span>بوابة مدير الفرع</span>
+            <span>{isEN ? "Branch Director Portal" : "بوابة مدير الفرع"}</span>
             <ExternalLink className="w-3.5 h-3.5 text-purple-600" />
           </Link>
 
@@ -245,7 +249,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
             onClick={handleLogout}
             className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
           >
-            <span>تسجيل الخروج</span>
+            <span>{isEN ? "Sign Out" : "تسجيل الخروج"}</span>
             <LogOut className="w-3.5 h-3.5" />
           </button>
         </div>
