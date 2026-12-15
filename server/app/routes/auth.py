@@ -88,7 +88,13 @@ class ForgotPasswordResetRequest(BaseModel):
 
 
 @router.post("/forgot-password/send-otp", response_model=StatusResponse)
-def forgot_password_send_otp(data: ForgotPasswordSendOtpRequest, db: Session = Depends(get_db)):
+def forgot_password_send_otp(
+    data: ForgotPasswordSendOtpRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"forgot_otp_ip:{ip}", limit=5, window_seconds=60)
     clean_email = data.email.strip().lower()
     user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()
     if user:
@@ -100,7 +106,13 @@ def forgot_password_send_otp(data: ForgotPasswordSendOtpRequest, db: Session = D
 
 
 @router.post("/forgot-password/reset", response_model=StatusResponse)
-def forgot_password_reset(data: ForgotPasswordResetRequest, db: Session = Depends(get_db)):
+def forgot_password_reset(
+    data: ForgotPasswordResetRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
+    ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"forgot_reset_ip:{ip}", limit=10, window_seconds=60)
     clean_email = data.email.strip().lower()
     OtpService.verify_otp(db, clean_email, data.otp_code, purpose="password_reset")
     user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()

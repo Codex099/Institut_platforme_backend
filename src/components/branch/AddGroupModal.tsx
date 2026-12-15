@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { X, CheckCircle2, ShieldCheck, Clock, Calendar, Users, DoorOpen, Save, Sparkles, Plus, Trash2 } from "lucide-react";
+import { X, CheckCircle2, ShieldCheck, Clock, Calendar, Users, Save, Sparkles, Plus, Trash2 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 import { TimetableSlot } from "@/lib/branch-portal-data";
 
 interface AddGroupModalProps {
@@ -19,28 +20,21 @@ interface TeacherOption {
   roleBadge?: string;
 }
 
-interface RoomOption {
-  id: number;
-  name: string;
-  capacity: number;
-}
-
-const WEEK_DAYS = [
-  { code: "samedi", nameAr: "السبت" },
-  { code: "dimanche", nameAr: "الأحد" },
-  { code: "lundi", nameAr: "الإثنين" },
-  { code: "mardi", nameAr: "الثلاثاء" },
-  { code: "mercredi", nameAr: "الأربعاء" },
-  { code: "jeudi", nameAr: "الخميس" },
-  { code: "vendredi", nameAr: "الجمعة" },
-];
-
 interface DaySchedule {
   day: string;
   startTime: string;
   endTime: string;
-  roomName: string;
 }
+
+const WEEK_DAYS = [
+  { code: "samedi", nameAr: "السبت", nameEn: "Saturday" },
+  { code: "dimanche", nameAr: "الأحد", nameEn: "Sunday" },
+  { code: "lundi", nameAr: "الإثنين", nameEn: "Monday" },
+  { code: "mardi", nameAr: "الثلاثاء", nameEn: "Tuesday" },
+  { code: "mercredi", nameAr: "الأربعاء", nameEn: "Wednesday" },
+  { code: "jeudi", nameAr: "الخميس", nameEn: "Thursday" },
+  { code: "vendredi", nameAr: "الجمعة", nameEn: "Friday" },
+];
 
 export const AddGroupModal: React.FC<AddGroupModalProps> = ({
   isOpen,
@@ -49,30 +43,32 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
   onSuccess,
 }) => {
   const { branch, branchId } = useBranchContext();
+  const { isEN, dir } = usePortalLanguage();
 
   const [groupName, setGroupName] = useState("الإنجليزية للأعمال - B2.1");
   const [language, setLanguage] = useState("english");
   const [levelBadge, setLevelBadge] = useState("B2.1");
   const [teacher, setTeacher] = useState("");
-  const [defaultRoom, setDefaultRoom] = useState("");
   const [capacity, setCapacity] = useState(16);
   const [saving, setSaving] = useState(false);
 
   // Dynamic schedules for each selected day (Requirement 4)
   const [schedules, setSchedules] = useState<DaySchedule[]>([
-    { day: "dimanche", startTime: "14:00", endTime: "16:00", roomName: "" },
-    { day: "mardi", startTime: "16:30", endTime: "18:30", roomName: "" },
+    { day: "dimanche", startTime: "14:00", endTime: "16:00" },
+    { day: "mardi", startTime: "16:30", endTime: "18:30" },
   ]);
 
   // Dynamic database options
   const [teachersList, setTeachersList] = useState<TeacherOption[]>([]);
-  const [roomsList, setRoomsList] = useState<RoomOption[]>([]);
+  const [subjectsList, setSubjectsList] = useState<{ id: number; name: string; code: string; cycle: string }[]>([]);
 
   useEffect(() => {
     if (!isOpen || !branchId) return;
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+    const authHdr: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
     // Fetch real staff/teachers of this branch from DB
-    fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`)
+    fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`, { headers: authHdr })
       .then((res) => (res.ok ? res.json() : []))
       .then((data: any[]) => {
         if (Array.isArray(data) && data.length > 0) {
@@ -84,14 +80,14 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
       })
       .catch(() => {});
 
-    // Fetch live rooms for this branch
-    fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: RoomOption[]) => {
-        if (Array.isArray(data) && data.length > 0) {
-          setRoomsList(data);
-          setDefaultRoom(data[0].name);
-          setCapacity(data[0].capacity || 16);
+    // Fetch available subjects & languages from database
+    fetch("/api/v1/subjects", { headers: authHdr })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        const items = Array.isArray(data?.items) ? data.items : Array.isArray(data) ? data : [];
+        if (items.length > 0) {
+          setSubjectsList(items);
+          setLanguage(items[0].code || items[0].name);
         }
       })
       .catch(() => {});
@@ -114,13 +110,12 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
           day: dayCode,
           startTime: "14:00",
           endTime: "16:00",
-          roomName: defaultRoom || (roomsList[0]?.name ?? "قاعة 1"),
         },
       ]);
     }
   };
 
-  const updateScheduleTime = (dayCode: string, field: "startTime" | "endTime" | "roomName", val: string) => {
+  const updateScheduleTime = (dayCode: string, field: "startTime" | "endTime", val: string) => {
     setSchedules((prev) =>
       prev.map((s) => (s.day === dayCode ? { ...s, [field]: val } : s))
     );
@@ -138,7 +133,6 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
     const groupCode = `Fouj-${groupName.slice(0, 8).trim()}-${Math.floor(10 + Math.random() * 90)}`;
 
     const slotsPayload = schedules.map((sch) => {
-      const roomToUse = sch.roomName || defaultRoom || (roomsList[0]?.name ?? "قاعة 1");
       return {
         branch_id: branchId,
         day: sch.day,
@@ -146,7 +140,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
         subject_name: groupName.trim(),
         subject_category: language,
         teacher_name: teacher.trim() || "أستاذ معتمد",
-        room_name: roomToUse,
+        room_name: "—",
         start_time: sch.startTime.trim(),
         end_time: sch.endTime.trim(),
         time_range: `${sch.startTime.trim()} - ${sch.endTime.trim()}`,
@@ -157,9 +151,13 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
     });
 
     try {
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const res = await fetch("/api/v1/branch-portal/timetable-slots/batch", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({ slots: slotsPayload }),
       });
 
@@ -167,7 +165,8 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
         if (onSuccess) onSuccess();
         onClose();
       } else {
-        alert("تعذر حفظ وتسكين الفوج بالداتابايز.");
+        const errData = await res.json().catch(() => null);
+        alert(errData?.detail || errData?.message || "تعذر حفظ وتسكين الفوج بالداتابايز.");
       }
     } catch {
       alert("خطأ في الاتصال بالخادم.");
@@ -242,20 +241,30 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block mb-1 text-gray-800">
-                المسار واللغة التدريسية:
+                المسار واللغة / المادة التدريسية:
               </label>
               <select
                 value={language}
                 onChange={(e) => setLanguage(e.target.value)}
                 className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 font-bold text-right text-xs outline-none"
               >
-                <option value="english">اللغة الإنجليزية (English Language)</option>
-                <option value="french">اللغة الفرنسية (Langue Française)</option>
-                <option value="german">اللغة الألمانية (Deutsch)</option>
-                <option value="spanish">اللغة الإسبانية (Español)</option>
-                <option value="turkish">اللغة التركية (Türkçe)</option>
-                <option value="italian">اللغة الإيطالية (Italiano)</option>
-                <option value="tutoring">دروس الدعم المدرسي (Tutoring)</option>
+                {subjectsList.length > 0 ? (
+                  subjectsList.map((subj) => (
+                    <option key={subj.id} value={subj.code || subj.name}>
+                      {subj.name} ({subj.code})
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="english">اللغة الإنجليزية (English Language)</option>
+                    <option value="french">اللغة الفرنسية (Langue Française)</option>
+                    <option value="german">اللغة الألمانية (Deutsch)</option>
+                    <option value="spanish">اللغة الإسبانية (Español)</option>
+                    <option value="turkish">اللغة التركية (Türkçe)</option>
+                    <option value="italian">اللغة الإيطالية (Italiano)</option>
+                    <option value="tutoring">دروس الدعم المدرسي (Tutoring)</option>
+                  </>
+                )}
               </select>
             </div>
 
@@ -282,46 +291,19 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
             </div>
           </div>
 
-          {/* 3. القاعة الافتراضية والسعة القصوى */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className="block mb-1 text-gray-800">
-                القاعة الدراسية الأساسية:
-              </label>
-              <select
-                value={defaultRoom}
-                onChange={(e) => {
-                  setDefaultRoom(e.target.value);
-                  const selectedR = roomsList.find((r) => r.name === e.target.value);
-                  if (selectedR) setCapacity(selectedR.capacity);
-                }}
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 font-bold text-right text-xs outline-none"
-              >
-                {roomsList.length === 0 ? (
-                  <option value="قاعة تدريس 1">قاعة تدريس 1 (سعة: 16 مقعد)</option>
-                ) : (
-                  roomsList.map((r) => (
-                    <option key={r.id} value={r.name}>
-                      {r.name} (سعة: {r.capacity} مقعد)
-                    </option>
-                  ))
-                )}
-              </select>
-            </div>
-
-            <div>
-              <label className="block mb-1 text-gray-800">
-                الطاقة الاستيعابية القصوى (عدد المقاعد):
-              </label>
-              <input
-                type="number"
-                min={5}
-                max={50}
-                value={capacity}
-                onChange={(e) => setCapacity(Number(e.target.value))}
-                className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 font-mono font-bold text-xs outline-none text-center"
-              />
-            </div>
+          {/* 3. الطاقة الاستيعابية القصوى */}
+          <div>
+            <label className="block mb-1 text-gray-800">
+              الطاقة الاستيعابية القصوى (عدد المقاعد):
+            </label>
+            <input
+              type="number"
+              min={1}
+              max={500}
+              value={capacity}
+              onChange={(e) => setCapacity(Math.max(1, Number(e.target.value)))}
+              className="w-full px-3 py-2.5 rounded-xl border border-gray-200 bg-gray-50/60 font-mono font-bold text-xs outline-none text-center"
+            />
           </div>
 
           {/* 4. اختيار أيام الأسبوع السبعة بحرية (Requirement 4) */}
@@ -343,7 +325,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
                         : "bg-gray-50 hover:bg-gray-100 text-gray-600 border-gray-200"
                     }`}
                   >
-                    <span>{day.nameAr}</span>
+                    <span>{isEN ? day.nameEn : day.nameAr}</span>
                   </button>
                 );
               })}
@@ -355,7 +337,11 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
             <div className="flex items-center justify-between">
               <span className="font-black text-xs text-[#2D0C4E] flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-purple-700" />
-                <span>برمجة التوقيت المستقل لكل يوم مختار ({schedules.length} حصص بالأسبوع):</span>
+                <span>
+                  {isEN
+                    ? `Configure Schedule for Each Selected Day (${schedules.length} sessions/week):`
+                    : `برمجة التوقيت المستقل لكل يوم مختار (${schedules.length} حصص بالأسبوع):`}
+                </span>
               </span>
             </div>
 
@@ -369,14 +355,16 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
                   >
                     <div className="flex items-center gap-2">
                       <span className="px-3 py-1 rounded-lg bg-[#2D0C4E] text-[#F6CF57] font-black text-xs min-w-[70px] text-center">
-                        {dayObj?.nameAr || sch.day}
+                        {(isEN ? dayObj?.nameEn : dayObj?.nameAr) || sch.day}
                       </span>
-                      <span className="text-[11px] text-gray-500 font-bold">توقيت الحصة:</span>
+                      <span className="text-[11px] text-gray-500 font-bold">
+                        {isEN ? "Session Time:" : "توقيت الحصة:"}
+                      </span>
                     </div>
 
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-1">
-                        <span className="text-[10px] text-gray-400">من:</span>
+                        <span className="text-[10px] text-gray-400">{isEN ? "From:" : "من:"}</span>
                         <input
                           type="text"
                           required
@@ -388,7 +376,7 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
                       </div>
 
                       <div className="flex items-center gap-1">
-                        <span className="text-[10px] text-gray-400">إلى:</span>
+                        <span className="text-[10px] text-gray-400">{isEN ? "To:" : "إلى:"}</span>
                         <input
                           type="text"
                           required
@@ -398,21 +386,6 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
                           className="w-20 px-2 py-1.5 rounded-lg border border-gray-200 bg-gray-50 font-mono font-bold text-xs text-center outline-none focus:border-purple-600 focus:bg-white"
                         />
                       </div>
-
-                      {/* اختياري: تخصيص القاعة للحصة */}
-                      {roomsList.length > 0 && (
-                        <select
-                          value={sch.roomName || defaultRoom}
-                          onChange={(e) => updateScheduleTime(sch.day, "roomName", e.target.value)}
-                          className="px-2 py-1.5 rounded-lg border border-gray-200 bg-gray-50 text-[11px] font-bold outline-none"
-                        >
-                          {roomsList.map((r) => (
-                            <option key={r.id} value={r.name}>
-                              {r.name}
-                            </option>
-                          ))}
-                        </select>
-                      )}
                     </div>
                   </div>
                 );
@@ -428,7 +401,15 @@ export const AddGroupModal: React.FC<AddGroupModalProps> = ({
               className="w-full py-3.5 rounded-2xl bg-[#2D0C4E] hover:bg-[#431475] disabled:opacity-60 text-[#F6CF57] font-black text-xs sm:text-sm shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all active:scale-95"
             >
               <Save className="w-4 h-4" />
-              <span>{saving ? "جاري البرمجة والحفظ بالداتابايز..." : `تسكين وبرمجة الفوج (${schedules.length} حصص أسبوعية)`}</span>
+              <span>
+                {saving
+                  ? isEN
+                    ? "Scheduling & Saving..."
+                    : "جاري البرمجة والحفظ بالداتابايز..."
+                  : isEN
+                    ? `Schedule & Save Group (${schedules.length} weekly sessions)`
+                    : `تسكين وبرمجة الفوج (${schedules.length} حصص أسبوعية)`}
+              </span>
             </button>
           </div>
 

@@ -11,21 +11,42 @@ import {
   UserPlus, 
   CheckCircle2, 
   AlertTriangle,
-  Calendar
+  Calendar,
+  Plus
 } from "lucide-react";
 import { downloadCSV } from "@/lib/exportExcel";
+import { AddGroupModal } from "@/components/branch/AddGroupModal";
 
 interface AgentGroupsTabProps {
   availableSlots: any[];
   onSelectGroupForAdmission: (groupCode: string, trackName: string) => void;
+  onRefreshGroups?: () => void;
 }
 
 export const AgentGroupsTab: React.FC<AgentGroupsTabProps> = ({
   availableSlots,
   onSelectGroupForAdmission,
+  onRefreshGroups,
 }) => {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterAvailability, setFilterAvailability] = useState("ALL");
+  const [isAddGroupOpen, setIsAddGroupOpen] = useState(false);
+
+  const canCreateGroup = (() => {
+    if (typeof window === "undefined") return false;
+    const role = localStorage.getItem("user_role_raw") || "";
+    if (role === "super_admin" || role === "branch_director" || role === "director") return true;
+    try {
+      const perms = JSON.parse(localStorage.getItem("user_permissions") || "[]");
+      return Array.isArray(perms) && perms.some(
+        (p: any) =>
+          (p.resource === "groups" || p.resource === "*") &&
+          (p.action === "create" || p.action === "set_capacity" || p.action === "*")
+      );
+    } catch {
+      return false;
+    }
+  })();
 
   const handleExportCSV = () => {
     const headers = [
@@ -96,14 +117,33 @@ export const AgentGroupsTab: React.FC<AgentGroupsTabProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={handleExportCSV}
-          className="px-3.5 py-2 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer self-start sm:self-auto"
-        >
-          <Download className="w-4 h-4 text-gray-500" />
-          <span>تصدير الشواغر Excel</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          {canCreateGroup && (
+            <button
+              onClick={() => setIsAddGroupOpen(true)}
+              className="px-3.5 py-2 rounded-xl bg-[#2D0C4E] hover:bg-[#3f146b] text-[#fee083] text-xs font-extrabold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>إنشاء فوج جديد</span>
+            </button>
+          )}
+          <button
+            onClick={handleExportCSV}
+            className="px-3.5 py-2 rounded-xl bg-gray-50 hover:bg-gray-100 text-gray-700 border border-gray-200 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+          >
+            <Download className="w-4 h-4 text-gray-500" />
+            <span>تصدير الشواغر Excel</span>
+          </button>
+        </div>
       </div>
+
+      <AddGroupModal
+        isOpen={isAddGroupOpen}
+        onClose={() => setIsAddGroupOpen(false)}
+        onSuccess={() => {
+          if (onRefreshGroups) onRefreshGroups();
+        }}
+      />
 
       {/* 2. بطاقات مؤشرات المقاعد الحية */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

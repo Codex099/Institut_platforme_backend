@@ -13,7 +13,7 @@ from app.core.security import get_current_user_payload
 from app.models.user import User
 from app.models.teacher import Teacher
 from app.models.branch import Branch
-from app.routes.branch_portal import init_branch_portal_schema
+from app.routes.branch_portal import ensure_branch_group_capacity, init_branch_portal_schema
 
 
 def require_teacher_portal_access(current_user: dict = Depends(get_current_user_payload)) -> dict:
@@ -528,6 +528,7 @@ def save_teacher_attendance(
 ):
     _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
     init_branch_portal_schema(db)
+    ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now_str = datetime.now(timezone.utc).isoformat()
     target_date = payload.session_date.strip()
     clean_gcode = payload.group_code.strip()
@@ -618,6 +619,7 @@ def quick_add_student(
 ):
     _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
     init_branch_portal_schema(db)
+    ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now_str = datetime.now(timezone.utc).isoformat()
     parts = payload.full_name.strip().split(maxsplit=1)
     fname = parts[0]
@@ -751,6 +753,7 @@ def create_teacher_slot(
 ):
     _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
     init_branch_portal_schema(db)
+    ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now_str = datetime.now(timezone.utc).isoformat()
 
     day_map = {"الأحد": 0, "الاثنين": 1, "الثلاثاء": 2, "الأربعاء": 3, "الخميس": 4, "الجمعة": 5, "السبت": 6}

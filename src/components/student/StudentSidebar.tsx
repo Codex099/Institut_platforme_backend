@@ -12,6 +12,7 @@ import {
   BookOpen,
 } from "lucide-react";
 import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 export type StudentTab = "courses" | "attendance" | "payments" | "settings";
 
@@ -32,6 +33,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
   branchName = "معهد الفصاحة الدولي",
   onLogout,
 }) => {
+  const { isEN, dir } = usePortalLanguage();
   const menuItems: { id: StudentTab; label: string; icon: React.ElementType }[] = [
     { id: "courses", label: "أفواجي وتكويناتي", icon: GraduationCap },
     { id: "attendance", label: "سجل الحضور والغياب", icon: CalendarCheck2 },
@@ -56,7 +58,7 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
         activeTab={activeTab}
         onSelectTab={(id) => setActiveTab(id as StudentTab)}
         quickTabIds={["courses", "attendance", "payments", "settings"]}
-        dir="rtl"
+        dir={dir}
         footerContent={
           <div className="space-y-1.5">
             <Link
@@ -109,7 +111,9 @@ export const StudentSidebar: React.FC<StudentSidebarProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-all cursor-pointer text-right ${
+                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-all cursor-pointer ${
+                      isEN ? "text-left" : "text-right"
+                    } ${
                       isActive
                         ? "bg-[#4a1257] text-white font-bold shadow-sm"
                         : "text-[#4e444e] hover:bg-[#fddfff] hover:text-[#291230] font-semibold"

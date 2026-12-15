@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Bell, Calendar, RefreshCw, LogOut, UserCheck } from "lucide-react";
+import { Bell, Calendar, LogOut, UserCheck } from "lucide-react";
 import { PortalLanguageToggle } from "@/components/PortalLanguageToggle";
 
 interface TeacherTopBarProps {
@@ -62,24 +62,13 @@ export const TeacherTopBar: React.FC<TeacherTopBarProps> = ({
           </div>
           <div className="hidden md:flex items-center gap-2 text-xs text-[#4e444e] font-semibold">
             <Calendar className="w-4 h-4 text-[#715c08]" />
-            <span>{todayArabic || "جاري التحديد..."} • توقيت الجزائر (GMT+1)</span>
+            <span>{todayArabic || "جاري التحديد..."}</span>
           </div>
         </div>
 
         {/* Left (RTL): Quick Actions & Teacher Chip */}
         <div className="flex items-center gap-2.5 sm:gap-3">
           <PortalLanguageToggle compact />
-          {onRefresh && (
-            <button
-              type="button"
-              onClick={onRefresh}
-              disabled={isRefreshing}
-              title="تحديث البيانات لحظياً"
-              className="w-9 h-9 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#4e444e] flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-[#4a1257]" : ""}`} />
-            </button>
-          )}
 
           <button
             type="button"
