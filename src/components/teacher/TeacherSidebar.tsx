@@ -40,15 +40,23 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   const [lang, setLang] = React.useState<"ar" | "en">("ar");
 
   React.useEffect(() => {
-    const saved = localStorage.getItem("teacher_dashboard_lang");
+    const saved = localStorage.getItem("user_selected_lang") || localStorage.getItem("teacher_dashboard_lang");
     if (saved === "ar" || saved === "en") setLang(saved);
 
-    const onLangChange = () => {
-      const current = localStorage.getItem("teacher_dashboard_lang");
+    const onSiteLang = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail === "ar" || detail === "en") setLang(detail);
+    };
+    const onTeacherLang = () => {
+      const current = localStorage.getItem("user_selected_lang") || localStorage.getItem("teacher_dashboard_lang");
       if (current === "ar" || current === "en") setLang(current);
     };
-    window.addEventListener("teacher_lang_changed", onLangChange);
-    return () => window.removeEventListener("teacher_lang_changed", onLangChange);
+    window.addEventListener("site_lang_changed", onSiteLang);
+    window.addEventListener("teacher_lang_changed", onTeacherLang);
+    return () => {
+      window.removeEventListener("site_lang_changed", onSiteLang);
+      window.removeEventListener("teacher_lang_changed", onTeacherLang);
+    };
   }, []);
 
   const isEN = lang === "en";

@@ -16,6 +16,7 @@ import {
   ChevronLeft
 } from "lucide-react";
 import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 export type AgentTab = 
   | "overview"
@@ -38,6 +39,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
   pendingPreRegsCount = 0,
   unpaidCount = 0,
 }) => {
+  const { isEN, dir } = usePortalLanguage();
   const [agentName, setAgentName] = useState("سفيان بن عمار");
   const [branchName, setBranchName] = useState("فرع الشلف - الشطية");
   const [branchCity, setBranchCity] = useState("الشلف");
@@ -106,7 +108,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
         activeTab={activeTab}
         onSelectTab={(id) => setActiveTab(id as AgentTab)}
         quickTabIds={["overview", "admissions_create", "pre_registrations", "payments"]}
-        dir="rtl"
+        dir={dir}
         footerContent={
           <div className="space-y-1.5">
             <Link
@@ -135,7 +137,7 @@ export const AgentSidebar: React.FC<AgentSidebarProps> = ({
         }
       />
 
-      <aside className="hidden lg:flex w-72 bg-[#FAF5FC] border-l border-purple-200/80 p-5 flex-col justify-between shrink-0 min-h-screen text-right select-none shadow-xs" dir="rtl">
+      <aside className={`hidden lg:flex w-72 bg-[#FAF5FC] ${isEN ? "border-r text-left" : "border-l text-right"} border-purple-200/80 p-5 flex-col justify-between shrink-0 min-h-screen select-none shadow-xs`} dir={dir}>
       
       {/* 1. Header & Identity */}
       <div className="space-y-6">

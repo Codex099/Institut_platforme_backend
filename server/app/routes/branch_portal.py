@@ -10,12 +10,14 @@ from sqlalchemy import text
 from app.db.session import get_db
 from app.core.branch_scope import BranchScope, get_branch_scope
 from app.core.exceptions import PermissionDeniedError
+from app.core.permissions import Action, check_role_permission
 from app.core.security import get_current_user_payload, hash_password
 from app.models.branch import Branch
 from app.models.user import User
 from app.models.room import Room
 from app.models.teacher import Teacher
 from app.models.setting import Setting
+from app.services.user_service import user_service
 
 
 def require_branch_portal_access(
@@ -36,6 +38,55 @@ def require_branch_director(
     if current_user.get("role") not in ("super_admin", "branch_director", "director"):
         raise PermissionDeniedError(message_key="permission_denied")
     return current_user
+
+
+def require_group_manage_permission(
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(get_current_user_payload),
+) -> dict:
+    """Allow super_admin, branch_director, or an agent explicitly granted groups:create / set_capacity."""
+    role = current_user.get("role")
+    if role in ("super_admin", "branch_director", "director"):
+        return current_user
+    custom_perms = current_user.get("custom_permissions", [])
+    if (
+        check_role_permission(role, "groups", Action.CREATE, custom_perms)
+        or check_role_permission(role, "groups", Action.SET_CAPACITY, custom_perms)
+    ):
+        return current_user
+    raise PermissionDeniedError(
+        message_key="permission_denied",
+        details="Vous n'avez pas la permission de créer ou modifier l'effectif d'un groupe.",
+    )
+
+
+def ensure_branch_group_capacity(db: Session, branch_id: int, group_code: str) -> None:
+    """Raise 409 Conflict if the target group has reached its max_capacity."""
+    clean_code = (group_code or "").strip()
+    if not clean_code:
+        return
+    slot_cap = db.execute(
+        text(
+            "SELECT MIN(max_capacity) FROM branch_timetable_slots "
+            "WHERE branch_id = :bid AND group_code = :gcode AND is_active = 1"
+        ),
+        {"bid": branch_id, "gcode": clean_code},
+    ).scalar()
+    if slot_cap is None:
+        return
+    max_cap = int(slot_cap)
+    active_enrolled = db.execute(
+        text(
+            "SELECT COUNT(*) FROM branch_enrollments "
+            "WHERE branch_id = :bid AND group_code = :gcode AND COALESCE(status, 'active') != 'cancelled'"
+        ),
+        {"bid": branch_id, "gcode": clean_code},
+    ).scalar() or 0
+    if int(active_enrolled) >= max_cap:
+        raise HTTPException(
+            status_code=409,
+            detail=f"تم بلوغ الطاقة الاستيعابية القصوى للفوج {clean_code} ({active_enrolled}/{max_cap}). لا يمكن إضافة طالب جديد.",
+        )
 
 
 router = APIRouter(
@@ -896,7 +947,15 @@ def list_branch_timetable_slots(
 
 
 @router.post("/timetable-slots")
-def create_branch_timetable_slot(payload: TimetableSlotPayload, db: Session = Depends(get_db)):
+def create_branch_timetable_slot(
+    payload: TimetableSlotPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_group_manage_permission),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
+    if payload.max_capacity < 1:
+        raise HTTPException(status_code=400, detail="يجب أن يكون عدد المقاعد (الحد الأقصى للفوج) 1 على الأقل.")
     init_branch_portal_schema(db)
 
     now_str = datetime.now(timezone.utc).isoformat()
@@ -954,7 +1013,13 @@ def create_branch_timetable_slot(payload: TimetableSlotPayload, db: Session = De
 
 
 @router.put("/timetable-slots/{slot_id}")
-def update_branch_timetable_slot(slot_id: int, payload: Dict[str, Any], db: Session = Depends(get_db)):
+def update_branch_timetable_slot(
+    slot_id: int,
+    payload: Dict[str, Any],
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_group_manage_permission),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
 
     now_str = datetime.now(timezone.utc).isoformat()
@@ -963,6 +1028,24 @@ def update_branch_timetable_slot(slot_id: int, payload: Dict[str, Any], db: Sess
     slot = db.execute(text("SELECT * FROM branch_timetable_slots WHERE id = :id"), {"id": slot_id}).mappings().first()
     if not slot:
         raise HTTPException(status_code=404, detail="الحصة غير موجودة.")
+    scope.ensure_access(int(slot["branch_id"]))
+
+    if "max_capacity" in payload and payload["max_capacity"] is not None:
+        new_cap = int(payload["max_capacity"])
+        if new_cap < 1:
+            raise HTTPException(status_code=400, detail="يجب أن يكون عدد المقاعد 1 على الأقل.")
+        current_enrolled = db.execute(
+            text(
+                "SELECT COUNT(*) FROM branch_enrollments "
+                "WHERE branch_id = :bid AND group_code = :gcode AND COALESCE(status, 'active') != 'cancelled'"
+            ),
+            {"bid": slot["branch_id"], "gcode": slot["group_code"]},
+        ).scalar() or 0
+        if new_cap < int(current_enrolled):
+            raise HTTPException(
+                status_code=409,
+                detail=f"لا يمكن تقليص السعة إلى {new_cap} لأن الفوج يضم حالياً {current_enrolled} طالباً مسجلاً.",
+            )
 
     updates = []
     params: Dict[str, Any] = {"id": slot_id, "now_str": now_str}
@@ -993,8 +1076,16 @@ def update_branch_timetable_slot(slot_id: int, payload: Dict[str, Any], db: Sess
 
 
 @router.delete("/timetable-slots/{slot_id}")
-def delete_branch_timetable_slot(slot_id: int, db: Session = Depends(get_db)):
+def delete_branch_timetable_slot(
+    slot_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_group_manage_permission),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
+    slot_branch = db.execute(text("SELECT branch_id FROM branch_timetable_slots WHERE id = :id"), {"id": slot_id}).scalar()
+    if slot_branch is not None:
+        scope.ensure_access(int(slot_branch))
 
     db.execute(text("DELETE FROM branch_timetable_slots WHERE id = :id"), {"id": slot_id})
     db.commit()
@@ -1002,7 +1093,16 @@ def delete_branch_timetable_slot(slot_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/timetable-slots/batch")
-def create_branch_timetable_slots_batch(payload: BatchTimetableSlotsPayload, db: Session = Depends(get_db)):
+def create_branch_timetable_slots_batch(
+    payload: BatchTimetableSlotsPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    current_user: dict = Depends(require_group_manage_permission),
+    db: Session = Depends(get_db),
+):
+    for p in payload.slots:
+        scope.ensure_access(p.branch_id)
+        if p.max_capacity < 1:
+            raise HTTPException(status_code=400, detail="يجب أن يكون عدد المقاعد (الحد الأقصى للفوج) 1 على الأقل.")
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
     weekday_map = {
@@ -1333,15 +1433,15 @@ def create_branch_agent(
 ):
     scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
-    existing = db.query(User).filter(User.email == payload.email.strip().lower()).first()
-    if existing:
-        raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم بالفعل.")
+    clean_email = payload.email.strip().lower()
+    clean_phone = payload.phone.strip() if payload.phone and payload.phone.strip() else None
+    user_service.ensure_unique_contact(db, email=clean_email, phone=clean_phone)
 
     new_user = User(
-        email=payload.email.strip().lower(),
+        email=clean_email,
         password_hash=hash_password(payload.password),
         full_name=payload.full_name.strip(),
-        phone=payload.phone or "",
+        phone=clean_phone,
         role="agent",
         branch_id=payload.branch_id,
         is_active=True,
@@ -1382,12 +1482,12 @@ def update_branch_agent(
     if payload.full_name is not None:
         user.full_name = payload.full_name.strip()
     if payload.email is not None:
-        chk = db.query(User).filter(User.email == payload.email.strip().lower(), User.id != agent_id).first()
-        if chk:
-            raise HTTPException(status_code=400, detail="البريد الإلكتروني مستخدم لحساب آخر.")
+        user_service.ensure_unique_contact(db, email=payload.email, exclude_user_id=agent_id)
         user.email = payload.email.strip().lower()
     if payload.phone is not None:
-        user.phone = payload.phone.strip()
+        clean_phone = payload.phone.strip() if payload.phone.strip() else None
+        user_service.ensure_unique_contact(db, phone=clean_phone, exclude_user_id=agent_id)
+        user.phone = clean_phone
     if payload.password and payload.password.strip():
         user.password_hash = hash_password(payload.password.strip())
     if payload.is_active is not None:
@@ -1869,8 +1969,14 @@ def list_branch_enrollments(
 
 
 @router.post("/enrollments")
-def create_branch_enrollment(payload: EnrollmentCreatePayload, db: Session = Depends(get_db)):
+def create_branch_enrollment(
+    payload: EnrollmentCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
+    ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now = datetime.now(timezone.utc)
     now_str = now.isoformat()
 
@@ -1971,13 +2077,30 @@ def create_branch_enrollment(payload: EnrollmentCreatePayload, db: Session = Dep
 
 
 @router.put("/enrollments/{enrollment_id}")
-def update_branch_enrollment(enrollment_id: int, payload: EnrollmentUpdatePayload, db: Session = Depends(get_db)):
+def update_branch_enrollment(
+    enrollment_id: int,
+    payload: EnrollmentUpdatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     init_branch_portal_schema(db)
     now_str = datetime.now(timezone.utc).isoformat()
 
     row = db.execute(text("SELECT * FROM branch_enrollments WHERE id = :id"), {"id": enrollment_id}).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="اشتراك الطالب غير موجود.")
+    scope.ensure_access(int(row["branch_id"]))
+
+    if payload.group_code is not None and payload.group_code.strip() != row["group_code"]:
+        ensure_branch_group_capacity(db, int(row["branch_id"]), payload.group_code)
+        db.execute(
+            text("UPDATE branch_timetable_slots SET enrolled_students = MAX(0, enrolled_students - 1) WHERE branch_id = :bid AND group_code = :gcode"),
+            {"bid": row["branch_id"], "gcode": row["group_code"]},
+        )
+        db.execute(
+            text("UPDATE branch_timetable_slots SET enrolled_students = enrolled_students + 1 WHERE branch_id = :bid AND group_code = :gcode"),
+            {"bid": row["branch_id"], "gcode": payload.group_code.strip()},
+        )
 
     updates = []
     params: Dict[str, Any] = {"id": enrollment_id, "now_str": now_str}
@@ -2153,14 +2276,23 @@ def update_enrollment_documents(enrollment_id: int, payload: StudentDocumentsUpd
 def list_branch_pre_registrations(
     branch_id: Optional[int] = Query(None, description="ID of the branch"),
     status: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
     sql = "SELECT * FROM branch_pre_registrations WHERE 1=1"
     params = {}
     if branch_id is not None:
+        scope.ensure_access(branch_id)
         sql += " AND branch_id = :bid"
         params["bid"] = branch_id
+    elif not scope.is_global:
+        if not scope.allowed_branch_ids:
+            return []
+        placeholders = ", ".join(f":ab_{idx}" for idx in range(len(scope.allowed_branch_ids)))
+        sql += f" AND branch_id IN ({placeholders})"
+        for idx, bid in enumerate(scope.allowed_branch_ids):
+            params[f"ab_{idx}"] = bid
     if status and status != "ALL":
         sql += " AND status = :st"
         params["st"] = status
@@ -2188,8 +2320,14 @@ def list_branch_pre_registrations(
 
 
 @router.post("/pre-registrations")
-def create_branch_pre_registration(payload: PreRegistrationCreatePayload, db: Session = Depends(get_db)):
+def create_branch_pre_registration(
+    payload: PreRegistrationCreatePayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
+    scope.ensure_access(payload.branch_id)
     init_branch_portal_schema(db)
+    ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now = datetime.now(timezone.utc)
     pre_code = f"PRE-{now.strftime('%Y%m%d')}-{uuid.uuid4().hex[:6].upper()}"
 
@@ -2220,7 +2358,12 @@ def create_branch_pre_registration(payload: PreRegistrationCreatePayload, db: Se
 
 
 @router.post("/pre-registrations/{pre_id}/confirm")
-def confirm_branch_pre_registration(pre_id: int, payload: PreRegistrationConfirmPayload, db: Session = Depends(get_db)):
+def confirm_branch_pre_registration(
+    pre_id: int,
+    payload: PreRegistrationConfirmPayload,
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     try:
         init_branch_portal_schema(db)
         now = datetime.now(timezone.utc)
@@ -2229,6 +2372,8 @@ def confirm_branch_pre_registration(pre_id: int, payload: PreRegistrationConfirm
         row = db.execute(text("SELECT * FROM branch_pre_registrations WHERE id = :id"), {"id": pre_id}).mappings().first()
         if not row:
             raise HTTPException(status_code=404, detail="الحجز الأولي غير موجود.")
+        scope.ensure_access(int(row["branch_id"]))
+        ensure_branch_group_capacity(db, int(row["branch_id"]), row["group_code"])
 
         # 1. Update status of pre-registration
         db.execute(text("UPDATE branch_pre_registrations SET status = 'confirmed' WHERE id = :id"), {"id": pre_id})

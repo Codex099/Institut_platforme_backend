@@ -1019,7 +1019,7 @@ export const AdminSubjectsPricingTab: React.FC<AdminSubjectsPricingTabProps> = (
                         </div>
                       </td>
                       <td className="py-3.5 px-4 text-[#4e444e] max-w-xs truncate">
-                        {anyO.duration_hours ? `${anyO.duration_hours} ساعة` : o.duration || "60 ساعة"} •{" "}
+                        {anyO.duration_hours ? `${anyO.duration_hours} حصة` : o.duration || "30 حصة"} •{" "}
                         {anyO.certifications || o.description || "شهادة معتمدة"}
                       </td>
                       <td className="py-3.5 px-5 text-center">
@@ -1102,7 +1102,7 @@ export const AdminSubjectsPricingTab: React.FC<AdminSubjectsPricingTabProps> = (
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block mb-1 text-[#4e444e]">عدد الساعات</label>
+                  <label className="block mb-1 text-[#4e444e]">عدد الحصص</label>
                   <input
                     type="number"
                     value={offerDurationHours}

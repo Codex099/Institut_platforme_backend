@@ -381,3 +381,225 @@ def test_login_rate_limiting_enforced(client):
         )
         statuses.append(r.status_code)
     assert 400 in statuses or 429 in statuses
+
+
+def test_pre_registrations_branch_scope_and_forgot_password_rate_limit(client, test_db_setup):
+    from sqlalchemy import text as sa_text
+    from app.db.session import get_db
+
+    agent1_h = _auth(test_db_setup["tokens"]["agent1"])
+    super_h = _auth(test_db_setup["tokens"]["super_admin"])
+    b1_id = test_db_setup["b1_id"]
+    b2_id = test_db_setup["b2_id"]
+
+    # Seed one pre-registration in branch 1 and one in branch 2
+    db_gen = app.dependency_overrides[get_db]()
+    db = next(db_gen)
+    db.execute(
+        sa_text(
+            "INSERT INTO branch_pre_registrations (branch_id, pre_code, student_name, track_name, group_code, status, created_at, expires_at) "
+            "VALUES (:b1, 'PRE-B1', 'Student B1', 'English', 'ENG-A1', 'pending', '2026-12-15T00:00:00Z', '2026-12-20T00:00:00Z'), "
+            "(:b2, 'PRE-B2', 'Student B2', 'German', 'GER-A1', 'pending', '2026-12-15T00:00:00Z', '2026-12-20T00:00:00Z')"
+        ),
+        {"b1": b1_id, "b2": b2_id},
+    )
+    db.commit()
+    try:
+        next(db_gen)
+    except StopIteration:
+        pass
+
+    # Agent 1 omitting branch_id must ONLY see branch 1 pre-registrations
+    res_agent = client.get("/api/v1/branch-portal/pre-registrations", headers=agent1_h)
+    assert res_agent.status_code == 200
+    branch_ids = {item["branch_id"] for item in res_agent.json()}
+    assert b2_id not in branch_ids
+
+    # Super admin omitting branch_id sees both branches
+    res_super = client.get("/api/v1/branch-portal/pre-registrations", headers=super_h)
+    assert res_super.status_code == 200
+    assert {b1_id, b2_id}.issubset({item["branch_id"] for item in res_super.json()})
+
+    # Forgot password send-otp rate limit per IP (limit=5/min)
+    otp_statuses = []
+    for idx in range(7):
+        r = client.post(
+            "/api/v1/auth/forgot-password/send-otp",
+            json={"email": f"nobody{idx}@fasaha.dz"},
+        )
+        otp_statuses.append(r.status_code)
+    assert 400 in otp_statuses or 429 in otp_statuses
+
+
+def test_group_capacity_permissions_and_enforcement(client, test_db_setup):
+    b1_id = test_db_setup["b1_id"]
+    agent1_h = _auth(test_db_setup["tokens"]["agent1"])
+    dir1_h = _auth(test_db_setup["tokens"]["dir1"])
+    t1_h = _auth(test_db_setup["tokens"]["teacher1"])
+
+    agent_with_perm_token = create_access_token(
+        str(test_db_setup["agent1_id"]),
+        "agent",
+        b1_id,
+        extra_claims={"custom_permissions": [{"resource": "groups", "action": "create"}]},
+    )
+    agent_perm_h = _auth(agent_with_perm_token)
+
+    slot_payload = {
+        "slots": [
+            {
+                "branch_id": b1_id,
+                "day": "dimanche",
+                "group_code": "GRP-CAP-2",
+                "subject_name": "English VIP",
+                "subject_category": "english",
+                "teacher_name": "Teacher One",
+                "room_name": "Room 1",
+                "start_time": "10:00",
+                "end_time": "12:00",
+                "enrolled_students": 0,
+                "max_capacity": 2,
+                "level_badge": "B1",
+            }
+        ]
+    }
+
+    # Agent without permission cannot create group
+    assert client.post("/api/v1/branch-portal/timetable-slots/batch", headers=agent1_h, json=slot_payload).status_code == 403
+
+    # Agent with groups:create permission CAN create group with capacity=2
+    assert client.post("/api/v1/branch-portal/timetable-slots/batch", headers=agent_perm_h, json=slot_payload).status_code == 200
+
+    # Enroll 2 students -> succeeds
+    for i in range(1, 3):
+        r = client.post(
+            "/api/v1/branch-portal/enrollments",
+            headers=dir1_h,
+            json={
+                "branch_id": b1_id,
+                "first_name": f"Student{i}",
+                "last_name": "Test",
+                "track_name": "English VIP",
+                "group_code": "GRP-CAP-2",
+                "fee_amount": 5000,
+                "paid_amount": 0,
+            },
+        )
+        assert r.status_code == 200
+
+    # 3rd enrollment must be blocked with 409 Conflict
+    r3 = client.post(
+        "/api/v1/branch-portal/enrollments",
+        headers=dir1_h,
+        json={
+            "branch_id": b1_id,
+            "first_name": "Student3",
+            "last_name": "Overflow",
+            "track_name": "English VIP",
+            "group_code": "GRP-CAP-2",
+            "fee_amount": 5000,
+            "paid_amount": 0,
+        },
+    )
+    assert r3.status_code == 409
+
+    # Teacher quick-add into full group must also be blocked with 409
+    r_teacher = client.post(
+        "/api/v1/teacher-portal/students/quick-add",
+        headers=t1_h,
+        json={
+            "branch_id": b1_id,
+            "group_code": "GRP-CAP-2",
+            "full_name": "Student4 TeacherOverflow",
+        },
+    )
+    assert r_teacher.status_code == 409
+
+    # Pre-registration into full group must also be blocked with 409
+    r_pre = client.post(
+        "/api/v1/branch-portal/pre-registrations",
+        headers=agent1_h,
+        json={
+            "branch_id": b1_id,
+            "student_name": "Student5 PreOverflow",
+            "track_name": "English VIP",
+            "group_code": "GRP-CAP-2",
+            "fee_amount": 5000,
+        },
+    )
+    assert r_pre.status_code == 409
+
+    # Shrinking max_capacity below current enrolled (2) must be rejected with 409
+    slots = client.get(f"/api/v1/branch-portal/timetable-slots?branch_id={b1_id}", headers=dir1_h).json()
+    target_slot = next(s for s in slots if s["group_code"] == "GRP-CAP-2")
+    r_shrink = client.put(
+        f"/api/v1/branch-portal/timetable-slots/{target_slot['id']}",
+        headers=dir1_h,
+        json={"max_capacity": 1},
+    )
+    assert r_shrink.status_code == 409
+
+
+def test_unique_email_and_phone_enforced(client, test_db_setup):
+    super_h = _auth(test_db_setup["tokens"]["super_admin"])
+    dir1_h = _auth(test_db_setup["tokens"]["dir1"])
+    b1_id = test_db_setup["b1_id"]
+
+    # Create a teacher with unique email + phone
+    r1 = client.post(
+        "/api/v1/teachers/accounts/create",
+        headers=dir1_h,
+        json={
+            "username": "uniqteacher1",
+            "email": "uniqteacher1@fasaha.dz",
+            "password": "Password123!",
+            "full_name": "Unique Teacher 1",
+            "phone": "0555998877",
+            "branch_id": b1_id,
+        },
+    )
+    assert r1.status_code == 200
+
+    # Duplicate email on teacher creation -> 409
+    r_dup_email = client.post(
+        "/api/v1/teachers/accounts/create",
+        headers=dir1_h,
+        json={
+            "username": "uniqteacher1",
+            "email": "uniqteacher1@fasaha.dz",
+            "password": "Password123!",
+            "full_name": "Dup Email Teacher",
+            "phone": "0555998800",
+            "branch_id": b1_id,
+        },
+    )
+    assert r_dup_email.status_code == 409
+
+    # Duplicate phone on agent creation -> 409
+    r_dup_phone = client.post(
+        "/api/v1/branch-portal/agents",
+        headers=dir1_h,
+        json={
+            "full_name": "Dup Phone Agent",
+            "email": "dupphoneagent@fasaha.dz",
+            "password": "Password123!",
+            "phone": "0555998877",
+            "branch_id": b1_id,
+        },
+    )
+    assert r_dup_phone.status_code == 409
+
+    # Duplicate phone on /users -> 409
+    r_dup_user_phone = client.post(
+        "/api/v1/users",
+        headers=super_h,
+        json={
+            "email": "dupphoneuser@fasaha.dz",
+            "password": "Password123!",
+            "full_name": "Dup Phone User",
+            "phone": "0555998877",
+            "role": "agent",
+            "branch_id": b1_id,
+        },
+    )
+    assert r_dup_user_phone.status_code == 409

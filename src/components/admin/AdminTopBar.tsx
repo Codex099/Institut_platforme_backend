@@ -5,7 +5,6 @@ import {
   PanelRightOpen,
   Clock,
   Bell,
-  RefreshCw,
   UserCog,
 } from "lucide-react";
 import { PortalLanguageToggle } from "@/components/PortalLanguageToggle";
@@ -14,8 +13,8 @@ interface AdminTopBarProps {
   adminName: string;
   isSidebarCollapsed: boolean;
   onToggleSidebar: () => void;
-  onRefresh: () => void;
-  isRefreshing: boolean;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
   onNotify: (msg: string) => void;
   onGoToSettings: () => void;
   pendingCount: number;
@@ -43,7 +42,7 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
       const now = new Date();
       const time = now.toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" });
       setDateTimeText(
-        `الجزائر (GMT+1): ${days[now.getDay()]}، ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()} - ${time}`
+        `الجزائر: ${days[now.getDay()]}، ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()} - ${time}`
       );
     };
     updateClock();
@@ -76,15 +75,6 @@ export const AdminTopBar: React.FC<AdminTopBarProps> = ({
       <div className="flex items-center gap-3 sm:gap-4">
         <div className="flex items-center gap-1.5">
           <PortalLanguageToggle compact />
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={isRefreshing}
-            title="تحديث كافة البيانات من الخادم"
-            className="w-9 h-9 rounded-full flex items-center justify-center text-[#4e444e] hover:bg-[#ffe7ff] hover:text-[#291230] transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-4 h-4 ${isRefreshing ? "animate-spin text-[#4a1257]" : ""}`} />
-          </button>
 
           <button
             type="button"

@@ -174,8 +174,11 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
       />
 
       <aside
-        className={`hidden lg:flex flex-col justify-between bg-white border-l border-[#ffe7ff] shadow-md h-screen sticky top-0 shrink-0 select-none transition-all duration-300 z-40 ${
-          isCollapsed ? "w-0 overflow-hidden border-l-0" : "w-72"
+        dir={isEN ? "ltr" : "rtl"}
+        className={`hidden lg:flex flex-col justify-between bg-white ${
+          isEN ? "border-r" : "border-l"
+        } border-[#ffe7ff] shadow-md h-screen sticky top-0 shrink-0 select-none transition-all duration-300 z-40 ${
+          isCollapsed ? "w-0 overflow-hidden border-l-0 border-r-0" : "w-72"
         }`}
       >
         {/* Top Section */}
@@ -196,8 +199,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <button
               type="button"
               onClick={() => setIsCollapsed(true)}
-              title="طي القائمة الجانبية"
-              className="mr-auto w-8 h-8 rounded-lg bg-[#ffe7ff] text-[#2f003b] flex items-center justify-center hover:bg-[#fddfff] transition-colors cursor-pointer shrink-0"
+              title={isEN ? "Collapse sidebar" : "طي القائمة الجانبية"}
+              className={`${isEN ? "ml-auto" : "mr-auto"} w-8 h-8 rounded-lg bg-[#ffe7ff] text-[#2f003b] flex items-center justify-center hover:bg-[#fddfff] transition-colors cursor-pointer shrink-0`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -213,7 +216,9 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] transition-all cursor-pointer text-right ${
+                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-[13px] transition-all cursor-pointer ${
+                    isEN ? "text-left" : "text-right"
+                  } ${
                     isActive
                       ? "bg-[#4a1257] text-white font-bold shadow-sm"
                       : "text-[#4e444e] hover:bg-[#fddfff] hover:text-[#291230] font-semibold"
@@ -255,11 +260,13 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
             <button
               type="button"
               onClick={onOpenReceiptPreview}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[#4e444e] hover:bg-[#fddfff] hover:text-[#291230] transition-all font-semibold text-xs text-right cursor-pointer"
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-[#4e444e] hover:bg-[#fddfff] hover:text-[#291230] transition-all font-semibold text-xs ${
+                isEN ? "text-left" : "text-right"
+              } cursor-pointer`}
             >
               <div className="flex items-center gap-2.5">
                 <Receipt className="w-4 h-4 text-[#715c08]" />
-                <span>محاكاة تعميم التسعيرة على الوصل</span>
+                <span>{isEN ? "Receipt Pricing Preview" : "محاكاة تعميم التسعيرة على الوصل"}</span>
               </div>
               <Eye className="w-3.5 h-3.5 text-[#715c08]" />
             </button>
@@ -271,8 +278,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           <div className="bg-[#ffeffd] p-2.5 rounded-xl border border-[#ffe7ff] flex items-center gap-2.5">
             <span className="w-2.5 h-2.5 rounded-full bg-[#715c08] animate-ping shrink-0" />
             <div className="flex flex-col text-[11px]">
-              <span className="text-[#2f003b] font-bold">اتصال الخوادم المركزية</span>
-              <span className="text-[#80737f]">الربط اللحظي مؤمن 100%</span>
+              <span className="text-[#2f003b] font-bold">{isEN ? "Central Servers Online" : "اتصال الخوادم المركزية"}</span>
+              <span className="text-[#80737f]">{isEN ? "Live sync secured 100%" : "الربط اللحظي مؤمن 100%"}</span>
             </div>
           </div>
 
@@ -282,7 +289,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               className="flex-1 flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold text-[#4e444e] hover:bg-[#fddfff] transition-colors"
             >
               <ArrowRight className="w-3.5 h-3.5" />
-              <span>الموقع</span>
+              <span>{isEN ? "Website" : "الموقع"}</span>
             </Link>
             <button
               type="button"
@@ -290,7 +297,7 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
               className="flex-1 flex items-center justify-center gap-1 px-2.5 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-[#ffdad6] transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>خروج</span>
+              <span>{isEN ? "Logout" : "خروج"}</span>
             </button>
           </div>
         </div>

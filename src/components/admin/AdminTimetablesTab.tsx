@@ -1,8 +1,9 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { CalendarDays, RefreshCw, Clock, MapPin } from "lucide-react";
+import { CalendarDays, RefreshCw, Clock, MapPin, Plus } from "lucide-react";
 import { BranchItem, TeacherAccount, authHeaders } from "./types";
+import { AddGroupModal } from "@/components/branch/AddGroupModal";
 
 interface AdminTimetablesTabProps {
   branches: BranchItem[];
@@ -17,6 +18,7 @@ export const AdminTimetablesTab: React.FC<AdminTimetablesTabProps> = ({
   const [loading, setLoading] = useState(false);
   const [branchFilter, setBranchFilter] = useState("ALL");
   const [teacherFilter, setTeacherFilter] = useState("ALL");
+  const [isAddGroupOpen, setIsAddGroupOpen] = useState(false);
 
   const fetchSchedules = useCallback(async () => {
     setLoading(true);
@@ -59,15 +61,32 @@ export const AdminTimetablesTab: React.FC<AdminTimetablesTabProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={fetchSchedules}
-          className="px-4 py-2.5 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#2f003b] text-xs font-bold flex items-center gap-1.5 cursor-pointer self-start sm:self-auto"
-        >
-          <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
-          <span>تحديث الجدول</span>
-        </button>
+        <div className="flex items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => setIsAddGroupOpen(true)}
+            className="px-4 py-2.5 rounded-xl bg-[#4a1257] hover:bg-[#5e1970] text-[#fee083] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            <span>إنشاء فوج جديد</span>
+          </button>
+          <button
+            type="button"
+            onClick={fetchSchedules}
+            className="px-4 py-2.5 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#2f003b] text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin" : ""}`} />
+            <span>تحديث الجدول</span>
+          </button>
+        </div>
       </div>
+
+      <AddGroupModal
+        isOpen={isAddGroupOpen}
+        onClose={() => setIsAddGroupOpen(false)}
+        onSuccess={fetchSchedules}
+        branches={branches}
+      />
 
       {/* Filters */}
       <div className="bg-white rounded-2xl p-4 border border-[#ffe7ff] shadow-sm grid grid-cols-1 sm:grid-cols-2 gap-3">

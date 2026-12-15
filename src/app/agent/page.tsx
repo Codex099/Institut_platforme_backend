@@ -11,8 +11,10 @@ import { AgentUnpaidTab } from "@/components/agent/tabs/AgentUnpaidTab";
 import { AgentGroupsTab } from "@/components/agent/tabs/AgentGroupsTab";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
 import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 function AgentPortalContent() {
+  const { dir } = usePortalLanguage();
   const [activeTab, setActiveTab] = useState<AgentTab>("overview");
   const [isLoading, setIsLoading] = useState(true);
 
@@ -287,7 +289,7 @@ function AgentPortalContent() {
   };
 
   return (
-    <div className="flex flex-col lg:flex-row min-h-screen lg:h-screen bg-[#FDFBF7] font-sans antialiased text-gray-800" dir="rtl">
+    <div className="flex flex-col lg:flex-row min-h-screen lg:h-screen bg-[#FDFBF7] font-sans antialiased text-gray-800" dir={dir}>
       
       {/* 1. السايدبار الجانبي للعون الإداري */}
       <AgentSidebar
@@ -372,6 +374,7 @@ function AgentPortalContent() {
                   onSelectGroupForAdmission={(groupCode, trackName) => {
                     setActiveTab("admissions_create");
                   }}
+                  onRefreshGroups={fetchData}
                 />
               )}
             </>

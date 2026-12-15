@@ -38,15 +38,23 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
   const [lang, setLang] = React.useState<"ar" | "en">("ar");
 
   React.useEffect(() => {
-    const saved = localStorage.getItem("branch_dashboard_lang");
+    const saved = localStorage.getItem("user_selected_lang") || localStorage.getItem("branch_dashboard_lang");
     if (saved === "ar" || saved === "en") setLang(saved);
 
-    const onLangChange = () => {
-      const current = localStorage.getItem("branch_dashboard_lang");
+    const onSiteLang = (e: Event) => {
+      const detail = (e as CustomEvent<string>).detail;
+      if (detail === "ar" || detail === "en") setLang(detail);
+    };
+    const onBranchLang = () => {
+      const current = localStorage.getItem("user_selected_lang") || localStorage.getItem("branch_dashboard_lang");
       if (current === "ar" || current === "en") setLang(current);
     };
-    window.addEventListener("branch_lang_changed", onLangChange);
-    return () => window.removeEventListener("branch_lang_changed", onLangChange);
+    window.addEventListener("site_lang_changed", onSiteLang);
+    window.addEventListener("branch_lang_changed", onBranchLang);
+    return () => {
+      window.removeEventListener("site_lang_changed", onSiteLang);
+      window.removeEventListener("branch_lang_changed", onBranchLang);
+    };
   }, []);
 
   const isEN = lang === "en";
@@ -55,7 +63,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
     { id: "overview", label: isEN ? "Branch Overview" : "لوحة مؤشرات الفرع", icon: LayoutDashboard },
     { id: "students", label: isEN ? "Students & Enrollments" : "التلاميذ والاشتراكات", icon: Users },
     { id: "subjects", label: isEN ? "Academic Subjects" : "المواد الدراسية", icon: BookOpen },
-    { id: "timetables", label: isEN ? "Timetables & Rooms" : "الجداول والأفواج والقاعات", icon: CalendarDays },
+    { id: "timetables", label: isEN ? "Timetables & Groups" : "الجداول والأفواج", icon: CalendarDays },
     { id: "workers", label: isEN ? "Branch Staff & Teachers" : "فريق العمل بالفرع", icon: UserCog },
     { id: "finance", label: isEN ? "Branch Cash & Finance" : "المالية وخزينة الفرع", icon: WalletCards },
     { id: "settings", label: isEN ? "Branch Settings" : "إعدادات الفرع", icon: Settings },

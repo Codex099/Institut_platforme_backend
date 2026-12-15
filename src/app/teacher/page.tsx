@@ -11,6 +11,7 @@ import { TeacherGroupsTab } from "@/components/teacher/TeacherGroupsTab";
 import { TeacherPayrollTab } from "@/components/teacher/TeacherPayrollTab";
 import { TeacherProfileTab } from "@/components/teacher/TeacherProfileTab";
 import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 interface TeacherProfileState {
   id: number;
@@ -26,6 +27,7 @@ const VALID_TABS: TeacherTab[] = ["dashboard", "attendance", "groups", "payroll"
 
 function TeacherPortalContent() {
   const searchParams = useSearchParams();
+  const { isEN, dir } = usePortalLanguage();
   const rawTab = searchParams.get("tab") as TeacherTab;
   const initialTab: TeacherTab = VALID_TABS.includes(rawTab) ? rawTab : "dashboard";
   const [activeTab, setActiveTab] = useState<TeacherTab>(initialTab);
@@ -100,7 +102,7 @@ function TeacherPortalContent() {
   };
 
   return (
-    <div className="min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row text-right" dir="rtl">
+    <div className={`min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row ${isEN ? "text-left" : "text-right"}`} dir={dir}>
       {/* Toast Notification (Stitch style) */}
       {toastMessage && (
         <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 border border-[#fee083]/40 animate-in fade-in slide-in-from-bottom-4">

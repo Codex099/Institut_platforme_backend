@@ -15,6 +15,7 @@ from app.models.teacher import Teacher
 from app.schemas.group import GroupResponse
 from app.schemas.session import ClassSessionResponse
 from app.schemas.teacher import TeacherCreate, TeacherResponse, TeacherUpdate
+from app.services.user_service import user_service
 
 router = APIRouter(prefix="/teachers", tags=["Teachers"])
 
@@ -218,30 +219,22 @@ def create_teacher_account(
 ):
     scope.ensure_access(payload.branch_id)
     email = payload.email.strip().lower() if payload.email else f"{payload.username.strip().lower()}@fasaha.dz"
-    user = db.query(User).filter((User.email == email) | (User.email == f"{payload.username.strip().lower()}@fasaha.dz")).first()
-    if user:
-        if user.role != Role.TEACHER.value:
-            raise ConflictError(message_key="conflict_error", details="Email belongs to a non-teacher account.")
-        if user.branch_id is not None:
-            scope.ensure_access(user.branch_id)
-        user.password_hash = hash_password(payload.password)
-        user.full_name = payload.full_name
-        user.phone = payload.phone
-        user.is_active = True
-    else:
-        user = User(
-            email=email,
-            phone=payload.phone,
-            password_hash=hash_password(payload.password),
-            full_name=payload.full_name,
-            role="teacher",
-            branch_id=payload.branch_id,
-            is_active=True,
-            preferred_lang="ar",
-        )
-        db.add(user)
-        db.commit()
-        db.refresh(user)
+    clean_phone = payload.phone.strip() if payload.phone and payload.phone.strip() else None
+    user_service.ensure_unique_contact(db, email=email, phone=clean_phone)
+
+    user = User(
+        email=email,
+        phone=clean_phone,
+        password_hash=hash_password(payload.password),
+        full_name=payload.full_name,
+        role="teacher",
+        branch_id=payload.branch_id,
+        is_active=True,
+        preferred_lang="ar",
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
 
     notes_value = payload.contract_notes
     if payload.pay_params is not None:
@@ -295,11 +288,16 @@ def update_teacher_credentials(
         raise NotFoundError(message_key="resource_not_found")
     scope.ensure_access(teacher.branch_id)
     
+    new_email = None
     if payload.username and payload.username.strip():
         clean_user = payload.username.strip().lower()
-        teacher.user.email = f"{clean_user}@fasaha.dz" if "@" not in clean_user else clean_user
+        new_email = f"{clean_user}@fasaha.dz" if "@" not in clean_user else clean_user
     elif payload.email and payload.email.strip():
-        teacher.user.email = payload.email.strip()
+        new_email = payload.email.strip().lower()
+
+    if new_email:
+        user_service.ensure_unique_contact(db, email=new_email, exclude_user_id=teacher.user.id)
+        teacher.user.email = new_email
         
     if payload.password and payload.password.strip():
         teacher.user.password_hash = hash_password(payload.password.strip())
@@ -368,7 +366,9 @@ def update_teacher_account(
         if payload.full_name is not None:
             teacher.user.full_name = payload.full_name
         if payload.phone is not None:
-            teacher.user.phone = payload.phone
+            clean_phone = payload.phone.strip() if payload.phone.strip() else None
+            user_service.ensure_unique_contact(db, phone=clean_phone, exclude_user_id=teacher.user.id)
+            teacher.user.phone = clean_phone
         if payload.is_active is not None:
             teacher.user.is_active = payload.is_active
     if payload.phone is not None:

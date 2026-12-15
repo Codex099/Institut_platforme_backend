@@ -15,6 +15,7 @@ import { AdminWorkersTab } from "@/components/admin/AdminWorkersTab";
 import { AdminWorkersSettingsTab } from "@/components/admin/AdminWorkersSettingsTab";
 import { UniversalPrintModal, PrintTemplateType } from "@/components/print/UniversalPrintModal";
 import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
+import { Lang, getStoredLanguage } from "@/lib/i18n";
 import {
   AdminTab,
   BranchItem,
@@ -38,7 +39,9 @@ function AdminPortalContent() {
 
   // Core Data States
   const [adminName, setAdminName] = useState("د. عبد الرحمن بن مهيدي");
-  const [dashboardLang, setDashboardLang] = useState<"ar" | "en">("ar");
+  const [dashboardLang, setDashboardLang] = useState<"ar" | "en">(() =>
+    getStoredLanguage() === "en" ? "en" : "ar"
+  );
   const [centralOverview, setCentralOverview] = useState<CentralOverview | null>(null);
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [selectedBranch, setSelectedBranch] = useState<BranchItem | null>(null);
@@ -151,8 +154,10 @@ function AdminPortalContent() {
       if (setRes.ok) {
         const s = await setRes.json();
         if (s?.admin_name) setAdminName(s.admin_name);
-        if (s?.dashboard_lang === "ar" || s?.dashboard_lang === "en") {
-          setDashboardLang(s.dashboard_lang);
+        if (typeof window !== "undefined" && !localStorage.getItem("user_selected_lang")) {
+          if (s?.dashboard_lang === "ar" || s?.dashboard_lang === "en") {
+            setDashboardLang(s.dashboard_lang);
+          }
         }
       }
       fetchAuditLogs();
@@ -166,6 +171,17 @@ function AdminPortalContent() {
   useEffect(() => {
     fetchAllData();
   }, [fetchAllData]);
+
+  useEffect(() => {
+    const handleLangChanged = (e: Event) => {
+      const detail = (e as CustomEvent<Lang>).detail;
+      if (detail === "ar" || detail === "en") {
+        setDashboardLang(detail);
+      }
+    };
+    window.addEventListener("site_lang_changed", handleLangChanged);
+    return () => window.removeEventListener("site_lang_changed", handleLangChanged);
+  }, []);
 
   const handleUpdateTransferStatus = async (transferId: number, status: "confirmed" | "contested") => {
     try {
@@ -201,7 +217,9 @@ function AdminPortalContent() {
 
   return (
     <div
-      className="min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row text-right"
+      className={`min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row ${
+        dashboardLang === "en" ? "text-left" : "text-right"
+      }`}
       dir={dashboardLang === "en" ? "ltr" : "rtl"}
     >
       {/* Toast Alert */}

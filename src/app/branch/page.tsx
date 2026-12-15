@@ -2,11 +2,10 @@
 
 import React, { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, CalendarDays, DoorOpen } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { BranchSidebar, BranchTab } from "@/components/branch/BranchSidebar";
 import { BranchTopBar } from "@/components/branch/BranchTopBar";
 import { BranchDashboard } from "@/components/branch/BranchDashboard";
-import { BranchRoomsTab } from "@/components/branch/BranchRoomsTab";
 import { BranchCashTab } from "@/components/branch/BranchCashTab";
 import { BranchSettingsTab } from "@/components/branch/BranchSettingsTab";
 import { AddGroupModal } from "@/components/branch/AddGroupModal";
@@ -17,16 +16,16 @@ import { AdminWorkersTab } from "@/components/admin/AdminWorkersTab";
 import { DirectorAccount, authHeaders } from "@/components/admin/types";
 import { useBranchContext } from "@/lib/useBranchContext";
 import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 function BranchPortalContent() {
   const searchParams = useSearchParams();
+  const { isEN, dir } = usePortalLanguage();
   const { branch, branchId } = useBranchContext();
   const initialTab = (searchParams.get("tab") as BranchTab) || "overview";
   const [activeTab, setActiveTab] = useState<BranchTab>(initialTab);
   const [isNewGroupModalOpen, setIsNewGroupModalOpen] = useState(false);
 
-  // Sub-tabs for consolidated pages
-  const [timetableSubTab, setTimetableSubTab] = useState<"timetables" | "rooms">("timetables");
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [branchTeachers, setBranchTeachers] = useState<any[]>([]);
   const [branchAgents, setBranchAgents] = useState<DirectorAccount[]>([]);
@@ -98,7 +97,7 @@ function BranchPortalContent() {
     : [{ id: branchId || 1, name: "الفرع المعتمد", city: "الجزائر" }];
 
   return (
-    <div className="min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row text-right" dir="rtl">
+    <div className={`min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row ${isEN ? "text-left" : "text-right"}`} dir={dir}>
       {toastMessage && (
         <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 border border-[#fee083]/40">
           <CheckCircle2 className="w-5 h-5 text-[#fee083] shrink-0" />
@@ -140,42 +139,9 @@ function BranchPortalContent() {
             />
           )}
 
-          {/* الجداول والأفواج والقاعات (موروثة + قاعات الفرع) */}
+          {/* الجداول والأفواج */}
           {activeTab === "timetables" && (
-            <div className="space-y-5">
-              <div className="bg-white rounded-2xl p-3 border border-[#ffe7ff] shadow-xs flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setTimetableSubTab("timetables")}
-                  className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer transition-all ${
-                    timetableSubTab === "timetables"
-                      ? "bg-[#2f003b] text-[#fee083] shadow-xs"
-                      : "bg-[#ffeffd] text-[#2f003b] hover:bg-[#ffe7ff]"
-                  }`}
-                >
-                  <CalendarDays className="w-4 h-4" />
-                  <span>الجداول الزمنية والأفواج</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTimetableSubTab("rooms")}
-                  className={`px-4 py-2 rounded-xl text-xs font-extrabold inline-flex items-center gap-2 cursor-pointer transition-all ${
-                    timetableSubTab === "rooms"
-                      ? "bg-[#2f003b] text-[#fee083] shadow-xs"
-                      : "bg-[#ffeffd] text-[#2f003b] hover:bg-[#ffe7ff]"
-                  }`}
-                >
-                  <DoorOpen className="w-4 h-4" />
-                  <span>قاعات ومخابر الفرع</span>
-                </button>
-              </div>
-
-              {timetableSubTab === "timetables" ? (
-                <AdminTimetablesTab branches={branchList} teachers={branchTeachers} />
-              ) : (
-                <BranchRoomsTab />
-              )}
-            </div>
+            <AdminTimetablesTab branches={branchList} teachers={branchTeachers} />
           )}
 
           {/* فريق العمل بالفرع (موروثة من صفحة إدارة العمال لدى المدير العام ومحصورة بالفرع) */}
@@ -203,7 +169,6 @@ function BranchPortalContent() {
         onClose={() => setIsNewGroupModalOpen(false)}
         onAddSlot={() => {
           setActiveTab("timetables");
-          setTimetableSubTab("timetables");
         }}
       />
     </div>

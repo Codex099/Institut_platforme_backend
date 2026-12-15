@@ -11,9 +11,11 @@ import { StudentAttendanceTab } from "@/components/student/StudentAttendanceTab"
 import { StudentPaymentsTab } from "@/components/student/StudentPaymentsTab";
 import { StudentSettingsTab } from "@/components/student/StudentSettingsTab";
 import { PortalAuthGuard } from "@/components/auth/PortalAuthGuard";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 function StudentPortalContent() {
   const router = useRouter();
+  const { isEN, dir } = usePortalLanguage();
   const [activeTab, setActiveTab] = useState<StudentTab>("courses");
   const [loading, setLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -112,7 +114,7 @@ function StudentPortalContent() {
 
   if (!userData) {
     return (
-      <div className="min-h-screen bg-[#fff7fb] flex items-center justify-center p-6 text-right" dir="rtl">
+      <div className={`min-h-screen bg-[#fff7fb] flex items-center justify-center p-6 ${isEN ? "text-left" : "text-right"}`} dir={dir}>
         <div className="bg-white rounded-3xl p-8 border border-[#ffe7ff] shadow-sm max-w-md w-full text-center space-y-4">
           <h2 className="text-lg font-extrabold text-[#2f003b]">فضاء الطالب الأكاديمي</h2>
           <p className="text-xs font-bold text-[#4e444e]">
@@ -130,7 +132,7 @@ function StudentPortalContent() {
   }
 
   return (
-    <div className="min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row text-right" dir="rtl">
+    <div className={`min-h-screen bg-[#fff7fb] text-[#291230] flex flex-col lg:flex-row ${isEN ? "text-left" : "text-right"}`} dir={dir}>
       {/* Toast Notification */}
       {toastMessage && (
         <div className="fixed bottom-6 left-6 z-50 px-5 py-3.5 rounded-2xl bg-[#2f003b] text-white text-xs sm:text-sm font-bold shadow-2xl flex items-center gap-2.5 border border-[#fee083]/40 animate-in fade-in slide-in-from-bottom-4">
