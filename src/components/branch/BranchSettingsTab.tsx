@@ -124,7 +124,12 @@ export const BranchSettingsTab: React.FC = () => {
   // Load live team members from DB for RBAC matrix
   useEffect(() => {
     if (branchId) {
-      fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`)
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token") || localStorage.getItem("access_token")
+          : null;
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+      fetch(`/api/v1/branch-portal/team?branch_id=${branchId}`, { headers })
         .then((res) => {
           if (!res.ok) throw new Error();
           return res.json();
@@ -166,9 +171,15 @@ export const BranchSettingsTab: React.FC = () => {
 
     setIsSaving(true);
     try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token") || localStorage.getItem("access_token")
+          : null;
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (token) headers.Authorization = `Bearer ${token}`;
       const res = await fetch("/api/v1/branch-portal/settings", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
           branch_id: branchId,
           branch_name: branchName,

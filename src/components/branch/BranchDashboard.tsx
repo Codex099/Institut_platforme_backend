@@ -50,14 +50,20 @@ export const BranchDashboard: React.FC = () => {
   useEffect(() => {
     if (!branchId) return;
 
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("token") || localStorage.getItem("access_token")
+        : null;
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+
     // Fetch live reports
-    fetch(`/api/v1/branch-portal/reports?branch_id=${branchId}`)
+    fetch(`/api/v1/branch-portal/reports?branch_id=${branchId}`, { headers })
       .then((res) => res.json())
       .then((data) => setReportsData(data))
       .catch(() => {});
 
     // Fetch real rooms
-    fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`)
+    fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`, { headers })
       .then((res) => res.json())
       .then((rooms) => {
         if (Array.isArray(rooms)) setRoomsList(rooms);

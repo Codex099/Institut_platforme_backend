@@ -927,20 +927,33 @@ def delete_branch_room(room_id: int, db: Session = Depends(get_db)):
 # ==========================================
 @router.get("/timetable-slots")
 def list_branch_timetable_slots(
-    branch_id: int = Query(..., description="ID of the branch"),
+    branch_id: Optional[int] = Query(None, description="ID of the branch"),
     day: Optional[str] = Query(None),
-    db: Session = Depends(get_db)
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
 
-    query = "SELECT * FROM branch_timetable_slots WHERE branch_id = :bid AND is_active = 1"
-    params: Dict[str, Any] = {"bid": branch_id}
+    query = "SELECT * FROM branch_timetable_slots WHERE is_active = 1"
+    params: Dict[str, Any] = {}
+
+    if branch_id is not None:
+        scope.ensure_access(branch_id)
+        query += " AND branch_id = :bid"
+        params["bid"] = branch_id
+    elif not scope.is_global:
+        if not scope.allowed_branch_ids:
+            return []
+        placeholders = ", ".join(f":ab_{idx}" for idx in range(len(scope.allowed_branch_ids)))
+        query += f" AND branch_id IN ({placeholders})"
+        for idx, bid in enumerate(scope.allowed_branch_ids):
+            params[f"ab_{idx}"] = bid
 
     if day and day != "ALL":
         query += " AND day = :day"
         params["day"] = day.lower()
 
-    query += " ORDER BY start_time ASC, id ASC"
+    query += " ORDER BY id DESC, start_time ASC"
 
     rows = db.execute(text(query), params).mappings().all()
     return [dict(r) for r in rows]

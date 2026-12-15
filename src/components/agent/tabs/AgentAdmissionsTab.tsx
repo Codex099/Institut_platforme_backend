@@ -75,7 +75,9 @@ export const AgentAdmissionsTab: React.FC<AgentAdmissionsTabProps> = ({
   const [selectedDiscountId, setSelectedDiscountId] = useState<string>("");
 
   useEffect(() => {
-    fetch("/api/v1/approvals/settings")
+    const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+    const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
+    fetch("/api/v1/approvals/settings", { headers })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data && Array.isArray(data.student_discount_types)) {

@@ -57,7 +57,7 @@ export const AdminBranchesTab: React.FC<AdminBranchesTabProps> = ({
       const [dashRes, studentsRes, teachersRes, groupsRes] = await Promise.all([
         fetch(`/api/v1/dashboard/branch?branch_id=${branchId}`, { headers }),
         fetch(`/api/v1/students?branch_id=${branchId}&page_size=20`, { headers }),
-        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`),
+        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`, { headers }),
         fetch(`/api/v1/groups?branch_id=${branchId}`, { headers }),
       ]);
       const dash = dashRes.ok ? await dashRes.json() : null;

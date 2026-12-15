@@ -904,7 +904,7 @@ export const TeacherJustificationsTab: React.FC = () => {
           branchCity: "الشلف",
           date: new Date().toISOString().split("T")[0],
           justifications: justifications,
-          supervisorName: "د. هانز كريستيان شنايدر",
+          supervisorName: (typeof window !== "undefined" ? localStorage.getItem("user_name") : null) || "",
         }}
       />
 

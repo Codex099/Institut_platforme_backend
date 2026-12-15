@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 export interface BranchContextData {
   id: number;
@@ -32,6 +33,7 @@ export interface BranchSimple {
 }
 
 export function useBranchContext() {
+  const { isEN } = usePortalLanguage();
   const [branchId, setBranchId] = useState<number>(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("user_branch_id");
@@ -50,7 +52,7 @@ export function useBranchContext() {
   const [loading, setLoading] = useState(true);
 
   // User details
-  const [userName, setUserName] = useState<string>("مدير الفرع المعتمد");
+  const [userName, setUserName] = useState<string>("");
   const [userRole, setUserRole] = useState<string>("branch_director");
   const [userEmail, setUserEmail] = useState<string>("");
 
@@ -114,10 +116,10 @@ export function useBranchContext() {
   const isSupervisor = userRole === "supervisor" || userRole === "branch_supervisor";
 
   const roleLabel = userRole === "super_admin"
-    ? "المدير العام (Big Boss)"
+    ? (isEN ? "General Manager" : "المدير العام (Big Boss)")
     : isSupervisor
-    ? "المشرف الإداري"
-    : "مدير الفرع المعتمد";
+    ? (isEN ? "Administrative Supervisor" : "المشرف الإداري")
+    : (isEN ? "Certified Branch Director" : "مدير الفرع المعتمد");
 
   return {
     branch,

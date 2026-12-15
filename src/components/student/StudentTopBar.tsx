@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { Calendar, Bell, LogOut } from "lucide-react";
 import { PortalLanguageToggle } from "@/components/PortalLanguageToggle";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 interface StudentTopBarProps {
   studentName: string;
@@ -23,19 +24,26 @@ export const StudentTopBar: React.FC<StudentTopBarProps> = ({
   onNotify,
   onLogout,
 }) => {
-  const [todayArabic, setTodayArabic] = useState("");
+  const { isEN } = usePortalLanguage();
+  const [todayDateStr, setTodayDateStr] = useState("");
 
   useEffect(() => {
-    const days = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
-    const months = [
-      "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
-      "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
-    ];
     const now = new Date();
-    setTodayArabic(
-      `${days[now.getDay()]}، ${String(now.getDate()).padStart(2, "0")} ${months[now.getMonth()]} ${now.getFullYear()}`
-    );
-  }, []);
+    if (isEN) {
+      setTodayDateStr(
+        now.toLocaleDateString("en-US", { weekday: "long", day: "2-digit", month: "short", year: "numeric" })
+      );
+    } else {
+      const days = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+      const months = [
+        "جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان",
+        "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر",
+      ];
+      setTodayDateStr(
+        `${days[now.getDay()]}، ${String(now.getDate()).padStart(2, "0")} ${months[now.getMonth()]} ${now.getFullYear()}`
+      );
+    }
+  }, [isEN]);
 
   const initials =
     studentName
@@ -52,12 +60,12 @@ export const StudentTopBar: React.FC<StudentTopBarProps> = ({
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#ffeffd] border border-[#d1c2cf]/40">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse" />
             <span className="text-[11px] font-bold text-[#2f003b] hidden sm:inline">
-              حساب طالب نشط
+              {isEN ? "Active Student Account" : "حساب طالب نشط"}
             </span>
           </div>
           <div className="hidden md:flex items-center gap-2 text-xs text-[#4e444e] font-semibold">
             <Calendar className="w-4 h-4 text-[#715c08]" />
-            <span>{todayArabic || "..."}</span>
+            <span>{todayDateStr || "..."}</span>
           </div>
         </div>
 
@@ -66,8 +74,8 @@ export const StudentTopBar: React.FC<StudentTopBarProps> = ({
 
           <button
             type="button"
-            onClick={() => onNotify("جميع بياناتك الأكاديمية والمالية محدثة لحظياً")}
-            title="التنبيهات"
+            onClick={() => onNotify(isEN ? "All your academic & financial records are up to date" : "جميع بياناتك الأكاديمية والمالية محدثة لحظياً")}
+            title={isEN ? "Notifications" : "التنبيهات"}
             className="relative w-9 h-9 rounded-xl bg-[#ffe7ff] hover:bg-[#fddfff] text-[#4e444e] flex items-center justify-center transition-colors cursor-pointer"
           >
             <Bell className="w-4 h-4" />
@@ -79,7 +87,7 @@ export const StudentTopBar: React.FC<StudentTopBarProps> = ({
           <button
             type="button"
             onClick={onGoToSettings}
-            className="flex items-center gap-2.5 cursor-pointer hover:opacity-90 text-right"
+            className={`flex items-center gap-2.5 cursor-pointer hover:opacity-90 ${isEN ? "text-left" : "text-right"}`}
           >
             <div className="w-9 h-9 rounded-full bg-[#2f003b] text-[#fee083] flex items-center justify-center font-bold text-xs shadow-sm">
               {initials}
@@ -93,7 +101,7 @@ export const StudentTopBar: React.FC<StudentTopBarProps> = ({
           <button
             type="button"
             onClick={onLogout}
-            title="تسجيل الخروج"
+            title={isEN ? "Sign Out" : "تسجيل الخروج"}
             className="w-9 h-9 rounded-xl bg-[#ffdad6]/70 hover:bg-[#ffdad6] text-[#ba1a1a] flex items-center justify-center transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />

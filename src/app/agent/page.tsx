@@ -36,11 +36,44 @@ function AgentPortalContent() {
     data: null,
   });
 
-  const branchId = 1; // Default to Chlef Branch
+  const [branchId, setBranchId] = useState<number>(() => {
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("user_branch_id");
+      if (stored && !Number.isNaN(Number(stored))) return Number(stored);
+    }
+    return 1;
+  });
+
+  const getAuthHeaders = (withJson = true): Record<string, string> => {
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("token") || localStorage.getItem("access_token")
+        : null;
+    const headers: Record<string, string> = {};
+    if (withJson) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
 
   // 1. Fetch All Real-Time Data from FastAPI
   const fetchData = useCallback(async () => {
     try {
+      const headers = getAuthHeaders(false);
+      let activeBranchId = branchId;
+      const meRes = await fetch("/api/v1/auth/me", { headers });
+      if (meRes.ok) {
+        const me = await meRes.json();
+        if (me?.branch_id) {
+          activeBranchId = Number(me.branch_id);
+          if (activeBranchId !== branchId) setBranchId(activeBranchId);
+          if (typeof window !== "undefined") {
+            localStorage.setItem("user_branch_id", String(activeBranchId));
+            if (me.branch_name) localStorage.setItem("user_branch_name", me.branch_name);
+            if (me.full_name) localStorage.setItem("user_full_name", me.full_name);
+          }
+        }
+      }
+
       const [
         enrRes,
         txRes,
@@ -48,11 +81,11 @@ function AgentPortalContent() {
         slotsRes,
         transfersRes
       ] = await Promise.all([
-        fetch(`/api/v1/branch-portal/enrollments?branch_id=${branchId}`).then(r => r.ok ? r.json() : []),
-        fetch(`/api/v1/branch-portal/cash-transactions?branch_id=${branchId}`).then(r => r.ok ? r.json() : []),
-        fetch(`/api/v1/branch-portal/pre-registrations?branch_id=${branchId}`).then(r => r.ok ? r.json() : []),
-        fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`).then(r => r.ok ? r.json() : []),
-        fetch(`/api/v1/branch-portal/fund-transfers?branch_id=${branchId}`).then(r => r.ok ? r.json() : []),
+        fetch(`/api/v1/branch-portal/enrollments?branch_id=${activeBranchId}`, { headers }).then(r => r.ok ? r.json() : []),
+        fetch(`/api/v1/branch-portal/cash-transactions?branch_id=${activeBranchId}`, { headers }).then(r => r.ok ? r.json() : []),
+        fetch(`/api/v1/branch-portal/pre-registrations?branch_id=${activeBranchId}`, { headers }).then(r => r.ok ? r.json() : []),
+        fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${activeBranchId}`, { headers }).then(r => r.ok ? r.json() : []),
+        fetch(`/api/v1/branch-portal/fund-transfers?branch_id=${activeBranchId}`, { headers }).then(r => r.ok ? r.json() : []),
       ]);
 
       setEnrollments(Array.isArray(enrRes) ? enrRes : []);
@@ -110,7 +143,7 @@ function AgentPortalContent() {
   const handleEnrollStudent = async (payload: any) => {
     const res = await fetch("/api/v1/branch-portal/enrollments", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -126,7 +159,7 @@ function AgentPortalContent() {
   const handleUpdateEnrollment = async (id: number, payload: any) => {
     const res = await fetch(`/api/v1/branch-portal/enrollments/${id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -142,6 +175,7 @@ function AgentPortalContent() {
   const handleDeleteEnrollment = async (id: number) => {
     const res = await fetch(`/api/v1/branch-portal/enrollments/${id}`, {
       method: "DELETE",
+      headers: getAuthHeaders(false),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -154,7 +188,7 @@ function AgentPortalContent() {
   const handleRecordPayment = async (payload: any) => {
     const res = await fetch("/api/v1/branch-portal/cash-transactions", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -170,7 +204,7 @@ function AgentPortalContent() {
   const handleConfirmPreRegistration = async (preId: number, payload: any) => {
     const res = await fetch(`/api/v1/branch-portal/pre-registrations/${preId}/confirm`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -186,7 +220,7 @@ function AgentPortalContent() {
   const handleCreatePreRegistration = async (payload: any) => {
     const res = await fetch("/api/v1/branch-portal/pre-registrations", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -202,6 +236,7 @@ function AgentPortalContent() {
   const handleDeletePreRegistration = async (preId: number) => {
     const res = await fetch(`/api/v1/branch-portal/pre-registrations/${preId}`, {
       method: "DELETE",
+      headers: getAuthHeaders(false),
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
@@ -214,7 +249,7 @@ function AgentPortalContent() {
   const handlePayInstallment = async (enrollmentId: number, payload: any) => {
     const res = await fetch(`/api/v1/branch-portal/enrollments/${enrollmentId}/pay-installment`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {
@@ -230,7 +265,7 @@ function AgentPortalContent() {
   const handleSubmitHandover = async (payload: any) => {
     const res = await fetch("/api/v1/branch-portal/fund-transfers", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: getAuthHeaders(true),
       body: JSON.stringify(payload),
     });
     if (!res.ok) {

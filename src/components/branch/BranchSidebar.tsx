@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
 import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 export type BranchTab =
   | "overview"
@@ -35,29 +36,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
   setActiveTab,
 }) => {
   const { branch, userName, roleLabel } = useBranchContext();
-  const [lang, setLang] = React.useState<"ar" | "en">("ar");
-
-  React.useEffect(() => {
-    const saved = localStorage.getItem("user_selected_lang") || localStorage.getItem("branch_dashboard_lang");
-    if (saved === "ar" || saved === "en") setLang(saved);
-
-    const onSiteLang = (e: Event) => {
-      const detail = (e as CustomEvent<string>).detail;
-      if (detail === "ar" || detail === "en") setLang(detail);
-    };
-    const onBranchLang = () => {
-      const current = localStorage.getItem("user_selected_lang") || localStorage.getItem("branch_dashboard_lang");
-      if (current === "ar" || current === "en") setLang(current);
-    };
-    window.addEventListener("site_lang_changed", onSiteLang);
-    window.addEventListener("branch_lang_changed", onBranchLang);
-    return () => {
-      window.removeEventListener("site_lang_changed", onSiteLang);
-      window.removeEventListener("branch_lang_changed", onBranchLang);
-    };
-  }, []);
-
-  const isEN = lang === "en";
+  const { isEN, dir } = usePortalLanguage();
 
   const menuItems: { id: BranchTab; label: string; icon: React.ElementType; badge?: string }[] = [
     { id: "overview", label: isEN ? "Branch Overview" : "لوحة مؤشرات الفرع", icon: LayoutDashboard },
@@ -79,20 +58,20 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
   return (
     <>
       <PortalMobileDrawer
-        title={branch?.name || "المعهد الدولي لتعليم اللغات"}
-        subtitle={branch?.city ? `فرع ولاية ${branch.city}` : "إدارة الفرع"}
+        title={branch?.name || (isEN ? "International Language Institute" : "المعهد الدولي لتعليم اللغات")}
+        subtitle={branch?.city ? (isEN ? `Branch • ${branch.city}` : `فرع ولاية ${branch.city}`) : (isEN ? "Branch Management" : "إدارة الفرع")}
         menuItems={menuItems}
         activeTab={activeTab}
         onSelectTab={(id) => setActiveTab(id as BranchTab)}
         quickTabIds={["overview", "students", "timetables", "finance"]}
-        dir={isEN ? "ltr" : "rtl"}
+        dir={dir}
         footerContent={
           <div className="space-y-1.5">
             <Link
               href="/"
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#4e444e] hover:bg-[#ffeffd]"
             >
-              <span>الصفحة الرئيسية للمعهد</span>
+              <span>{isEN ? "Institute Home" : "الصفحة الرئيسية للمعهد"}</span>
               <Building2 className="w-4 h-4 text-[#4a1257]" />
             </Link>
             <button
@@ -100,14 +79,14 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
               onClick={handleLogout}
               className="w-full min-h-[44px] flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-red-50 cursor-pointer"
             >
-              <span>تسجيل الخروج</span>
+              <span>{isEN ? "Sign Out" : "تسجيل الخروج"}</span>
               <LogOut className="w-4 h-4" />
             </button>
           </div>
         }
       />
 
-      <aside className="hidden lg:flex w-[280px] bg-white border-l border-[#ffe7ff] flex-col justify-between p-5 shrink-0 shadow-xs">
+      <aside className={`hidden lg:flex w-[280px] bg-white ${isEN ? "border-r" : "border-l"} border-[#ffe7ff] flex-col justify-between p-5 shrink-0 shadow-xs`}>
         <div className="space-y-6">
           {/* Brand */}
           <div className="flex items-center gap-3 px-1">
@@ -116,10 +95,10 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
             </div>
             <div className="min-w-0">
               <h1 className="text-sm font-extrabold text-[#2f003b] truncate">
-                {branch?.name || "إدارة الفرع"}
+                {branch?.name || (isEN ? "Branch Management" : "إدارة الفرع")}
               </h1>
               <p className="text-[11px] font-bold text-[#715c08] truncate">
-                {branch?.city ? `ولاية ${branch.city}` : "المعهد الدولي لتعليم اللغات"}
+                {branch?.city ? (isEN ? `Wilaya of ${branch.city}` : `ولاية ${branch.city}`) : (isEN ? "International Language Institute" : "المعهد الدولي لتعليم اللغات")}
               </p>
             </div>
           </div>
@@ -158,7 +137,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
             </div>
             <div className="min-w-0">
               <div className="text-xs font-extrabold text-[#2f003b] truncate">
-                {userName || "مدير الفرع"}
+                {userName || (isEN ? "Branch Director" : "مدير الفرع")}
               </div>
               <div className="text-[10px] font-bold text-[#715c08] truncate">{roleLabel}</div>
             </div>
@@ -169,7 +148,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
               href="/"
               className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#4e444e] hover:bg-[#ffeffd]"
             >
-              <span>الموقع الإلكتروني</span>
+              <span>{isEN ? "Main Website" : "الموقع الإلكتروني"}</span>
               <Building2 className="w-3.5 h-3.5 text-[#4a1257]" />
             </Link>
             <button
@@ -177,7 +156,7 @@ export const BranchSidebar: React.FC<BranchSidebarProps> = ({
               onClick={handleLogout}
               className="w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold text-[#ba1a1a] hover:bg-red-50 cursor-pointer"
             >
-              <span>إنهاء الجلسة وخروج</span>
+              <span>{isEN ? "Sign Out" : "إنهاء الجلسة وخروج"}</span>
               <LogOut className="w-3.5 h-3.5" />
             </button>
           </div>

@@ -13,6 +13,7 @@ import {
   LogOut,
 } from "lucide-react";
 import { PortalMobileDrawer } from "@/components/ui/PortalMobileDrawer";
+import { usePortalLanguage } from "@/lib/usePortalLanguage";
 
 export type TeacherTab =
   | "dashboard"
@@ -33,33 +34,11 @@ interface TeacherSidebarProps {
 export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   activeTab,
   setActiveTab,
-  teacherName = "أ. محمد قادري",
-  specialization = "أستاذ اللغات الحية",
-  branchName = "الجزائر العاصمة",
+  teacherName = "",
+  specialization = "",
+  branchName = "",
 }) => {
-  const [lang, setLang] = React.useState<"ar" | "en">("ar");
-
-  React.useEffect(() => {
-    const saved = localStorage.getItem("user_selected_lang") || localStorage.getItem("teacher_dashboard_lang");
-    if (saved === "ar" || saved === "en") setLang(saved);
-
-    const onSiteLang = (e: Event) => {
-      const detail = (e as CustomEvent<string>).detail;
-      if (detail === "ar" || detail === "en") setLang(detail);
-    };
-    const onTeacherLang = () => {
-      const current = localStorage.getItem("user_selected_lang") || localStorage.getItem("teacher_dashboard_lang");
-      if (current === "ar" || current === "en") setLang(current);
-    };
-    window.addEventListener("site_lang_changed", onSiteLang);
-    window.addEventListener("teacher_lang_changed", onTeacherLang);
-    return () => {
-      window.removeEventListener("site_lang_changed", onSiteLang);
-      window.removeEventListener("teacher_lang_changed", onTeacherLang);
-    };
-  }, []);
-
-  const isEN = lang === "en";
+  const { isEN, dir } = usePortalLanguage();
 
   const menuItems: { id: TeacherTab; label: string; icon: React.ElementType; badge?: string }[] = [
     {
@@ -102,13 +81,13 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
   return (
     <>
       <PortalMobileDrawer
-        title="معهد الفصاحة الدولي"
-        subtitle={`${teacherName} • بوابة الأساتذة`}
+        title={isEN ? "International Language Institute" : "معهد الفصاحة الدولي"}
+        subtitle={`${teacherName || (isEN ? "Teacher" : "الأستاذ")} • ${isEN ? "Teacher Portal" : "بوابة الأساتذة"}`}
         menuItems={menuItems}
         activeTab={activeTab}
         onSelectTab={(id) => setActiveTab(id as TeacherTab)}
         quickTabIds={["dashboard", "attendance", "groups", "payroll"]}
-        dir={isEN ? "ltr" : "rtl"}
+        dir={dir}
         footerContent={
           <div className="space-y-1.5">
             <Link
@@ -121,7 +100,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (confirm("هل ترغب فعلاً في تسجيل الخروج من بوابة الأستاذ؟")) {
+                if (confirm(isEN ? "Are you sure you want to sign out?" : "هل ترغب فعلاً في تسجيل الخروج من بوابة الأستاذ؟")) {
                   localStorage.clear();
                   window.location.href = "/login";
                 }
@@ -135,7 +114,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
         }
       />
 
-      <aside className="hidden lg:flex w-72 bg-[#ffeffd] border-l border-[#d1c2cf]/30 flex-col justify-between shrink-0 h-screen sticky top-0 select-none shadow-[0_1px_8px_rgba(34,11,41,0.04)]">
+      <aside className={`hidden lg:flex w-72 bg-[#ffeffd] ${isEN ? "border-r" : "border-l"} border-[#d1c2cf]/30 flex-col justify-between shrink-0 h-screen sticky top-0 select-none shadow-[0_1px_8px_rgba(34,11,41,0.04)]`}>
         {/* Top Section: Brand + Navigation */}
         <div className="flex flex-col">
           {/* Institute Brand Header */}
@@ -145,10 +124,10 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             </div>
             <div className="flex flex-col overflow-hidden">
               <span className="text-base font-extrabold text-[#2f003b] leading-tight truncate">
-                معهد الفصاحة الدولي
+                {isEN ? "International Language Institute" : "معهد الفصاحة الدولي"}
               </span>
               <span className="text-[11px] text-[#715c08] font-semibold truncate">
-                ESPACE PROF • {branchName}
+                {isEN ? "TEACHER PORTAL" : "ESPACE PROF"} • {branchName}
               </span>
             </div>
           </div>
@@ -219,7 +198,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             <div className="pt-2 border-t border-[#d1c2cf]/40 flex items-center justify-between text-[11px] text-[#4e444e]">
               <span className="font-semibold">{branchName}</span>
               <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">
-                نشط بيداغوجياً
+                {isEN ? "Active Pedagogically" : "نشط بيداغوجياً"}
               </span>
             </div>
           </div>
@@ -235,7 +214,7 @@ export const TeacherSidebar: React.FC<TeacherSidebarProps> = ({
             <button
               type="button"
               onClick={() => {
-                if (confirm("هل ترغب فعلاً في تسجيل الخروج من بوابة الأستاذ؟")) {
+                if (confirm(isEN ? "Are you sure you want to sign out?" : "هل ترغب فعلاً في تسجيل الخروج من بوابة الأستاذ؟")) {
                   localStorage.clear();
                   window.location.href = "/login";
                 }

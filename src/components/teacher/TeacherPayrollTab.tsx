@@ -50,8 +50,10 @@ export const TeacherPayrollTab: React.FC = () => {
   const [payMode, setPayMode] = useState("hourly");
   const [payModeLabel, setPayModeLabel] = useState("2. التعريفة بالساعة (دج / ساعة)");
   const [totalStudentsCount, setTotalStudentsCount] = useState<number>(0);
-  const [teacherName, setTeacherName] = useState("د. هانز كريستيان شنايدر");
-  const [branchName, setBranchName] = useState("الشلف- فرع الشطية");
+  const [teacherName, setTeacherName] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("user_name") || "" : ""
+  );
+  const [branchName, setBranchName] = useState("");
   const [isLoading, setIsLoading] = useState(false);
 
   const [showReviewModal, setShowReviewModal] = useState(false);
@@ -83,9 +85,13 @@ export const TeacherPayrollTab: React.FC = () => {
         ? `/api/v1/teacher-portal/dashboard?teacher_email=${encodeURIComponent(storedEmail)}` 
         : "/api/v1/teacher-portal/dashboard";
 
+      const token = typeof window !== "undefined" ? localStorage.getItem("token") || localStorage.getItem("access_token") : null;
+      const headers: Record<string, string> = {};
+      if (token) headers.Authorization = `Bearer ${token}`;
+
       const [res, settingsRes] = await Promise.all([
-        fetch(url),
-        fetch("/api/v1/approvals/settings"),
+        fetch(url, { headers }),
+        fetch("/api/v1/approvals/settings", { headers }),
       ]);
 
       let payoutMethodsList: any[] = [];
@@ -122,8 +128,8 @@ export const TeacherPayrollTab: React.FC = () => {
         }
 
         if (data.teacher) {
-          setTeacherName(data.teacher.full_name || "د. هانز كريستيان شنايدر");
-          setBranchName(data.teacher.branch_name || "الشلف- فرع الشطية");
+          setTeacherName(data.teacher.full_name || "");
+          setBranchName(data.teacher.branch_name || "");
         }
 
         const rawGroups = data.groups || [];
@@ -557,7 +563,7 @@ export const TeacherPayrollTab: React.FC = () => {
           branchCity: "الشلف",
           date: new Date().toISOString().split("T")[0],
           month: "نوفمبر 2026",
-          teacherName: teacherName || "د. هانز كريستيان شنايدر",
+          teacherName: teacherName || "",
           specialties: "اللغات الحية والترجمة الأكاديمية",
           ccpAccount: "0018492041 33",
           hourlyRate: hourlyRate,

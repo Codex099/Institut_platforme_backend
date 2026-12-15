@@ -55,13 +55,25 @@ export const BranchCashTab: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3500);
   };
 
+  const getAuthHeaders = (withJson = true): Record<string, string> => {
+    const token =
+      typeof window !== "undefined"
+        ? localStorage.getItem("token") || localStorage.getItem("access_token")
+        : null;
+    const headers: Record<string, string> = {};
+    if (withJson) headers["Content-Type"] = "application/json";
+    if (token) headers.Authorization = `Bearer ${token}`;
+    return headers;
+  };
+
   const fetchFinanceData = useCallback(async () => {
     if (!branchId) return;
     try {
       setLoading(true);
+      const headers = getAuthHeaders(false);
       const [txRes, ftRes] = await Promise.all([
-        fetch(`/api/v1/branch-portal/cash-transactions?branch_id=${branchId}`),
-        fetch(`/api/v1/branch-portal/fund-transfers?branch_id=${branchId}`),
+        fetch(`/api/v1/branch-portal/cash-transactions?branch_id=${branchId}`, { headers }),
+        fetch(`/api/v1/branch-portal/fund-transfers?branch_id=${branchId}`, { headers }),
       ]);
       if (txRes.ok) {
         const txData = await txRes.json();
@@ -166,7 +178,7 @@ export const BranchCashTab: React.FC = () => {
       setIsSubmitting(true);
       const res = await fetch("/api/v1/branch-portal/cash-transactions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId || 1,
           student_name: studentName.trim(),
@@ -205,7 +217,7 @@ export const BranchCashTab: React.FC = () => {
       setIsSubmitting(true);
       const res = await fetch("/api/v1/branch-portal/fund-transfers", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId || 1,
           branch_name: branch?.name || "الفرع المعتمد",
@@ -238,7 +250,7 @@ export const BranchCashTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/fund-transfers/${transferId}/status`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ status: "confirmed", notes: "تم الاستلام والمصادقة من مدير الفرع" }),
       });
       if (res.ok) {
@@ -262,7 +274,7 @@ export const BranchCashTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/cash-transactions/${tx.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ student_name: newStudent.trim(), amount: newAmt }),
       });
       if (res.ok) {
@@ -282,7 +294,7 @@ export const BranchCashTab: React.FC = () => {
     try {
       await fetch("/api/v1/approvals", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           action_type: "حذف حركة مالية وإلغاء وصل قبض",
           branch_name: branch?.name || "الفرع",

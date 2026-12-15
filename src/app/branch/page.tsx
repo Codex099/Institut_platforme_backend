@@ -46,9 +46,14 @@ function BranchPortalContent() {
   const fetchBranchWorkers = useCallback(async () => {
     if (!branchId) return;
     try {
+      const token =
+        typeof window !== "undefined"
+          ? localStorage.getItem("token") || localStorage.getItem("access_token")
+          : null;
+      const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
       const [tRes, aRes] = await Promise.all([
-        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`),
-        fetch(`/api/v1/branch-portal/agents?branch_id=${branchId}`),
+        fetch(`/api/v1/teachers/accounts/all?branch_id=${branchId}`, { headers }),
+        fetch(`/api/v1/branch-portal/agents?branch_id=${branchId}`, { headers }),
       ]);
       if (tRes.ok) {
         const tData = await tRes.json();
