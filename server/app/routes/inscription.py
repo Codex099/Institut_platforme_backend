@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.core.branch_scope import BranchScope, get_branch_scope
 from app.core.config import settings
 from app.core.exceptions import (
     BadRequestError,
@@ -396,7 +397,9 @@ def save_registration_draft(data: DraftSaveRequest, db: Session = Depends(get_db
 
 
 @router.get("/drafts/{draft_key}")
-def get_registration_draft(draft_key: str, db: Session = Depends(get_db)):
+def get_registration_draft(draft_key: str, request: Request, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"draft_get:{ip}", limit=30, window_seconds=60)
     reg = db.query(Registration).filter(Registration.draft_key == draft_key).first()
     if not reg:
         raise NotFoundError(message_key="resource_not_found")
@@ -510,7 +513,9 @@ async def upload_registration_document(
 
 
 @router.delete("/documents/{doc_id}")
-def delete_registration_document(doc_id: int, draft_key: str, db: Session = Depends(get_db)):
+def delete_registration_document(doc_id: int, draft_key: str, request: Request, db: Session = Depends(get_db)):
+    ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"doc_del:{ip}", limit=20, window_seconds=60)
     reg = db.query(Registration).filter(Registration.draft_key == draft_key.strip()).first()
     if not reg or reg.status in {"confirmed", "approved"}:
         raise BadRequestError(message_key="validation_error", details="Cannot delete document.")
@@ -551,10 +556,21 @@ def get_private_document(
         try:
             bearer = request.headers["Authorization"].split(" ", 1)[1]
             payload = decode_token(bearer, is_refresh=False)
-            if payload.get("role") in {"super_admin", "branch_director", "agent", "administrative_agent", "receptionist"}:
-                authorized = True
-            elif doc.registration and doc.registration.user_id and str(doc.registration.user_id) == str(payload.get("sub")):
-                authorized = True
+            uid = int(payload.get("sub"))
+            actor = db.query(User).filter(User.id == uid, User.is_archived.is_(False), User.is_active.is_(True)).first()
+            if actor:
+                role = actor.role
+                reg_branch_id = doc.registration.branch_id if doc.registration else None
+                if role == "super_admin":
+                    authorized = True
+                elif role in {"branch_director", "director", "supervisor", "branch_supervisor", "agent", "administrative_agent", "receptionist"}:
+                    if reg_branch_id is not None:
+                        allowed = {actor.branch_id} if actor.branch_id is not None else set()
+                        allowed.update(payload.get("granted_branches") or [])
+                        if reg_branch_id in allowed:
+                            authorized = True
+                elif doc.registration and doc.registration.user_id and doc.registration.user_id == actor.id:
+                    authorized = True
         except Exception:
             pass
 
@@ -753,9 +769,10 @@ def confirm_inscription(data: ConfirmRegistrationRequest, request: Request, db: 
                 details=f"تم امتلاء مقاعد الفوج ({grp.name_ar}) للتو / Plus de places disponibles.",
             )
 
-    raw_password = f"Lang@{secrets.randbelow(9000) + 1000}"
-    user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()
+    raw_password: Optional[str] = None
+    user = db.query(User).filter(User.email == clean_email).first()
     if not user:
+        raw_password = f"Lang@{secrets.randbelow(9000) + 1000}"
         user = User(
             email=clean_email,
             phone=clean_phone,
@@ -770,10 +787,12 @@ def confirm_inscription(data: ConfirmRegistrationRequest, request: Request, db: 
         db.add(user)
         db.flush()
     else:
-        user.password_hash = hash_password(raw_password)
-        user.full_name = full_name_str
-        user.branch_id = target_branch_id
-        user.is_active = True
+        if user.is_archived or not user.is_active or user.role != "student":
+            db.rollback()
+            raise PermissionDeniedError(
+                message_key="permission_denied",
+                details="Impossible d'utiliser cette adresse email pour une inscription étudiante.",
+            )
 
     student = db.query(Student).filter(Student.user_id == user.id, Student.is_archived.is_(False)).first()
     matricule = f"REG-{datetime.now(timezone.utc).year}-{secrets.randbelow(90000) + 10000}"
@@ -905,21 +924,26 @@ def confirm_inscription(data: ConfirmRegistrationRequest, request: Request, db: 
     db.commit()
     db.refresh(reg)
 
-    # Send email copy of credentials & receipt reference
-    try:
-        email_service.send_credentials_email(
-            to_email=clean_email,
-            username=clean_email,
-            password=raw_password,
-            full_name=full_name_str,
-            branch_name=branch.name if branch else "التعليم عن بُعد (Online)",
-            reservation_code=receipt_number,
-        )
-    except Exception:
-        pass
+    # Send email copy of credentials only when a new account was generated
+    if raw_password is not None:
+        try:
+            email_service.send_credentials_email(
+                to_email=clean_email,
+                username=clean_email,
+                password=raw_password,
+                full_name=full_name_str,
+                branch_name=branch.name if branch else "التعليم عن بُعد (Online)",
+                reservation_code=receipt_number,
+            )
+        except Exception:
+            pass
 
     resp = _build_confirmation_response(reg, db, newly_created=True)
-    resp["credentials"] = {"username": clean_email, "password": raw_password}
+    resp["credentials"] = (
+        {"username": clean_email, "password": raw_password}
+        if raw_password is not None
+        else {"username": clean_email, "password": None, "existing_account": True}
+    )
     return resp
 
 
@@ -1228,9 +1252,15 @@ def admin_delete_formation(formation_id: int, admin: dict = Depends(_require_adm
 
 
 @router.post("/admin/groups")
-def admin_create_group(payload: AdminGroupPayload, admin: dict = Depends(_require_admin), db: Session = Depends(get_db)):
+def admin_create_group(
+    payload: AdminGroupPayload,
+    admin: dict = Depends(_require_admin),
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     if payload.mode == "presentiel" and not payload.branch_id:
         raise BadRequestError(message_key="validation_error", details="Branch required for presentiel group.")
+    scope.ensure_access(payload.branch_id if payload.mode == "presentiel" else None)
     g = FormationGroup(
         formation_id=payload.formation_id,
         branch_id=payload.branch_id if payload.mode == "presentiel" else None,
@@ -1259,11 +1289,15 @@ def admin_update_group(
     group_id: int,
     payload: AdminGroupPayload,
     admin: dict = Depends(_require_admin),
+    scope: BranchScope = Depends(get_branch_scope),
     db: Session = Depends(get_db),
 ):
     g = db.query(FormationGroup).filter(FormationGroup.id == group_id).first()
     if not g:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(g.branch_id)
+    target_branch_id = payload.branch_id if payload.mode == "presentiel" else None
+    scope.ensure_access(target_branch_id)
     g.formation_id = payload.formation_id
     g.branch_id = payload.branch_id if payload.mode == "presentiel" else None
     g.mode = payload.mode
@@ -1282,10 +1316,16 @@ def admin_update_group(
 
 
 @router.delete("/admin/groups/{group_id}")
-def admin_delete_group(group_id: int, admin: dict = Depends(_require_admin), db: Session = Depends(get_db)):
+def admin_delete_group(
+    group_id: int,
+    admin: dict = Depends(_require_admin),
+    scope: BranchScope = Depends(get_branch_scope),
+    db: Session = Depends(get_db),
+):
     g = db.query(FormationGroup).filter(FormationGroup.id == group_id).first()
     if not g:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(g.branch_id)
     g.is_active = False
     db.commit()
     return {"status": "SUCCESS"}
@@ -1350,12 +1390,17 @@ def admin_delete_price_plan(plan_id: int, admin: dict = Depends(_require_admin),
 def admin_review_registration(
     reg_id: int,
     payload: ReviewPayload,
+    scope: BranchScope = Depends(get_branch_scope),
     staff: dict = Depends(_require_staff),
     db: Session = Depends(get_db),
 ):
     reg = db.query(Registration).filter(Registration.id == reg_id).first()
     if not reg:
         raise NotFoundError(message_key="resource_not_found")
+    if reg.branch_id is not None:
+        scope.ensure_access(reg.branch_id)
+    elif not scope.is_global:
+        raise PermissionDeniedError(message_key="branch_access_denied")
     reg.status = payload.status
     reg.review_note = sanitize_text(payload.review_note, 500)
     reg.reviewed_by = int(staff.get("sub"))
@@ -1368,12 +1413,18 @@ def admin_review_registration(
 def admin_review_document(
     doc_id: int,
     payload: ReviewPayload,
+    scope: BranchScope = Depends(get_branch_scope),
     staff: dict = Depends(_require_staff),
     db: Session = Depends(get_db),
 ):
     doc = db.query(RegistrationDocument).filter(RegistrationDocument.id == doc_id).first()
     if not doc:
         raise NotFoundError(message_key="resource_not_found")
+    reg_branch_id = doc.registration.branch_id if doc.registration else None
+    if reg_branch_id is not None:
+        scope.ensure_access(reg_branch_id)
+    elif not scope.is_global:
+        raise PermissionDeniedError(message_key="branch_access_denied")
     doc.status = payload.status
     doc.review_note = sanitize_text(payload.review_note, 500)
     db.commit()

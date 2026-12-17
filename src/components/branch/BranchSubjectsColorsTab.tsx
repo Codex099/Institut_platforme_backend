@@ -15,6 +15,7 @@ import {
   X
 } from "lucide-react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 
 export interface SubjectColorConfig {
   code: string;
@@ -62,7 +63,9 @@ export const BranchSubjectsColorsTab: React.FC = () => {
   const fetchColors = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/v1/branch-portal/subject-colors");
+      const res = await fetch("/api/v1/branch-portal/subject-colors", {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setSubjects(data);
@@ -83,7 +86,7 @@ export const BranchSubjectsColorsTab: React.FC = () => {
       setSaving(true);
       const res = await fetch("/api/v1/branch-portal/subject-colors", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify(updatedList),
       });
 

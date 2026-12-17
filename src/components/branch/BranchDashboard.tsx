@@ -58,13 +58,15 @@ export const BranchDashboard: React.FC = () => {
 
     // Fetch live reports
     fetch(`/api/v1/branch-portal/reports?branch_id=${branchId}`, { headers })
-      .then((res) => res.json())
-      .then((data) => setReportsData(data))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setReportsData(data);
+      })
       .catch(() => {});
 
     // Fetch real rooms
     fetch(`/api/v1/branch-portal/rooms?branch_id=${branchId}`, { headers })
-      .then((res) => res.json())
+      .then((res) => (res.ok ? res.json() : null))
       .then((rooms) => {
         if (Array.isArray(rooms)) setRoomsList(rooms);
       })

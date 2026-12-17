@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { 
   ClipboardCheck, 
@@ -82,8 +83,10 @@ export const BranchAttendanceTab: React.FC = () => {
   // 1. Fetch branch slots
   useEffect(() => {
     if (!branchId) return;
-    fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`)
-      .then((res) => res.json())
+    fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`, {
+      headers: getAuthHeaders(),
+    })
+      .then((res) => (res.ok ? res.json() : null))
       .then((slots) => {
         if (Array.isArray(slots) && slots.length > 0) {
           setDbSlots(slots);
@@ -103,7 +106,8 @@ export const BranchAttendanceTab: React.FC = () => {
       const res = await fetch(
         `/api/v1/branch-portal/attendance?branch_id=${branchId}&group_code=${encodeURIComponent(
           selectedGroupCode
-        )}&session_date=${sessionDate}`
+        )}&session_date=${sessionDate}`,
+        { headers: getAuthHeaders() }
       );
       if (res.ok) {
         const data = await res.json();
@@ -168,7 +172,7 @@ export const BranchAttendanceTab: React.FC = () => {
     try {
       const res = await fetch("/api/v1/branch-portal/attendance/save", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           group_code: selectedGroupCode,

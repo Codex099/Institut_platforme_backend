@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from "react";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 import { UniversalPrintModal } from "@/components/print/UniversalPrintModal";
 import { 
   GraduationCap, 
@@ -98,7 +99,9 @@ export const BranchAdmissionsTab: React.FC = () => {
     if (!branchId) return;
     try {
       setLoading(true);
-      const res = await fetch(`/api/v1/branch-portal/admissions?branch_id=${branchId}`);
+      const res = await fetch(`/api/v1/branch-portal/admissions?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      });
       if (res.ok) {
         const data = await res.json();
         setQueue(data);
@@ -127,8 +130,10 @@ export const BranchAdmissionsTab: React.FC = () => {
 
     // Fetch branch timetable slots for groups dropdown
     if (branchId) {
-      fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`)
-        .then((res) => res.json())
+      fetch(`/api/v1/branch-portal/timetable-slots?branch_id=${branchId}`, {
+        headers: getAuthHeaders(),
+      })
+        .then((res) => (res.ok ? res.json() : null))
         .then((slots) => {
           if (Array.isArray(slots) && slots.length > 0) {
             setDbSlots(slots);
@@ -177,9 +182,16 @@ export const BranchAdmissionsTab: React.FC = () => {
 
   const handleCancelReservation = async (id: string) => {
     try {
-      await fetch(`/api/v1/branch-portal/admissions/${id}`, { method: "DELETE" });
-      setQueue(prev => prev.filter(item => item.id !== id));
-      showToast("تم إلغاء الحجز من قاعدة البيانات وتحرير المقعد.");
+      const res = await fetch(`/api/v1/branch-portal/admissions/${id}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(),
+      });
+      if (res.ok) {
+        setQueue(prev => prev.filter(item => item.id !== id));
+        showToast("تم إلغاء الحجز من قاعدة البيانات وتحرير المقعد.");
+      } else {
+        showToast("تعذر إلغاء الحجز.");
+      }
     } catch {
       showToast("خطأ في الاتصال بالخادم.");
     }
@@ -203,7 +215,7 @@ export const BranchAdmissionsTab: React.FC = () => {
       // 1. Create enrollment
       await fetch("/api/v1/branch-portal/enrollments", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           matricule: finalMatricule,
@@ -228,7 +240,7 @@ export const BranchAdmissionsTab: React.FC = () => {
       // 2. Create admission queue record
       const resAdm = await fetch("/api/v1/branch-portal/admissions", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId,
           student_name: fullName,
@@ -289,7 +301,7 @@ export const BranchAdmissionsTab: React.FC = () => {
     try {
       await fetch("/api/v1/approvals", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           action_type: "حذف تسجيل طالب واسترجاع الرسوم",
           branch_name: "فرع الجزائر العاصمة - حيدرة",

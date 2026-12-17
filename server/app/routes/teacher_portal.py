@@ -72,6 +72,50 @@ def _ensure_branch_for_teacher_actor(current_user: dict, branch_id: int, db: Ses
         raise PermissionDeniedError(message_key="branch_access_denied")
 
 
+def _ensure_teacher_group_access(current_user: dict, branch_id: int, group_code: str, db: Session) -> None:
+    """When actor is a teacher, require that they are assigned to this branch and group_code."""
+    if current_user.get("role") != "teacher":
+        return
+    own_teacher = _resolve_teacher_for_actor(current_user, None, db)
+    if own_teacher.branch_id != branch_id:
+        raise PermissionDeniedError(message_key="branch_access_denied")
+    clean_code = (group_code or "").strip()
+    if not clean_code:
+        raise PermissionDeniedError(message_key="permission_denied")
+    own_user = db.query(User).filter(User.id == own_teacher.user_id).first()
+    full_name = (own_user.full_name if own_user else "").strip()
+    latin_name = (own_teacher.latin_name or "").strip() if hasattr(own_teacher, "latin_name") else ""
+    slot_match = db.execute(
+        text("""
+            SELECT 1 FROM branch_timetable_slots
+            WHERE branch_id = :bid AND group_code = :gcode AND is_active = 1
+              AND (
+                teacher_id = :tid
+                OR (:fname != '' AND (
+                    LOWER(TRIM(COALESCE(teacher_name, ''))) = LOWER(:fname)
+                    OR (TRIM(COALESCE(teacher_name, '')) != '' AND :fname LIKE '%' || TRIM(teacher_name) || '%')
+                    OR LOWER(COALESCE(teacher_name, '')) LIKE :fpat
+                ))
+                OR (:lname != '' AND LOWER(COALESCE(teacher_name, '')) = LOWER(:lname))
+              )
+            LIMIT 1
+        """),
+        {
+            "bid": branch_id,
+            "gcode": clean_code,
+            "tid": own_teacher.id,
+            "fname": full_name,
+            "fpat": f"%{full_name}%" if full_name else "",
+            "lname": latin_name,
+        },
+    ).scalar()
+    if not slot_match:
+        raise PermissionDeniedError(
+            message_key="permission_denied",
+            details="ليس لديك صلاحية الوصول إلى هذا الفوج.",
+        )
+
+
 router = APIRouter(
     prefix="/teacher-portal",
     tags=["Teacher Portal Operations"],
@@ -194,37 +238,58 @@ def get_teacher_dashboard(
     elif branch_id is not None:
         _ensure_branch_for_teacher_actor(current_user, branch_id, db)
 
-    # 1. Find Teacher User
+    # 1. Find Teacher User (strictly scoped by role and branch)
     teacher_user = None
     teacher_record = None
+    role = current_user.get("role")
 
     if teacher_email and teacher_email.strip():
-        teacher_user = db.query(User).filter(User.email == teacher_email.strip()).first()
+        teacher_user = db.query(User).filter(User.email == teacher_email.strip().lower()).first()
+        if not teacher_user:
+            raise HTTPException(status_code=404, detail="الأستاذ غير موجود.")
+        teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id, Teacher.is_archived.is_(False)).first()
+        target_bid = teacher_record.branch_id if teacher_record and teacher_record.branch_id else teacher_user.branch_id
+        if target_bid is not None:
+            _ensure_branch_for_teacher_actor(current_user, int(target_bid), db)
     elif teacher_id:
-        teacher_record = db.query(Teacher).filter(Teacher.id == teacher_id).first()
-        if teacher_record:
-            teacher_user = db.query(User).filter(User.id == teacher_record.user_id).first()
+        teacher_record = db.query(Teacher).filter(Teacher.id == teacher_id, Teacher.is_archived.is_(False)).first()
+        if not teacher_record:
+            raise HTTPException(status_code=404, detail="الأستاذ غير موجود.")
+        if teacher_record.branch_id is not None:
+            _ensure_branch_for_teacher_actor(current_user, int(teacher_record.branch_id), db)
+        teacher_user = db.query(User).filter(User.id == teacher_record.user_id).first()
 
     if not teacher_user:
-        # Default to first teacher in DB
-        teacher_user = db.query(User).filter(User.role == "teacher").first()
+        if role == "teacher":
+            raise PermissionDeniedError(message_key="teacher_forbidden_resource")
+        allowed = []
+        if role != "super_admin":
+            if current_user.get("branch_id") is not None:
+                allowed.append(current_user["branch_id"])
+            allowed.extend(current_user.get("granted_branches") or [])
+        q = db.query(User).filter(User.role == "teacher", User.is_active.is_(True))
+        if branch_id is not None:
+            q = q.filter(User.branch_id == branch_id)
+        elif role != "super_admin":
+            q = q.filter(User.branch_id.in_(allowed)) if allowed else q.filter(False)
+        teacher_user = q.first()
+
+    if teacher_user and not teacher_record:
+        teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id, Teacher.is_archived.is_(False)).first()
 
     if not teacher_user:
-        # Fallback to any user
-        teacher_user = db.query(User).first()
+        raise HTTPException(status_code=404, detail="لا يوجد أستاذ متاح لهذا الفرع.")
 
-    if teacher_user:
-        teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id).first()
-
-    bid = branch_id or (teacher_user.branch_id if teacher_user and teacher_user.branch_id else 1)
+    bid = branch_id or (teacher_record.branch_id if teacher_record and teacher_record.branch_id else None) or teacher_user.branch_id or 1
+    _ensure_branch_for_teacher_actor(current_user, int(bid), db)
     branch_obj = db.query(Branch).filter(Branch.id == bid).first()
 
-    t_name = teacher_user.full_name if teacher_user else "د. هانز كريستيان شنايدر"
-    t_email = teacher_user.email if teacher_user else "h.schneider@fasaha.dz"
-    t_phone = (teacher_record.phone if teacher_record and teacher_record.phone else (teacher_user.phone if teacher_user else "")) or "0550112233"
-    t_specs = (teacher_record.specialties if teacher_record and teacher_record.specialties else "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة")
-    b_name = branch_obj.name if branch_obj else "المركز الرئيسي"
-    b_city = branch_obj.city if branch_obj else "الجزائر العاصمة"
+    t_name = teacher_user.full_name
+    t_email = teacher_user.email
+    t_phone = (teacher_record.phone if teacher_record and teacher_record.phone else teacher_user.phone) or ""
+    t_specs = (teacher_record.specialties if teacher_record and teacher_record.specialties else "أستاذ معتمد")
+    b_name = branch_obj.name if branch_obj else "الفرع"
+    b_city = branch_obj.city if branch_obj else ""
 
     # 2. Get Weekly Timetable Slots for this teacher
     slots_rows = db.execute(
@@ -236,8 +301,9 @@ def get_teacher_dashboard(
             WHERE branch_id = :bid
               AND (
                 teacher_id = :tid 
-                OR teacher_name LIKE :tname_pattern
-                OR :tname_exact LIKE '%' || teacher_name || '%'
+                OR LOWER(TRIM(COALESCE(teacher_name, ''))) = LOWER(:tname_exact)
+                OR (:tname_exact != '' AND LOWER(COALESCE(teacher_name, '')) LIKE :tname_pattern)
+                OR (TRIM(COALESCE(teacher_name, '')) != '' AND :tname_exact LIKE '%' || TRIM(teacher_name) || '%')
               )
               AND is_active = 1
             ORDER BY weekday ASC, start_time ASC
@@ -245,13 +311,13 @@ def get_teacher_dashboard(
         {
             "bid": bid,
             "tid": teacher_record.id if teacher_record else 0,
-            "tname_pattern": f"%{t_name.split()[0]}%",
-            "tname_exact": t_name,
+            "tname_pattern": f"%{t_name.strip()}%" if t_name and t_name.strip() else "",
+            "tname_exact": t_name.strip() if t_name else "",
         },
     ).mappings().all()
 
-    # If no slots for this teacher specifically, also check all active slots in the branch
-    if not slots_rows:
+    # For non-teacher branch staff inspecting an unassigned teacher, fallback to active branch slots
+    if not slots_rows and role != "teacher":
         slots_rows = db.execute(
             text("""
                 SELECT id, branch_id, day, weekday, group_code, subject_name, subject_category,
@@ -364,20 +430,27 @@ def get_teacher_dashboard(
         else (100 if total_students_enrolled > 0 else 0)
     )
 
-    # 5. List all registered teachers for easy profile switching
+    # 5. List registered teachers strictly scoped by role and branch
     teachers_list = []
-    all_t = db.query(Teacher).filter(Teacher.is_archived.is_(False)).all()
-    for t in all_t:
-        u = t.user
-        if u:
-            teachers_list.append({
-                "id": t.id,
-                "user_id": u.id,
-                "full_name": u.full_name,
-                "email": u.email,
-                "specialties": t.specialties or "أستاذ معتمد",
-                "branch_id": t.branch_id or u.branch_id or 1,
-            })
+    if role != "teacher":
+        t_query = db.query(Teacher).filter(Teacher.is_archived.is_(False))
+        if role != "super_admin":
+            allowed = []
+            if current_user.get("branch_id") is not None:
+                allowed.append(current_user["branch_id"])
+            allowed.extend(current_user.get("granted_branches") or [])
+            t_query = t_query.filter(Teacher.branch_id.in_(allowed)) if allowed else t_query.filter(False)
+        for t in t_query.all():
+            u = t.user
+            if u:
+                teachers_list.append({
+                    "id": t.id,
+                    "user_id": u.id,
+                    "full_name": u.full_name,
+                    "email": u.email,
+                    "specialties": t.specialties or "أستاذ معتمد",
+                    "branch_id": t.branch_id or u.branch_id or 1,
+                })
 
     parsed_params = {"percentage": 50.0, "hourly_rate": 1200.0, "session_rate": 2000.0, "fixed_salary": 40000.0, "per_student_rate": 1000.0}
     if teacher_record and teacher_record.contract_notes:
@@ -431,6 +504,7 @@ def get_group_students_for_teacher(
     db: Session = Depends(get_db),
 ):
     _ensure_branch_for_teacher_actor(current_user, branch_id, db)
+    _ensure_teacher_group_access(current_user, branch_id, group_code, db)
     init_branch_portal_schema(db)
     target_date = session_date.strip() if session_date else date.today().isoformat()
     clean_gcode = group_code.strip()
@@ -527,6 +601,7 @@ def save_teacher_attendance(
     db: Session = Depends(get_db),
 ):
     _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
+    _ensure_teacher_group_access(current_user, payload.branch_id, payload.group_code, db)
     init_branch_portal_schema(db)
     ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now_str = datetime.now(timezone.utc).isoformat()
@@ -618,6 +693,7 @@ def quick_add_student(
     db: Session = Depends(get_db),
 ):
     _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
+    _ensure_teacher_group_access(current_user, payload.branch_id, payload.group_code, db)
     init_branch_portal_schema(db)
     ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now_str = datetime.now(timezone.utc).isoformat()
@@ -689,9 +765,14 @@ def quick_update_student(
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
-    enr_branch = db.execute(text("SELECT branch_id FROM branch_enrollments WHERE id = :eid"), {"eid": enrollment_id}).scalar()
-    if enr_branch is not None:
-        _ensure_branch_for_teacher_actor(current_user, int(enr_branch), db)
+    enr_row = db.execute(
+        text("SELECT branch_id, group_code FROM branch_enrollments WHERE id = :eid"),
+        {"eid": enrollment_id},
+    ).mappings().first()
+    if not enr_row:
+        raise HTTPException(status_code=404, detail="الطالب غير موجود.")
+    _ensure_branch_for_teacher_actor(current_user, int(enr_row["branch_id"]), db)
+    _ensure_teacher_group_access(current_user, int(enr_row["branch_id"]), enr_row["group_code"], db)
     now_str = datetime.now(timezone.utc).isoformat()
     parts = payload.full_name.strip().split(maxsplit=1)
     fname = parts[0]
@@ -727,9 +808,18 @@ def quick_delete_student(
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
-    enr_branch = db.execute(text("SELECT branch_id FROM branch_enrollments WHERE id = :eid"), {"eid": enrollment_id}).scalar()
-    if enr_branch is not None:
-        _ensure_branch_for_teacher_actor(current_user, int(enr_branch), db)
+    enr_row = db.execute(
+        text("SELECT branch_id, group_code FROM branch_enrollments WHERE id = :eid"),
+        {"eid": enrollment_id},
+    ).mappings().first()
+    if not enr_row:
+        raise HTTPException(status_code=404, detail="الطالب غير موجود.")
+    _ensure_branch_for_teacher_actor(current_user, int(enr_row["branch_id"]), db)
+    _ensure_teacher_group_access(current_user, int(enr_row["branch_id"]), enr_row["group_code"], db)
+    db.execute(
+        text("UPDATE branch_timetable_slots SET enrolled_students = MAX(0, enrolled_students - 1) WHERE branch_id = :bid AND group_code = :gcode"),
+        {"bid": enr_row["branch_id"], "gcode": enr_row["group_code"]},
+    )
     db.execute(
         text("DELETE FROM branch_enrollments WHERE id = :eid"),
         {"eid": enrollment_id},
@@ -752,6 +842,14 @@ def create_teacher_slot(
     db: Session = Depends(get_db),
 ):
     _ensure_branch_for_teacher_actor(current_user, payload.branch_id, db)
+    effective_tid = payload.teacher_id
+    effective_tname = payload.teacher_name
+    if current_user.get("role") == "teacher":
+        own_teacher = _resolve_teacher_for_actor(current_user, payload.teacher_id, db)
+        effective_tid = own_teacher.id
+        own_user = db.query(User).filter(User.id == own_teacher.user_id).first()
+        if own_user:
+            effective_tname = own_user.full_name
     init_branch_portal_schema(db)
     ensure_branch_group_capacity(db, payload.branch_id, payload.group_code)
     now_str = datetime.now(timezone.utc).isoformat()
@@ -781,8 +879,8 @@ def create_teacher_slot(
             "wday": weekday,
             "gcode": payload.group_code.strip(),
             "sname": payload.subject_name or f"مقرر {payload.group_code.strip()}",
-            "tname": payload.teacher_name,
-            "tid": payload.teacher_id,
+            "tname": effective_tname,
+            "tid": effective_tid,
             "rname": payload.room_name or "القاعة 01",
             "stime": payload.start_time,
             "etime": payload.end_time,
@@ -806,9 +904,15 @@ def delete_teacher_slot(
     db: Session = Depends(get_db),
 ):
     init_branch_portal_schema(db)
-    slot_branch = db.execute(text("SELECT branch_id FROM branch_timetable_slots WHERE id = :sid"), {"sid": slot_id}).scalar()
-    if slot_branch is not None:
-        _ensure_branch_for_teacher_actor(current_user, int(slot_branch), db)
+    slot_row = db.execute(
+        text("SELECT branch_id, group_code, teacher_id FROM branch_timetable_slots WHERE id = :sid"),
+        {"sid": slot_id},
+    ).mappings().first()
+    if not slot_row:
+        raise HTTPException(status_code=404, detail="الحصة غير موجودة.")
+    _ensure_branch_for_teacher_actor(current_user, int(slot_row["branch_id"]), db)
+    if current_user.get("role") == "teacher":
+        _ensure_teacher_group_access(current_user, int(slot_row["branch_id"]), slot_row["group_code"], db)
     db.execute(text("DELETE FROM branch_timetable_slots WHERE id = :sid"), {"sid": slot_id})
     db.commit()
     return {"status": "success", "message": "تم حذف الحصة من الجدول الأسبوعي بنجاح"}
@@ -824,7 +928,8 @@ def get_teacher_profile(
     current_user: dict = Depends(require_teacher_portal_access),
     db: Session = Depends(get_db),
 ):
-    if current_user.get("role") == "teacher":
+    role = current_user.get("role")
+    if role == "teacher":
         own_teacher = _resolve_teacher_for_actor(current_user, teacher_id, db)
         teacher_id = own_teacher.id
         teacher_email = None
@@ -832,20 +937,40 @@ def get_teacher_profile(
     teacher_user = None
 
     if teacher_id:
-        teacher_record = db.query(Teacher).filter(Teacher.id == teacher_id).first()
-        if teacher_record:
-            teacher_user = db.query(User).filter(User.id == teacher_record.user_id).first()
+        teacher_record = db.query(Teacher).filter(Teacher.id == teacher_id, Teacher.is_archived.is_(False)).first()
+        if not teacher_record:
+            raise HTTPException(status_code=404, detail="الأستاذ غير موجود.")
+        if teacher_record.branch_id is not None:
+            _ensure_branch_for_teacher_actor(current_user, int(teacher_record.branch_id), db)
+        teacher_user = db.query(User).filter(User.id == teacher_record.user_id).first()
     elif teacher_email:
-        teacher_user = db.query(User).filter(User.email == teacher_email.strip()).first()
-        if teacher_user:
-            teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id).first()
+        teacher_user = db.query(User).filter(User.email == teacher_email.strip().lower()).first()
+        if not teacher_user:
+            raise HTTPException(status_code=404, detail="الأستاذ غير موجود.")
+        teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id, Teacher.is_archived.is_(False)).first()
+        target_bid = teacher_record.branch_id if teacher_record and teacher_record.branch_id else teacher_user.branch_id
+        if target_bid is not None:
+            _ensure_branch_for_teacher_actor(current_user, int(target_bid), db)
 
     if not teacher_user:
-        teacher_user = db.query(User).filter(User.role == "teacher").first()
+        if role == "teacher":
+            raise PermissionDeniedError(message_key="teacher_forbidden_resource")
+        allowed = []
+        if role != "super_admin":
+            if current_user.get("branch_id") is not None:
+                allowed.append(current_user["branch_id"])
+            allowed.extend(current_user.get("granted_branches") or [])
+        q = db.query(User).filter(User.role == "teacher", User.is_active.is_(True))
+        if role != "super_admin":
+            q = q.filter(User.branch_id.in_(allowed)) if allowed else q.filter(False)
+        teacher_user = q.first()
         if teacher_user:
-            teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id).first()
+            teacher_record = db.query(Teacher).filter(Teacher.user_id == teacher_user.id, Teacher.is_archived.is_(False)).first()
 
-    tid = teacher_record.id if teacher_record else 1
+    if not teacher_record:
+        raise HTTPException(status_code=404, detail="الملف الشخصي للأستاذ غير موجود.")
+
+    tid = teacher_record.id
     row = db.execute(text("""
         SELECT t.id, t.user_id, t.branch_id, t.phone, t.specialties, t.certifications,
                t.bio, t.latin_name, t.job_title, t.ccp_account, t.rip_number,
@@ -855,9 +980,11 @@ def get_teacher_profile(
         LEFT JOIN branches b ON b.id = t.branch_id
         WHERE t.id = :tid
     """), {"tid": tid}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="الملف الشخصي للأستاذ غير موجود.")
 
     certs = []
-    if row and row["certifications"]:
+    if row["certifications"]:
         try:
             certs = json.loads(row["certifications"])
         except Exception:
@@ -865,18 +992,18 @@ def get_teacher_profile(
 
     return {
         "id": tid,
-        "user_id": row["user_id"] if row else 1,
-        "branch_id": row["branch_id"] if row else 1,
-        "branch_name": row["branch_name"] if row and row["branch_name"] else "الشلف- فرع الشطية",
-        "arabic_name": row["full_name"] if row and row["full_name"] else "د. هانز كريستيان شنايدر",
-        "latin_name": row["latin_name"] if row and row["latin_name"] else "Dr. Hans Christian Schneider",
-        "email": row["email"] if row and row["email"] else "h.schneider@fasaha.dz",
-        "phone": (row["phone"] if row and row["phone"] else "") or "0550112233",
-        "job_title": row["job_title"] if row and row["job_title"] else "مشرف مسار اللغة الألمانية والترجمة الدبلوماسية المعتمدة",
-        "bio": row["bio"] if row and row["bio"] else "دكتوراه في اللسانيات المقارنة والترجمة الدبلوماسية من جامعة هايدلبرغ (ألمانيا)",
-        "specialties": row["specialties"] if row and row["specialties"] else "اللغة الألمانية (B1, B2, C1, TestDaF, Medical German)",
-        "ccp_account": row["ccp_account"] if row and row["ccp_account"] else "0012345678",
-        "rip_number": row["rip_number"] if row and row["rip_number"] else "007 99999 0012345678 45",
+        "user_id": row["user_id"],
+        "branch_id": row["branch_id"],
+        "branch_name": row["branch_name"] or "",
+        "arabic_name": row["full_name"] or "",
+        "latin_name": row["latin_name"] or "",
+        "email": row["email"] or "",
+        "phone": row["phone"] or "",
+        "job_title": row["job_title"] or "",
+        "bio": row["bio"] or "",
+        "specialties": row["specialties"] or "",
+        "ccp_account": row["ccp_account"] or "",
+        "rip_number": row["rip_number"] or "",
         "certifications": certs,
     }
 

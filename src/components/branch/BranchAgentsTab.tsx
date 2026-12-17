@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { downloadCSV } from "@/lib/exportExcel";
 import { useBranchContext } from "@/lib/useBranchContext";
+import { getAuthHeaders } from "@/lib/security";
 
 interface AgentItem {
   id: number;
@@ -91,8 +92,8 @@ export const BranchAgentsTab: React.FC = () => {
     try {
       setIsLoading(true);
       const [agentsRes, opsRes] = await Promise.all([
-        fetch(`/api/v1/branch-portal/agents?branch_id=${branchId || 1}`),
-        fetch(`/api/v1/branch-portal/agent-operations?branch_id=${branchId || 1}`)
+        fetch(`/api/v1/branch-portal/agents?branch_id=${branchId || 1}`, { headers: getAuthHeaders() }),
+        fetch(`/api/v1/branch-portal/agent-operations?branch_id=${branchId || 1}`, { headers: getAuthHeaders() })
       ]);
 
       if (agentsRes.ok) {
@@ -127,7 +128,7 @@ export const BranchAgentsTab: React.FC = () => {
       setIsSubmitting(true);
       const res = await fetch("/api/v1/branch-portal/agents", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({
           branch_id: branchId || 1,
           full_name: formName.trim(),
@@ -174,7 +175,7 @@ export const BranchAgentsTab: React.FC = () => {
 
       const res = await fetch(`/api/v1/branch-portal/agents/${editingAgent.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify(payload),
       });
 
@@ -201,7 +202,7 @@ export const BranchAgentsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/agents/${agent.id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: getAuthHeaders(true),
         body: JSON.stringify({ is_active: !agent.is_active }),
       });
       if (res.ok) {
@@ -219,6 +220,7 @@ export const BranchAgentsTab: React.FC = () => {
     try {
       const res = await fetch(`/api/v1/branch-portal/agents/${agent.id}`, {
         method: "DELETE",
+        headers: getAuthHeaders(),
       });
       if (res.ok) {
         await fetchAgentsAndOps();

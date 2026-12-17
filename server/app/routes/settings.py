@@ -20,7 +20,13 @@ def list_settings(
 ):
     query = db.query(Setting)
     if not scope.is_global:
-        query = query.filter((Setting.branch_id == scope.selected_branch_id) | (Setting.branch_id.is_(None)))
+        if not scope.allowed_branch_ids:
+            return []
+        if scope.selected_branch_id is not None:
+            scope.ensure_access(scope.selected_branch_id)
+            query = query.filter(Setting.branch_id == scope.selected_branch_id)
+        else:
+            query = query.filter(Setting.branch_id.in_(scope.allowed_branch_ids))
     return query.all()
 
 
@@ -31,8 +37,7 @@ def upsert_setting(
     current_user: dict = Depends(require_permission("settings", Action.UPDATE)),
     db: Session = Depends(get_db),
 ):
-    if data.branch_id:
-        scope.ensure_access(data.branch_id)
+    scope.ensure_access(data.branch_id)
 
     setting = (
         db.query(Setting)

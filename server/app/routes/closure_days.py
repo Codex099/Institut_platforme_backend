@@ -33,8 +33,7 @@ def create_closure_day(
     current_user: dict = Depends(require_permission("closure_days", Action.CREATE)),
     db: Session = Depends(get_db),
 ):
-    if data.branch_id:
-        scope.ensure_access(data.branch_id)
+    scope.ensure_access(data.branch_id)
 
     closure = ClosureDay(
         branch_id=data.branch_id,
@@ -58,12 +57,14 @@ def create_closure_day(
 @router.delete("/{id}", response_model=StatusResponse)
 def delete_closure_day(
     id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("closure_days", Action.DELETE_ARCHIVE)),
     db: Session = Depends(get_db),
 ):
     closure = db.query(ClosureDay).filter(ClosureDay.id == id).first()
     if not closure:
         raise NotFoundError(message_key="resource_not_found")
+    scope.ensure_access(closure.branch_id)
     db.delete(closure)
     db.commit()
     return StatusResponse(code="SUCCESS", message="Closure day deleted.")

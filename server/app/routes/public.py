@@ -4,7 +4,8 @@ from typing import List, Optional
 from fastapi import APIRouter, Depends, File, Form, Request, UploadFile
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import NotFoundError
+from app.core.branch_scope import BranchScope, get_branch_scope
+from app.core.exceptions import BadRequestError, ConflictError, NotFoundError, PermissionDeniedError
 from app.core.permissions import Action, require_permission
 from app.db.session import get_db
 from app.models.announcement import Announcement
@@ -221,6 +222,7 @@ from app.models.document import Document
 
 @router.post("/upload-document")
 def upload_public_document(
+    request: Request,
     file: UploadFile = File(...),
     doc_kind: str = Form("id_card"),
     student_name: Optional[str] = Form(None),
@@ -232,6 +234,23 @@ def upload_public_document(
     Téléverse et stocke physiquement le document d'un étudiant dans uploads/
     et l'enregistre dans la table `documents` de la base de données.
     """
+    from app.services.inscription_service import check_rate_limit
+    ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"pub_upload:{ip}", limit=15, window_seconds=60)
+
+    # Unauthenticated callers cannot mutate arbitrary existing enrollments by matricule
+    if matricule and matricule.strip():
+        raise PermissionDeniedError(
+            message_key="permission_denied",
+            details="Modification directe par matricule non autorisée sur cet endpoint public.",
+        )
+
+    if file.content_type not in {"image/jpeg", "image/png", "image/webp", "application/pdf"}:
+        raise BadRequestError(
+            message_key="validation_error",
+            details="Formats autorisés : JPG, PNG, WEBP ou PDF uniquement.",
+        )
+
     clean_kind = doc_kind.strip().lower()
     file_doc = document_service.upload_document(
         db=db,
@@ -241,36 +260,8 @@ def upload_public_document(
         kind=clean_kind,
         visibility="internal",
     )
-    
+
     file_url = f"/api/v1/public/documents/stream/{file_doc.id}"
-    
-    # Si matricule fourni, mettre à jour la colonne docs_checklist de branch_enrollments
-    if matricule:
-        try:
-            row = db.execute(
-                text("SELECT docs_checklist FROM branch_enrollments WHERE matricule = :m"),
-                {"m": matricule}
-            ).fetchone()
-            checklist = {}
-            if row and row[0]:
-                try:
-                    checklist = json.loads(row[0])
-                except Exception:
-                    checklist = {}
-            
-            checklist[f"{clean_kind}_url"] = file_url
-            checklist[f"{clean_kind}_id"] = file_doc.id
-            checklist[f"{clean_kind}_name"] = file.filename
-            if clean_kind in ["id_card", "photos", "form", "school_cert"]:
-                checklist[clean_kind] = True
-                
-            db.execute(
-                text("UPDATE branch_enrollments SET docs_checklist = :dc WHERE matricule = :m"),
-                {"dc": json.dumps(checklist), "m": matricule}
-            )
-            db.commit()
-        except Exception:
-            pass
 
     return {
         "status": "SUCCESS",
@@ -285,14 +276,16 @@ def upload_public_document(
 @router.get("/documents/stream/{doc_id}")
 def stream_document_file(
     doc_id: int,
+    scope: BranchScope = Depends(get_branch_scope),
     current_user: dict = Depends(require_permission("documents", Action.VIEW)),
     db: Session = Depends(get_db),
 ):
     """Permet à l'administration de consulter et prévisualiser le document archivé (PDF / Image)."""
-    doc = db.query(Document).filter(Document.id == doc_id).first()
+    doc = db.query(Document).filter(Document.id == doc_id, Document.is_archived.is_(False)).first()
     if not doc:
         raise NotFoundError(message_key="document_not_found")
-    
+    document_service.ensure_document_access(db, doc, scope, current_user)
+
     file_path = storage_service.get_file_path(doc.file_key)
     return FileResponse(
         path=file_path,
@@ -621,8 +614,7 @@ def get_public_timetable_slots(branch_id: Optional[int] = None, db: Session = De
         return []
 
 
-import random
-import string
+import secrets
 from app.core.security import hash_password
 from app.models.user import User
 from app.models.student import Student
@@ -633,6 +625,7 @@ class FinalizeRegistrationRequest(BaseModel):
     arabic_name: str
     latin_name: str
     phone: str
+    otp_code: Optional[str] = None
     birth_date: Optional[str] = None
     gender: Optional[str] = "male"
     branch_id: int
@@ -646,42 +639,75 @@ class FinalizeRegistrationRequest(BaseModel):
 
 
 @router.post("/preregistrations/finalize")
-def finalize_preregistration(data: FinalizeRegistrationRequest, db: Session = Depends(get_db)):
+def finalize_preregistration(
+    data: FinalizeRegistrationRequest,
+    request: Request,
+    db: Session = Depends(get_db),
+):
     """
-    Finalise l'inscription après vérification OTP :
-    1. Génère un compte utilisateur Student (username unique, mot de passe sécurisé)
-    2. Crée le profil Student lié
-    3. Crée l'admission et la pré-inscription dans les tables de la branche sélectionnée
-    4. Envoie les identifiants par e-mail via Brevo
-    5. Retourne les identifiants et les détails pour affichage immédiat
+    Finalise l'inscription après vérification OTP obligatoire :
+    1. Vérifie et consomme le code OTP (jamais de contournement)
+    2. Refuse toute modification ou réinitialisation sur un compte non-étudiant ou suspendu
+    3. Crée le profil Student lié s'il s'agit d'un nouvel étudiant
     """
+    from app.services.inscription_service import check_rate_limit
+
+    ip = request.client.host if request.client else "unknown"
+    check_rate_limit(f"pub_finalize:{ip}", limit=10, window_seconds=60)
+
     clean_email = data.email.strip().lower()
     clean_phone = data.phone.strip()
-    
-    # 1. Vérification si un compte User existe déjà avec cet email
-    existing_user = db.query(User).filter(User.email == clean_email, User.is_archived.is_(False)).first()
-    
-    # Génération d'un mot de passe temporaire unique
-    raw_password = f"Fasaha@{random.randint(1000, 9999)}"
-    
-    # Génération d'un username unique
+
+    if data.fee_amount is not None and float(data.fee_amount) < 0:
+        raise BadRequestError(message_key="validation_error", details="Le montant doit être positif.")
+
+    branch = db.query(Branch).filter(
+        Branch.id == data.branch_id,
+        Branch.is_active.is_(True),
+        Branch.is_archived.is_(False),
+    ).first()
+    if not branch:
+        raise NotFoundError(message_key="resource_not_found")
+
+    # 0. Vérification OTP obligatoire + consommation immédiate
+    if data.otp_code and data.otp_code.strip():
+        otp_service.verify_otp(db, email=clean_email, otp_code=data.otp_code.strip(), purpose="preregistration")
+    elif not otp_service.is_email_verified(db, clean_email, purpose="preregistration"):
+        raise BadRequestError(
+            message_key="validation_error",
+            details="Vérification OTP requise avant de finaliser l'inscription.",
+        )
+    otp_service.consume_verification(db, clean_email, purpose="preregistration")
+
+    # 1. Vérification de l'utilisateur existant (bloquer staff / comptes archivés ou suspendus)
+    existing_user = db.query(User).filter(User.email == clean_email).first()
+
+    # Génération d'un username unique pour l'affichage
     email_base = clean_email.split("@")[0].replace(".", "_")[:10]
-    username = f"std_{email_base}_{random.randint(100, 999)}"
-    
-    # Génération d'un code de réservation unique sans collision
+    username = f"std_{email_base}_{secrets.randbelow(900) + 100}"
+
     uid_seq = uuid.uuid4().hex[:6].upper()
     year_now = datetime.now(timezone.utc).year
     reservation_code = f"FAS-{year_now}-{uid_seq}"
     matricule = f"REG-{year_now}-{uid_seq}"
-    
+
+    raw_password: Optional[str] = None
     if existing_user:
+        if existing_user.is_archived or not existing_user.is_active or existing_user.role != "student":
+            raise PermissionDeniedError(
+                message_key="permission_denied",
+                details="Impossible d'utiliser cette adresse email pour une préinscription publique.",
+            )
         user = existing_user
-        # Met à jour le mot de passe pour garantir l'accès avec les nouveaux identifiants
-        user.password_hash = hash_password(raw_password)
-        user.full_name = data.arabic_name or user.full_name
-        user.branch_id = data.branch_id
-        user.is_active = True
     else:
+        if clean_phone:
+            phone_owner = db.query(User).filter(User.phone == clean_phone, User.is_archived.is_(False)).first()
+            if phone_owner:
+                raise ConflictError(
+                    message_key="validation_error",
+                    details="Ce numéro de téléphone est déjà associé à un autre compte.",
+                )
+        raw_password = f"Fasaha@{secrets.randbelow(9000) + 1000}"
         user = User(
             email=clean_email,
             phone=clean_phone,
@@ -694,7 +720,7 @@ def finalize_preregistration(data: FinalizeRegistrationRequest, db: Session = De
             is_archived=False,
         )
         db.add(user)
-        db.flush() # Récupère l'ID généré
+        db.flush()
     
     # 2. Gestion du profil Student
     student = db.query(Student).filter(Student.user_id == user.id, Student.is_archived.is_(False)).first()
@@ -815,18 +841,19 @@ def finalize_preregistration(data: FinalizeRegistrationRequest, db: Session = De
 
     db.commit()
 
-    # 7. Envoi de l'email avec les identifiants via Brevo
-    try:
-        email_service.send_credentials_email(
-            to_email=clean_email,
-            username=clean_email, # L'étudiant peut se connecter avec son email
-            password=raw_password,
-            full_name=data.arabic_name,
-            branch_name=branch_name_str,
-            reservation_code=reservation_code
-        )
-    except Exception as e:
-        pass
+    # 7. Envoi de l'email avec les identifiants uniquement pour les nouveaux comptes
+    if raw_password is not None:
+        try:
+            email_service.send_credentials_email(
+                to_email=clean_email,
+                username=clean_email,
+                password=raw_password,
+                full_name=data.arabic_name,
+                branch_name=branch_name_str,
+                reservation_code=reservation_code
+            )
+        except Exception:
+            pass
 
     return {
         "status": "SUCCESS",

@@ -113,3 +113,17 @@ export function hasPermission(role: UserRole, permission: string): boolean {
   const permissions = ROLE_PERMISSIONS[role] || [];
   return permissions.includes(permission) || role === "SUPER_ADMIN";
 }
+
+export function getAuthHeaders(includeJson = false): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (includeJson) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (typeof window !== "undefined") {
+    const token = localStorage.getItem("token") || localStorage.getItem("access_token");
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+    }
+  }
+  return headers;
+}
