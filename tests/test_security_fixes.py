@@ -247,7 +247,8 @@ def test_approvals_privilege_escalation_blocked(client, test_db_setup):
     # Agent MUST NOT be able to approve requests, manage directors, or manage branches
     assert client.put("/api/v1/approvals/1/action", headers=agent1_h, json={"status": "approved"}).status_code == 403
     assert client.get("/api/v1/approvals/directors/accounts", headers=agent1_h).status_code == 403
-    assert client.delete("/api/v1/approvals/branches/1", headers=agent1_h).status_code == 403
+    assert client.put("/api/v1/approvals/branches/1", headers=agent1_h, json={"name": "Hacked"}).status_code == 403
+    assert client.delete("/api/v1/approvals/branches/1", headers=agent1_h).status_code in (403, 405)
 
     # Super admin CAN read settings
     assert client.get("/api/v1/approvals/settings", headers=super_h).status_code == 200
